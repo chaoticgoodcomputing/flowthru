@@ -1,0 +1,380 @@
+using Flowthru.Step;
+using FlowthruCoverage.Data._01_Raw.Schemas;
+using FlowthruCoverage.Data._02_Intermediate.Schemas;
+using FlowthruCoverage.Data._03_Primary.Schemas;
+#if FUNIT_ENABLED
+using Flowthru.Step.Testing;
+#endif
+
+namespace FlowthruCoverage.Flows.Coverage.Steps;
+
+/// <summary>
+/// Builds the canonical fact table: one <see cref="LineFact"/> per coverable line
+/// of each library, with its unit, integration and peer hits and the entries
+/// that ran it (see <see cref="CoverageDefinition"/>). Also writes, for each
+/// library's unit entry, the run manifest's count of its target assembly and
+/// the linked-source lines that count leaves to another library, so the report
+/// can prove its unit figures against the runner's.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A library's unit entry is the measured test project whose declared target
+/// (from the run manifest) is the library; there is at most one. A line is
+/// unit-covered only when that entry ran it in the library's own assembly; its
+/// hits on another assembly's copy of a linked file are peer hits.
+/// </para>
+/// <para>
+/// Lines are keyed by (owner, repo path, line), so a linked source counts once,
+/// under the library that owns its file, whichever assemblies compiled it.
+/// </para>
+/// </remarks>
+[FlowthruStep]
+public static class BuildLineFactsStep
+{
+  public static Func<
+    (
+      IEnumerable<MethodLineRow>,
+      IEnumerable<CoverageEntryRow>,
+      IEnumerable<ProjectManifestEntry>,
+      IEnumerable<SrcInventoryEntry>
+    ),
+    (IEnumerable<LineFact>, IEnumerable<UnitReconciliationRow>)
+  > Create()
+  {
+    return inputs =>
+    {
+      var (input, entryRows, manifest, inventory) = inputs;
+      var rows = input.ToList();
+      var libraries = manifest
+        .Where(p => p.ProjectType == "Library")
+        .Select(p => p.AssemblyName)
+        .ToHashSet(StringComparer.Ordinal);
+      var entries = entryRows.Where(e => e.Status == "ok").ToList();
+      var unitEntries = UnitEntries(entries, libraries);
+      var unitOf = unitEntries.ToDictionary(kv => kv.Key, kv => kv.Value.Name, StringComparer.Ordinal);
+      var relative = inventory.ToDictionary(i => i.RepoPath, i => i.RelativePath, StringComparer.Ordinal);
+      var runId = entries.FirstOrDefault(e => e.Kind == "project")?.RunId ?? entries.FirstOrDefault()?.RunId ?? "";
+
+      var facts = rows.Where(r => libraries.Contains(r.FileOwner))
+        .GroupBy(r => (r.FileOwner, r.RepoPath, r.LineNumber))
+        .Select(g => Fact(runId, g.Key.FileOwner, relative.GetValueOrDefault(g.Key.RepoPath, g.Key.RepoPath), unitOf.GetValueOrDefault(g.Key.FileOwner, ""), g.ToList()))
+        .OrderBy(f => f.Library, StringComparer.Ordinal)
+        .ThenBy(f => f.RepoPath, StringComparer.Ordinal)
+        .ThenBy(f => f.LineNumber)
+        .ToList();
+
+      var linkedIn = rows.Where(r =>
+          r.SrcPackage != r.FileOwner
+          && unitOf.TryGetValue(r.SrcPackage, out var unit)
+          && unit == r.TestProject
+        )
+        .GroupBy(r => r.SrcPackage, StringComparer.Ordinal)
+        .ToDictionary(
+          g => g.Key,
+          g =>
+          {
+            var lines = g.GroupBy(r => (r.RepoPath, r.LineNumber)).ToList();
+            return (Lines: lines.Count, Covered: lines.Count(l => l.Any(r => r.Hits > 0)));
+          },
+          StringComparer.Ordinal
+        );
+
+      var reconciliation = unitEntries
+        .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+        .Select(kv =>
+        {
+          var linked = linkedIn.GetValueOrDefault(kv.Key);
+          return new UnitReconciliationRow
+          {
+            Library = kv.Key,
+            UnitEntry = kv.Value.Name,
+            ManifestLines = kv.Value.TargetLinesValid,
+            ManifestCovered = kv.Value.TargetLinesCovered,
+            LinkedInLines = linked.Lines,
+            LinkedInCovered = linked.Covered,
+            TestsNotRun = kv.Value.TestsNotRun,
+            NotRunReasons = kv.Value.NotRunReasons,
+          };
+        })
+        .ToList();
+
+      return (facts, reconciliation);
+    };
+  }
+
+  /// <summary>The unit entry of each library: the measured test project that declares it as its target.</summary>
+  private static Dictionary<string, CoverageEntryRow> UnitEntries(
+    IEnumerable<CoverageEntryRow> entries,
+    HashSet<string> libraries
+  )
+  {
+    var byTarget = entries
+      .Where(e => e.Kind == "project" && e.TargetState == "measured" && libraries.Contains(e.TargetAssembly))
+      .GroupBy(e => e.TargetAssembly, StringComparer.Ordinal)
+      .ToList();
+    var ambiguous = byTarget.Where(g => g.Count() > 1).ToList();
+    if (ambiguous.Count > 0)
+      throw new InvalidOperationException(
+        "More than one test project declares the same target, so unit coverage would be ambiguous: "
+          + string.Join("; ", ambiguous.Select(g => $"{g.Key} ← {string.Join(", ", g.Select(e => e.Name))}"))
+      );
+    return byTarget.ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+  }
+
+  private static LineFact Fact(string runId, string library, string relativePath, string unitEntry, List<MethodLineRow> rows)
+  {
+    long unit = 0, integration = 0, peer = 0;
+    int branchesValid = 0, unitBranches = 0, integrationBranches = 0, peerBranches = 0;
+    var assemblies = new SortedSet<string>(StringComparer.Ordinal);
+    var coveredBy = new SortedSet<string>(StringComparer.Ordinal);
+    foreach (var r in rows)
+    {
+      assemblies.Add(r.SrcPackage);
+      branchesValid = Math.Max(branchesValid, r.BranchesValid);
+      if (r.Hits > 0)
+        coveredBy.Add(r.TestProject);
+      if (r.EntryKind == "example")
+      {
+        integration += r.Hits;
+        integrationBranches = Math.Max(integrationBranches, r.BranchesCovered);
+      }
+      else if (r.TestProject == unitEntry && r.SrcPackage == library)
+      {
+        unit += r.Hits;
+        unitBranches = Math.Max(unitBranches, r.BranchesCovered);
+      }
+      else
+      {
+        peer += r.Hits;
+        peerBranches = Math.Max(peerBranches, r.BranchesCovered);
+      }
+    }
+    // Coverlet reports each line under one method; order makes the pick deterministic if it ever doesn't.
+    var owner = rows.MinBy(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature), OwnerOrder.Instance)!;
+    return new LineFact
+    {
+      RunId = runId,
+      Library = library,
+      RepoPath = owner.RepoPath,
+      RelativePath = relativePath,
+      LineNumber = owner.LineNumber,
+      OwnerClass = owner.OwnerClass,
+      OwnerMethod = owner.OwnerMethod,
+      OwnerSignature = owner.OwnerSignature,
+      CompilerGenerated = rows.Any(r => r.IsCompilerGenerated),
+      Assemblies = string.Join('|', assemblies),
+      UnitEntry = unitEntry,
+      UnitHits = unit,
+      IntegrationHits = integration,
+      PeerHits = peer,
+      BranchesValid = branchesValid,
+      UnitBranchesCovered = unitBranches,
+      IntegrationBranchesCovered = integrationBranches,
+      PeerBranchesCovered = peerBranches,
+      CoveredBy = string.Join('|', coveredBy),
+    };
+  }
+
+  private sealed class OwnerOrder : IComparer<(string, string, string)>
+  {
+    public static readonly OwnerOrder Instance = new();
+
+    public int Compare((string, string, string) x, (string, string, string) y)
+    {
+      var c = string.CompareOrdinal(x.Item1, y.Item1);
+      if (c != 0)
+        return c;
+      c = string.CompareOrdinal(x.Item2, y.Item2);
+      return c != 0 ? c : string.CompareOrdinal(x.Item3, y.Item3);
+    }
+  }
+
+#if FUNIT_ENABLED
+  /// <summary>FUnit tests for <see cref="BuildLineFactsStep"/>.</summary>
+  public class Tests : FUnitContext
+  {
+    internal static MethodLineRow Row(
+      string entry,
+      string assembly,
+      int line,
+      long hits,
+      string owner = "Pkg",
+      string file = "src/core/Pkg/A.cs",
+      int branchesValid = 0,
+      int branchesCovered = 0,
+      string method = "M",
+      bool generated = false
+    ) =>
+      new()
+      {
+        RunId = "lib",
+        CommitSha = "c",
+        TestProject = entry,
+        EntryKind = entry.StartsWith("Ex", StringComparison.Ordinal) ? "example" : "project",
+        TargetAssembly = entry.EndsWith(".Tests", StringComparison.Ordinal) ? entry[..^6] : "",
+        SrcPackage = assembly,
+        IsTargetPackage = entry == assembly + ".Tests",
+        FileOwner = owner,
+        RepoPath = file,
+        OwnerClass = owner + ".A",
+        OwnerMethod = method,
+        OwnerSignature = "()",
+        IsCompilerGenerated = generated,
+        FoldedFromClass = owner + ".A",
+        FoldedFromMethod = method,
+        LineNumber = line,
+        Hits = (int)hits,
+        BranchesCovered = branchesCovered,
+        BranchesValid = branchesValid,
+      };
+
+    internal static CoverageEntryRow Entry(string name, int targetLines = 0, int targetCovered = 0, int notRun = 0) =>
+      new()
+      {
+        RunId = "lib",
+        CommitSha = "c",
+        Kind = name.StartsWith("Ex", StringComparison.Ordinal) ? "example" : "project",
+        Name = name,
+        Csproj = "",
+        Status = "ok",
+        Errors = "",
+        Warnings = "",
+        Filtered = false,
+        TargetAssembly = name.EndsWith(".Tests", StringComparison.Ordinal) ? name[..^6] : "",
+        TargetProject = "",
+        TargetHasCode = name.EndsWith(".Tests", StringComparison.Ordinal),
+        TargetLinesValid = targetLines,
+        TargetLinesCovered = targetCovered,
+        TargetState = name.StartsWith("Ex", StringComparison.Ordinal) ? "example"
+          : name.EndsWith(".Tests", StringComparison.Ordinal) ? "measured"
+          : "no-mirror-target",
+        XmlFile = name + ".xml",
+        XmlSha256 = "",
+        LinesValid = 1,
+        LinesCovered = 1,
+        BranchesValid = 0,
+        BranchesCovered = 0,
+        SourceDir = "src/",
+        TestsPassed = 1,
+        TestsFailed = 0,
+        TestsNotRun = notRun,
+        NotRunReasons = notRun > 0 ? $"NotExecuted: tier off (x{notRun})" : "",
+        DurationS = 1,
+      };
+
+    internal static ProjectManifestEntry Library(string name, bool hasCode = true) =>
+      new()
+      {
+        AssemblyName = name,
+        ProjectType = "Library",
+        Subgroup = "Core",
+        Csproj = $"src/core/{name}/{name}.csproj",
+        ProjectDir = $"src/core/{name}/",
+        InSolution = true,
+        HasCode = hasCode,
+      };
+
+    internal static SrcInventoryEntry File(string owner, string relative, int lines = 50, string excludedByFile = "", string attributes = "") =>
+      new()
+      {
+        AssemblyName = owner,
+        RelativePath = relative,
+        TotalLines = lines,
+        RepoPath = $"src/core/{owner}/{relative}",
+        ExcludedByFile = excludedByFile,
+        ExcludeAttributes = attributes,
+      };
+
+    private (List<LineFact> Facts, List<UnitReconciliationRow> Reconciliation) Build(
+      MethodLineRow[] rows,
+      CoverageEntryRow[] entries,
+      params string[] libraries
+    )
+    {
+      var (facts, reconciliation) = Invoke(
+        BuildLineFactsStep.Create(),
+        (rows, entries, libraries.Select(l => Library(l)).ToArray(), new[] { File("Pkg", "A.cs"), File("Peer", "B.cs") })
+      );
+      return (facts.ToList(), reconciliation.ToList());
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void Provenance_FollowsTheEntryThatRanTheLine()
+    {
+      var (facts, _) = Build(
+        [Row("Pkg.Tests", "Pkg", 1, 2), Row("Ex", "Pkg", 2, 3), Row("Peer.Tests", "Pkg", 3, 4), Row("Pkg.Tests", "Pkg", 4, 0)],
+        [Entry("Pkg.Tests"), Entry("Ex"), Entry("Peer.Tests")],
+        "Pkg",
+        "Peer"
+      );
+
+      Assert.That(
+        facts.Select(f => (f.LineNumber, f.UnitHits, f.IntegrationHits, f.PeerHits, f.CoveredBy)),
+        Is.EqualTo(new[] { (1, 2L, 0L, 0L, "Pkg.Tests"), (2, 0L, 3L, 0L, "Ex"), (3, 0L, 0L, 4L, "Peer.Tests"), (4, 0L, 0L, 0L, "") })
+      );
+      Assert.That(facts.All(f => f.UnitEntry == "Pkg.Tests"));
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void LinkedSource_IsOneLineOfItsOwner_AndTheOtherAssemblysTestsArePeers()
+    {
+      // Pkg's A.cs line 1 is compiled into Peer too; Peer.Tests runs it there.
+      var (facts, reconciliation) = Build(
+        [Row("Pkg.Tests", "Pkg", 1, 0), Row("Peer.Tests", "Peer", 1, 5), Row("Peer.Tests", "Peer", 9, 1, owner: "Peer", file: "src/core/Peer/B.cs")],
+        [Entry("Pkg.Tests", 1, 0), Entry("Peer.Tests", 2, 2)],
+        "Pkg",
+        "Peer"
+      );
+
+      var linked = facts.Single(f => f.Library == "Pkg");
+      Assert.That((linked.Assemblies, linked.UnitHits, linked.PeerHits), Is.EqualTo(("Peer|Pkg", 0L, 5L)));
+      var peer = reconciliation.Single(r => r.Library == "Peer");
+      Assert.That((peer.LinkedInLines, peer.LinkedInCovered), Is.EqualTo((1, 1)));
+      Assert.That(reconciliation.Single(r => r.Library == "Pkg").LinkedInLines, Is.EqualTo(0));
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void Branches_UnitIsExact_OthersTakeTheBestEntry()
+    {
+      var (facts, _) = Build(
+        [
+          Row("Pkg.Tests", "Pkg", 1, 1, branchesValid: 4, branchesCovered: 1),
+          Row("Ex", "Pkg", 1, 1, branchesValid: 4, branchesCovered: 2),
+          Row("Ex2", "Pkg", 1, 1, branchesValid: 4, branchesCovered: 3),
+        ],
+        [Entry("Pkg.Tests"), Entry("Ex"), Entry("Ex2")],
+        "Pkg"
+      );
+
+      var f = facts.Single();
+      Assert.That((f.BranchesValid, f.UnitBranchesCovered, f.IntegrationBranchesCovered), Is.EqualTo((4, 1, 3)));
+      Assert.That(CoverageDefinition.CombinedBranches(f), Is.EqualTo(3));
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void Reconciliation_CarriesTheManifestCountsAndSkippedTests()
+    {
+      var (_, reconciliation) = Build([Row("Pkg.Tests", "Pkg", 1, 1)], [Entry("Pkg.Tests", 7, 5, notRun: 3)], "Pkg");
+
+      var r = reconciliation.Single();
+      Assert.That((r.UnitEntry, r.ManifestLines, r.ManifestCovered, r.TestsNotRun), Is.EqualTo(("Pkg.Tests", 7, 5, 3)));
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void LineOfNoLibrary_IsNotAFact()
+    {
+      var (facts, _) = Build([Row("Pkg.Tests", "Pkg", 1, 1, owner: "")], [Entry("Pkg.Tests")], "Pkg");
+
+      Assert.That(facts, Is.Empty);
+    }
+
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void TwoEntriesWithOneTarget_Throw()
+    {
+      var twin = Entry("Pkg.Tests") with { Name = "Pkg.MoreTests" };
+
+      Assert.Throws<InvalidOperationException>(() => Build([Row("Pkg.Tests", "Pkg", 1, 1)], [Entry("Pkg.Tests"), twin], "Pkg"));
+    }
+  }
+#endif
+}

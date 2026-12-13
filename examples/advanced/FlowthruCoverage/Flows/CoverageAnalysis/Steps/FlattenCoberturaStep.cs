@@ -165,6 +165,7 @@ public static class FlattenCoberturaStep
         TotalLines = 20,
         RepoPath = "src/core/Pkg/A.cs",
         ExcludedByFile = "",
+        ExcludeAttributes = "",
       },
       new()
       {
@@ -173,6 +174,7 @@ public static class FlattenCoberturaStep
         TotalLines = 20,
         RepoPath = "src/core/Peer/B.cs",
         ExcludedByFile = "",
+        ExcludeAttributes = "",
       },
     ];
 

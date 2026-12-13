@@ -82,13 +82,6 @@ public static class CoverageAnalysisFlow
           outputs: (catalog.LineCoverage, catalog.DroppedCoverage)
         );
 
-        pipeline.AddStep<IEnumerable<LineCoverageRow>, IEnumerable<PackageCoverageRow>>(
-          label: "AggregateCoverage",
-          transform: AggregateCoverageStep.Create(),
-          inputs: catalog.LineCoverage,
-          outputs: catalog.PackageCoverage
-        );
-
         pipeline.AddStep<IEnumerable<LineCoverageRow>, IEnumerable<MethodLineRow>>(
           label: "FoldCompilerGenerated",
           transform: FoldCompilerGeneratedStep.Create(),
@@ -96,10 +89,32 @@ public static class CoverageAnalysisFlow
           outputs: catalog.MethodLineCoverage
         );
 
-        pipeline.AddStep<IEnumerable<MethodLineRow>, IEnumerable<PackageCoverageReport>>(
+        // The canonical fact table: every published figure counts these rows.
+        pipeline.AddStep<
+          IEnumerable<MethodLineRow>,
+          IEnumerable<CoverageEntryRow>,
+          IEnumerable<ProjectManifestEntry>,
+          IEnumerable<SrcInventoryEntry>,
+          IEnumerable<LineFact>,
+          IEnumerable<UnitReconciliationRow>
+        >(
+          label: "BuildLineFacts",
+          transform: BuildLineFactsStep.Create(),
+          inputs: (catalog.MethodLineCoverage, catalog.CoverageEntries, catalog.ProjectManifest, catalog.SrcInventory),
+          outputs: (catalog.LineFacts, catalog.UnitReconciliation)
+        );
+
+        pipeline.AddStep<IEnumerable<LineFact>, IEnumerable<PackageCoverageRow>>(
+          label: "AggregateCoverage",
+          transform: AggregateCoverageStep.Create(),
+          inputs: catalog.LineFacts,
+          outputs: catalog.PackageCoverage
+        );
+
+        pipeline.AddStep<IEnumerable<LineFact>, IEnumerable<PackageCoverageReport>>(
           label: "BuildMethodCoverage",
           transform: BuildMethodCoverageStep.Create(),
-          inputs: catalog.MethodLineCoverage,
+          inputs: catalog.LineFacts,
           outputs: catalog.MethodCoverage
         );
 

@@ -7,15 +7,22 @@ report structure without touching pipeline source code.
 Token names available (all substitute to literal markdown — the data blocks
 bring their own formatting; the counts are bare integer strings):
 
-  threshold_pct        — coverage threshold percentage (integer)
-  total_libraries      — total src libraries reviewed
-  failing_count        — count of libraries below threshold
-  quick_wins_count     — methods exercised by integration only
-  cold_spots_count     — methods with no coverage at all
-  scoreboard_table     — markdown table of all libraries
-  drilldown_sections   — H3 sections, one per failing library
-  quick_wins_sections  — H4 sections, one per library with quick wins
-  cold_spots_sections  — H4 sections, one per library with cold spots
+  report_header         — the run's warnings, then a table: run id, commit and
+                          dirty flag, collection time, coverlet and runsettings
+                          hash, gated tiers, tests not run, contract verdict
+  threshold_pct         — coverage threshold percentage (integer)
+  total_libraries       — measured libraries in the scoreboard
+  failing_count         — measured libraries below the unit threshold, or with
+                          no unit entry
+  quick_wins_count      — methods other tests cover to the threshold whose unit
+                          coverage is below it
+  cold_spots_count      — methods whose combined coverage is below the threshold
+  scoreboard_table      — markdown table of every measured library
+  not_measured_section  — libraries, kinds of coverage and files not measured
+  drilldown_sections    — H3 sections, one per library below the unit threshold
+  cold_spots_sections   — H4 sections, one per library with cold spots
+  quick_wins_sections   — H4 sections, one per library with quick wins
+  exclusions_appendix   — coverlet settings and what each rule removed
 
 Unknown tokens are left untouched in the rendered report. Token names not used
 in the template are silently dropped from substitution.
@@ -23,11 +30,28 @@ in the template are silently dropped from substitution.
 
 # Unit Coverage Gap Closure
 
+{{report_header}}
+
 You are an agent assigned to close unit-test coverage gaps in this codebase.
 This report is the canonical work queue. **{{failing_count}}** of
-**{{total_libraries}}** src libraries are below the **{{threshold_pct}}%**
-unit-coverage threshold: **{{quick_wins_count}}** methods are quick wins,
-**{{cold_spots_count}}** are cold spots.
+**{{total_libraries}}** measured libraries are below the **{{threshold_pct}}%**
+unit-coverage threshold: **{{cold_spots_count}}** methods are cold spots,
+**{{quick_wins_count}}** are quick wins.
+
+## What the numbers mean
+
+- A **coverable line** is a line of a library's source that coverlet
+  instrumented in at least one run. A file compiled into several assemblies
+  counts once, under the library that owns it.
+- **Unit**: the library's own test project (the one that declares the library
+  as its target) ran the line. **Integration**: an example ran it. **Peer**:
+  any other test project ran it. **Combined**: any of them did.
+- A percent is covered lines ÷ coverable lines, to one decimal. Branch
+  percents count the branches coverlet found on those lines; the combined
+  branch figure takes the best single run per line, so it is a lower bound.
+- **—** means *not measured*: no run could have observed it (no unit test
+  project, no examples, or no report instrumented the library). It is never
+  0%. Excluded files are listed in the appendix, not counted as uncovered.
 
 ## Your task
 
@@ -35,14 +59,14 @@ unit-coverage threshold: **{{quick_wins_count}}** methods are quick wins,
    the unit of parallelism — each library has its own
    `tests/{src-dir}/{Library}.Tests/` project, so two agents working different
    libraries can't collide.
-2. **Work cold spots first.** A cold spot has *no* coverage anywhere — we
-   genuinely don't know whether the code works. Closing one is the only way to
-   move from "untested" to "tested at all". Start with the simplest meaningful
-   path; expand outward as you build a mental model of the method.
-3. **Then move to quick wins.** Quick-win methods are exercised by example
-   pipelines today, so we know they execute — they're a second-pass cleanup
-   to lock the contract. Find the integration caller (`grep` the method name
-   across `examples/`), understand the intended usage, then assert on it.
+2. **Work cold spots first.** A cold spot is a method most of whose lines no
+   test or example runs: we don't know whether that code works. Start with the
+   simplest meaningful path; expand outward as you build a mental model of the
+   method.
+3. **Then move to quick wins.** Quick-win methods are run by examples or other
+   test projects today, so we know they execute; the library's own tests don't
+   reach them. Find the caller (`grep` the method name across `examples/` and
+   `tests/`), understand the intended usage, then assert on it.
 
 ## Test conventions
 
@@ -60,7 +84,8 @@ unit-coverage threshold: **{{quick_wins_count}}** methods are quick wins,
 A method is resolved when:
 - `dotnet test tests/{src-dir}/{Library}.Tests/{Library}.Tests.csproj` passes.
 - The test asserts on observable behavior of the method.
-- Re-running `FlowthruCoverage` removes the method from this checklist.
+- Re-running `FlowthruCoverage` on a fresh coverage run lifts the method's
+  unit coverage to the threshold, so it leaves this checklist.
 
 ## Coordination
 
@@ -79,17 +104,21 @@ agents:
 
 ## Scoreboard
 
-Ranked by lines-to-threshold (the smallest unit-of-work to flip a library from
-failing to passing). Libraries marked `✓` already pass.
+Every measured library, least unit-covered first. Libraries marked `✓` meet
+the unit threshold; *Lines to threshold* is how many more lines its own tests
+must run to get there.
 
 {{scoreboard_table}}
 
+## Not measured
+
+{{not_measured_section}}
+
 ## Drill-down
 
-Sub-tree hotspots within failing libraries (top 10 each, ranked by lines
-needed to reach threshold). Use these to decide where in a library to focus
-first — the directory or file with the biggest gap is where each unit test
-moves the project metric the most.
+Directories and files below the unit threshold within failing libraries (top
+10 each, ranked by lines needed to reach it). The directory or file with the
+biggest gap is where each unit test moves the library's figure most.
 
 {{drilldown_sections}}
 
@@ -97,15 +126,20 @@ moves the project metric the most.
 
 ### Cold spots ({{cold_spots_count}})
 
-No coverage anywhere — we don't know whether these methods work. **Highest
-priority.** Start with the simplest meaningful path and expand outward.
+Methods whose combined coverage is below the threshold, least covered first,
+then most uncovered lines. **Highest priority.**
 
 {{cold_spots_sections}}
 
 ### Quick wins ({{quick_wins_count}})
 
-Exercised by integration tests but with no unit hit. Code paths are known to
-execute — your job is to lock the contract. Pick these up after cold spots
-are clear.
+Methods other runs cover to the threshold but the library's own tests don't,
+lowest unit coverage first. Pick these up after cold spots are clear.
 
 {{quick_wins_sections}}
+
+---
+
+## Appendix: exclusions and accounting
+
+{{exclusions_appendix}}

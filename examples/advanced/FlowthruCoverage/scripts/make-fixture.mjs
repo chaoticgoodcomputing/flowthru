@@ -35,6 +35,12 @@ const ENTRIES = [
   'Flowthru.Core.Architecture.Tests',
 ];
 
+/**
+ * A library kept in the solution and the inventory with no test project and no
+ * reports, so the fixture exercises the unmeasured state (never shown as 0%).
+ */
+const UNMEASURED = ['Flowthru.Extensions.Http'];
+
 /** Solution projects kept so the declared skips still name real projects. */
 const SKIPPED = ['Flowthru.Tests.Examples', 'Flowthru.Tests.Packaging'];
 
@@ -114,9 +120,15 @@ for (const e of entries) {
 }
 
 const projects = fromCsv(projectsText).filter(
-  (p) => keep.has(p.AssemblyName) || ENTRIES.includes(p.AssemblyName) || SKIPPED.includes(p.AssemblyName)
+  (p) =>
+    keep.has(p.AssemblyName) ||
+    UNMEASURED.includes(p.AssemblyName) ||
+    ENTRIES.includes(p.AssemblyName) ||
+    SKIPPED.includes(p.AssemblyName)
 );
-const inventory = fromCsv(inventoryText).filter((i) => keep.has(i.AssemblyName));
+const inventory = fromCsv(inventoryText).filter(
+  (i) => keep.has(i.AssemblyName) || UNMEASURED.includes(i.AssemblyName)
+);
 
 writeFileSync(join(dest, 'entries.csv'), toCsv(entries, columns(entriesText)));
 writeFileSync(join(dest, 'packages.csv'), toCsv(packages, columns(packagesText)));

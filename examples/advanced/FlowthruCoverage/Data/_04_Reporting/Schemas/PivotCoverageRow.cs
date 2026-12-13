@@ -3,38 +3,50 @@ using Flowthru.Data.Schema;
 namespace FlowthruCoverage.Data._04_Reporting.Schemas;
 
 /// <summary>
-/// Coverage aggregate annotated with the heatmap section it belongs to.
-/// Produced by <see cref="Flows.Reporting.Steps.ClassifyCoverageStep"/> from
-/// the tidy <see cref="Data._03_Primary.Schemas.PackageCoverageRow"/> data.
+/// One heatmap cell (an entry × a library) annotated with its section, or a
+/// ghost anchor for a column or row that has no cells. Produced by
+/// <see cref="Flows.Reporting.Steps.ClassifyCoverageStep"/> from
+/// <see cref="Data._03_Primary.Schemas.PackageCoverageRow"/>.
 /// </summary>
 [FlowthruSchema]
 public partial record PivotCoverageRow
 {
-  /// <summary>"Library Tests", "Integration Tests", or "Examples".</summary>
-  public required string Section { get; init; }
+  /// <summary>The coverage run.</summary>
+  public required string RunId { get; init; }
 
   /// <summary>
-  /// Domain subgroup within the section: "Core", "Extensions", or "Misc".
-  /// Derived from the base package name (or src package name for Y-axis grouping).
+  /// <c>Library Tests</c> (a test project whose declared target is a library),
+  /// <c>Other Tests</c> (no target, or a target with no code) or <c>Examples</c>.
   /// </summary>
+  public required string Section { get; init; }
+
+  /// <summary>For <c>Library Tests</c>, the target library's subgroup; empty otherwise.</summary>
   public required string Subgroup { get; init; }
 
-  /// <summary>Domain subgroup of the source package (Y axis): "Core", "Extensions", or "Misc". Authoritative from the project manifest.</summary>
+  /// <summary>The library's subgroup (Y axis): <c>Core</c>, <c>Extensions</c> or <c>Misc</c>.</summary>
   public required string SrcSubgroup { get; init; }
 
-  /// <summary>The test or example project that produced this coverage reading.</summary>
+  /// <summary>The test project or example (X axis).</summary>
   public required string TestProject { get; init; }
 
-  /// <summary>The assembly/package being measured.</summary>
-  public required string SrcPackage { get; init; }
+  /// <summary>The library (Y axis).</summary>
+  public required string Library { get; init; }
 
-  /// <summary>Percentage of instrumented lines hit (0–100), or -1 for ghost entries.</summary>
+  /// <summary>Lines of the library the entry ran.</summary>
+  public required int CoveredLines { get; init; }
+
+  /// <summary>The library's coverable lines.</summary>
+  public required int TotalLines { get; init; }
+
+  /// <summary><see cref="CoveredLines"/> ÷ <see cref="TotalLines"/> × 100, one decimal; −1 for a ghost.</summary>
   public required double CoveragePercent { get; init; }
 
   /// <summary>
-  /// When <see langword="true"/> this row is a ghost anchor: either the source package has no
-  /// Cobertura data, the test project has no Cobertura data, or one side of the Library ↔
-  /// LibraryTest pairing is absent from the manifest. CoveragePercent is -1.
+  /// A ghost anchor: the whole column (an entry that measured nothing) or row (a
+  /// library no report measured) is drawn grey with <see cref="GhostReason"/>.
   /// </summary>
   public required bool IsGhost { get; init; }
+
+  /// <summary>Why the column or row has no cells; empty for real cells.</summary>
+  public required string GhostReason { get; init; }
 }

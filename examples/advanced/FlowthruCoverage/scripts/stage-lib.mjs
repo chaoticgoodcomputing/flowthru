@@ -226,6 +226,34 @@ export function excludedBy(repoPath, globs) {
   return '';
 }
 
+/**
+ * The attribute names of a runsettings ExcludeByAttribute list, as source
+ * writes them: `Obsolete,GeneratedCodeAttribute` -> ["Obsolete", "GeneratedCode"].
+ */
+export function attributeNames(excludeByAttribute) {
+  return String(excludeByAttribute ?? '')
+    .split(',')
+    .map((a) => a.trim().split('.').pop().replace(/Attribute$/, ''))
+    .filter(Boolean);
+}
+
+/**
+ * How often a C# source applies each of `names`, as `Name:count` pairs joined
+ * by `;` (`ExcludeFromCodeCoverage:2;Obsolete:1`), or "" when it applies none.
+ * A text match: the name, optionally namespace-qualified and with or without
+ * the `Attribute` suffix, opening an attribute list (`[Name`) or following a
+ * comma inside one (`[A, Name(...)]`).
+ */
+export function attributeUses(text, names) {
+  const uses = [];
+  for (const name of names) {
+    const re = new RegExp(`[\\[,]\\s*(?:global::)?(?:[A-Za-z_]\\w*\\.)*${name}(?:Attribute)?\\s*[\\](,]`, 'g');
+    const n = (String(text).match(re) ?? []).length;
+    if (n > 0) uses.push(`${name}:${n}`);
+  }
+  return uses.join(';');
+}
+
 /** Lines in a file the way an editor numbers them: a trailing newline ends the last line. */
 export function countLines(buf) {
   if (buf.length === 0) return 0;

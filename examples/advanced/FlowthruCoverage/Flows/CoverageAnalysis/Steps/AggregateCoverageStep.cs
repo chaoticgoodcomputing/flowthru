@@ -1,5 +1,4 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
 using FlowthruCoverage.Data._03_Primary.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -8,168 +7,101 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
-/// Aggregates line-level coverage rows into per-(TestProject, SrcPackage) totals.
-/// The output is tidy-format: one row per combination, pivot-ready for a heatmap.
-/// A line is one (RepoPath, LineNumber): a line that several methods report
-/// (field initialisers in each constructor) counts once, covered if any hit it.
+/// Counts, for each entry and library, the library's coverable lines the entry
+/// ran: tidy rows, pivot-ready for the heatmap. The denominator is the
+/// library's coverable line set from <see cref="LineFact"/>, the same one every
+/// other figure uses, so the cell for a library's unit entry equals its unit
+/// coverage. An entry that ran no line of a library has no row.
 /// </summary>
 [FlowthruStep]
 public static class AggregateCoverageStep
 {
-  public static Func<IEnumerable<LineCoverageRow>, IEnumerable<PackageCoverageRow>> Create()
+  public static Func<IEnumerable<LineFact>, IEnumerable<PackageCoverageRow>> Create()
   {
-    return rows =>
-      rows.GroupBy(r => (r.TestProject, r.SrcPackage))
-        .Select(g =>
+    return facts =>
+      facts
+        .GroupBy(f => f.Library, StringComparer.Ordinal)
+        .SelectMany(library =>
         {
-          var lines = g.GroupBy(r => (r.RepoPath, r.LineNumber)).ToList();
-          var total = lines.Count;
-          var covered = lines.Count(l => l.Any(r => r.Hits > 0));
-          var percent = total > 0 ? Math.Round(100.0 * covered / total, 2) : 0.0;
-
-          return new PackageCoverageRow
-          {
-            TestProject = g.Key.TestProject,
-            SrcPackage = g.Key.SrcPackage,
-            CoveredLines = covered,
-            TotalLines = total,
-            CoveragePercent = percent,
-          };
+          var lines = library.ToList();
+          var total = CoverageDefinition.Count(lines).Lines;
+          var runId = lines[0].RunId;
+          return lines
+            .SelectMany(f => CoverageDefinition.Entries(f.CoveredBy))
+            .GroupBy(entry => entry, StringComparer.Ordinal)
+            .Select(g => new PackageCoverageRow
+            {
+              RunId = runId,
+              TestProject = g.Key,
+              Library = library.Key,
+              CoveredLines = g.Count(),
+              TotalLines = total,
+              CoveragePercent = CoverageDefinition.Percent(g.Count(), total) ?? 0,
+            });
         })
-        .OrderBy(r => r.SrcPackage)
-        .ThenBy(r => r.TestProject);
+        .OrderBy(r => r.Library, StringComparer.Ordinal)
+        .ThenBy(r => r.TestProject, StringComparer.Ordinal);
   }
 
 #if FUNIT_ENABLED
   /// <summary>FUnit tests for <see cref="AggregateCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static int _line;
-
-    private static LineCoverageRow Row(string testProject, string srcPackage, int hits, int? line = null) =>
+    private static LineFact Fact(string library, int line, string coveredBy) =>
       new()
       {
         RunId = "lib",
-        CommitSha = "c",
-        TestProject = testProject,
-        EntryKind = "project",
-        TargetAssembly = srcPackage,
-        SrcPackage = srcPackage,
-        IsTargetPackage = true,
-        FileOwner = srcPackage,
-        RepoPath = "src/Stub.cs",
-        ClassName = "Stub",
-        MethodName = "Stub",
-        MethodSignature = "()",
-        LineNumber = line ?? Interlocked.Increment(ref _line),
-        Hits = hits,
-        BranchesCovered = 0,
+        Library = library,
+        RepoPath = $"src/{library}/A.cs",
+        RelativePath = "A.cs",
+        LineNumber = line,
+        OwnerClass = "A",
+        OwnerMethod = "M",
+        OwnerSignature = "()",
+        CompilerGenerated = false,
+        Assemblies = library,
+        UnitEntry = library + ".Tests",
+        UnitHits = coveredBy.Contains(library + ".Tests") ? 1 : 0,
+        IntegrationHits = 0,
+        PeerHits = 0,
         BranchesValid = 0,
+        UnitBranchesCovered = 0,
+        IntegrationBranchesCovered = 0,
+        PeerBranchesCovered = 0,
+        CoveredBy = coveredBy,
       };
 
-    /// <summary>
-    /// All-uncovered group reports CoveragePercent=0 with CoveredLines=0 and TotalLines
-    /// equal to the input row count.
-    /// </summary>
+    private List<PackageCoverageRow> Run(params LineFact[] facts) =>
+      Invoke(AggregateCoverageStep.Create(), facts).ToList();
+
+    /// <summary>Every cell of a library shares the library's denominator, uncovered lines included.</summary>
     [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void AllUncovered_ReportsZeroPercent()
+    public void Cells_ShareTheLibrarysDenominator()
     {
-      var rows = new[] { Row("T", "P", 0), Row("T", "P", 0), Row("T", "P", 0) };
+      var rows = Run(Fact("P", 1, "P.Tests|Ex"), Fact("P", 2, "Ex"), Fact("P", 3, ""));
 
-      var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
-
-      Assert.That(result.CoveredLines, Is.EqualTo(0));
-      Assert.That(result.TotalLines, Is.EqualTo(3));
-      Assert.That(result.CoveragePercent, Is.EqualTo(0.0));
-    }
-
-    /// <summary>
-    /// All-covered group reports 100% — any hit count above zero counts the line as covered,
-    /// regardless of magnitude.
-    /// </summary>
-    [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void AllCovered_ReportsHundredPercent()
-    {
-      var rows = new[] { Row("T", "P", 1), Row("T", "P", 100), Row("T", "P", 5) };
-
-      var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
-
-      Assert.That(result.CoveredLines, Is.EqualTo(3));
-      Assert.That(result.TotalLines, Is.EqualTo(3));
-      Assert.That(result.CoveragePercent, Is.EqualTo(100.0));
-    }
-
-    /// <summary>
-    /// CoveragePercent is rounded to 2 decimal places — verifies the
-    /// <c>Math.Round(..., 2)</c> contract documented in <see cref="PackageCoverageRow.CoveragePercent"/>.
-    /// </summary>
-    [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void PartialCoverage_RoundsToTwoDecimals()
-    {
-      var rows = new[] { Row("T", "P", 1), Row("T", "P", 0), Row("T", "P", 0) };
-
-      var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
-
-      Assert.That(result.CoveragePercent, Is.EqualTo(33.33));
-    }
-
-    /// <summary>
-    /// Distinct (TestProject, SrcPackage) tuples produce separate rows; grouping keys do not
-    /// bleed across boundaries.
-    /// </summary>
-    [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void DistinctGroups_ProduceSeparateRows()
-    {
-      var rows = new[]
-      {
-        Row("TestA", "PkgA", 1),
-        Row("TestA", "PkgB", 0),
-        Row("TestB", "PkgA", 1),
-      };
-
-      var result = Invoke(AggregateCoverageStep.Create(), rows).ToList();
-
-      Assert.That(result, Has.Count.EqualTo(3));
       Assert.That(
-        result.Select(r => (r.TestProject, r.SrcPackage)),
-        Is.EquivalentTo(new[] { ("TestA", "PkgA"), ("TestA", "PkgB"), ("TestB", "PkgA") })
+        rows.Select(r => (r.TestProject, r.CoveredLines, r.TotalLines, r.CoveragePercent)),
+        Is.EqualTo(new[] { ("Ex", 2, 3, 66.7), ("P.Tests", 1, 3, 33.3) })
       );
     }
 
-    /// <summary>
-    /// A line several methods report (a field initialiser in two constructors)
-    /// counts once, and is covered when any of them hit it.
-    /// </summary>
+    /// <summary>An entry that ran nothing of a library has no cell for it.</summary>
     [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void SharedLine_CountsOnce()
+    public void EntryThatRanNothing_HasNoRow()
     {
-      var rows = new[] { Row("T", "P", 0, line: 7), Row("T", "P", 3, line: 7), Row("T", "P", 0, line: 8) };
+      var rows = Run(Fact("P", 1, ""), Fact("Q", 1, "Q.Tests"));
 
-      var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
-
-      Assert.That((result.CoveredLines, result.TotalLines), Is.EqualTo((1, 2)));
+      Assert.That(rows.Select(r => (r.Library, r.TestProject)), Is.EqualTo(new[] { ("Q", "Q.Tests") }));
     }
 
-    /// <summary>
-    /// Output ordering is SrcPackage ascending, then TestProject ascending — important so the
-    /// downstream pivot lands rows in deterministic order.
-    /// </summary>
+    /// <summary>Rows are ordered by library, then entry.</summary>
     [FUnitStepTest(typeof(AggregateCoverageStep))]
-    public void Output_IsSortedBySrcPackageThenTestProject()
+    public void Output_IsSortedByLibraryThenEntry()
     {
-      var rows = new[]
-      {
-        Row("TestB", "PkgZ", 1),
-        Row("TestA", "PkgA", 1),
-        Row("TestB", "PkgA", 1),
-      };
+      var rows = Run(Fact("Z", 1, "B"), Fact("A", 1, "C|A"));
 
-      var result = Invoke(AggregateCoverageStep.Create(), rows).ToList();
-
-      Assert.That(
-        result.Select(r => (r.SrcPackage, r.TestProject)),
-        Is.EqualTo(new[] { ("PkgA", "TestA"), ("PkgA", "TestB"), ("PkgZ", "TestB") })
-      );
+      Assert.That(rows.Select(r => (r.Library, r.TestProject)), Is.EqualTo(new[] { ("A", "A"), ("A", "C"), ("Z", "B") }));
     }
   }
 #endif

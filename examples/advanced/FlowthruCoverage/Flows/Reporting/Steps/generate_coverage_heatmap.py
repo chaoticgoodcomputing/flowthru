@@ -1,16 +1,18 @@
 """Coverage heatmap generation step.
 
-Reads the section- and subgroup-annotated PivotCoverageRow data produced by the C#
-ClassifyCoverage step and generates a static Plotly PNG heatmap:
-  - X axis: test/example projects, ordered Library Tests (Core → Extensions → Misc)
-            | Integration Tests | Examples
-  - Y axis: src packages (library packages only), ordered Core → Extensions → Misc
-            alphabetically within each group; subgroup derived from SrcSubgroup column
-            (manifest-authoritative, set by C#).
-  - Colour: CoveragePercent
+Reads the PivotCoverageRow cells produced by the C# ClassifyCoverage step (one
+per entry × library, counted from the canonical fact table) and renders a
+static Plotly PNG heatmap:
+  - X axis: entries, ordered Library Tests (Core → Extensions → Misc, each
+            column under the library it declares as its target) | Other Tests
+            | Examples
+  - Y axis: libraries, ordered Core → Extensions → Misc, alphabetically within
+  - Colour: share of the library's coverable lines the entry ran
 
-Section dividers (thick) and subgroup dividers (thin, library only) are drawn on
-both axes.
+A blank (white) cell is an entry that ran none of the library's lines. Grey is
+"not measured": a library no report instrumented, or an entry that measured
+nothing (its target has no code); the hover says which. The title carries the
+run banner and any warnings.
 """
 
 import logging
@@ -22,106 +24,112 @@ from flowthru import step
 
 logger = logging.getLogger(__name__)
 
-_SECTION_ORDER = {"Library Tests": 0, "Integration Tests": 1, "Examples": 2}
 _SUBGROUP_ORDER = {"Core": 0, "Extensions": 1, "Misc": 2}
 
 
-@step(inputs=["PivotCoverageRow"], outputs="CoverageHeatmap", cacheable=True)
-def generate_coverage_heatmap(pivot_coverage: pd.DataFrame) -> bytes:
-    """Static PNG heatmap of test coverage by (TestProject, SrcPackage).
+def _clip(text: str, n: int = 150) -> str:
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def banner_annotation(banner: dict, left_margin: int, color: str = "#333333", warn: str = "#B00020") -> dict:
+    """The run banner and its warnings (red) as an annotation at the canvas's top left.
+
+    Kept out of the title: kaleido derives a scratch file name from the title.
+    Warnings are clipped; the report header has them in full.
+    """
+    lines = [_clip(line) for line in banner.get("Lines", [])]
+    lines += [f"<span style='color:{warn}'>{_clip(w)}</span>" for w in banner.get("Warnings", [])]
+    return dict(
+        text="<br>".join(lines),
+        xref="paper", yref="paper", x=0.0, y=1.14, xshift=-(left_margin - 20),
+        xanchor="left", yanchor="bottom",
+        align="left", showarrow=False, font=dict(size=12, color=color),
+    )
+
+
+def banner_height(banner: dict) -> int:
+    """Pixels the banner annotation needs."""
+    return 18 * (len(banner.get("Lines", [])) + len(banner.get("Warnings", [])))
+
+
+@step(inputs=["PivotCoverageRow", "ReportBanner"], outputs="CoverageHeatmap", cacheable=True)
+def generate_coverage_heatmap(pivot_coverage: pd.DataFrame, banner: dict) -> bytes:
+    """Static PNG heatmap of the share of each library's lines each entry ran.
 
     Column (X axis) order is pre-sorted by C# ClassifyCoverageStep.
     Row (Y axis) order is sorted by SrcSubgroup (manifest-authoritative) then name.
 
     Args:
         pivot_coverage: Rows with columns Section, Subgroup, SrcSubgroup, TestProject,
-                        SrcPackage, CoveragePercent — produced by ClassifyCoverageStep.
+                        Library, CoveredLines, TotalLines, CoveragePercent, IsGhost,
+                        GhostReason, produced by ClassifyCoverageStep.
+        banner: The run's ReportBanner (Lines, Warnings).
 
     Returns:
         PNG image as bytes.
     """
     logger.info(
         f"[generate_coverage_heatmap] {len(pivot_coverage)} rows, "
-        f"{pivot_coverage['TestProject'].nunique()} test projects, "
-        f"{pivot_coverage['SrcPackage'].nunique()} src packages"
+        f"{pivot_coverage['TestProject'].nunique()} entries, "
+        f"{pivot_coverage['Library'].nunique()} libraries"
     )
 
-    # Split real rows from ghost anchors emitted by C# for missing packages/tests
     real = pivot_coverage[~pivot_coverage["IsGhost"]]
     ghosts = pivot_coverage[pivot_coverage["IsGhost"]]
 
-    # X axis: column order comes directly from C# sort (stable unique preserves it).
-    # Ghost anchors carry the correct TestProject names, so they're already in order.
+    # X axis: column order comes directly from the C# sort.
     ordered_columns = list(dict.fromkeys(pivot_coverage["TestProject"]))
-
-    # Lookup maps for X divider logic (ghosts contribute valid Section/Subgroup)
     section_of = dict(zip(pivot_coverage["TestProject"], pivot_coverage["Section"]))
     subgroup_of = dict(zip(pivot_coverage["TestProject"], pivot_coverage["Subgroup"]))
 
-    # Y axis: sort src packages by SrcSubgroup (manifest-authoritative) then alphabetically
-    src_subgroup_of = dict(
-        zip(pivot_coverage["SrcPackage"], pivot_coverage["SrcSubgroup"])
-    )
-    all_src_pkgs = sorted(pivot_coverage["SrcPackage"].unique())
+    src_subgroup_of = dict(zip(pivot_coverage["Library"], pivot_coverage["SrcSubgroup"]))
     ordered_rows = sorted(
-        all_src_pkgs,
+        pivot_coverage["Library"].unique(),
         key=lambda p: (_SUBGROUP_ORDER.get(src_subgroup_of.get(p, ""), 9), p),
     )
 
-    # Ghost sets: packages/tests present ONLY in ghost rows (no real Cobertura data)
-    real_src_set = set(real["SrcPackage"].unique())
+    # Ghost rows/columns: present only as ghost anchors, with the reason.
+    real_src_set = set(real["Library"].unique())
     real_test_set = set(real["TestProject"].unique())
-    ghost_src_set = set(ghosts["SrcPackage"].unique()) - real_src_set
-    ghost_test_set = set(ghosts["TestProject"].unique()) - real_test_set
+    ghost_rows = {
+        r.Library: r.GhostReason for r in ghosts.itertuples() if r.Library not in real_src_set
+        and r.GhostReason.startswith("not measured")
+    }
+    ghost_cols = {
+        r.TestProject: r.GhostReason for r in ghosts.itertuples() if r.TestProject not in real_test_set
+    }
 
-    # Build pivot from real data only; ghost rows/columns filled in below
     pivot = (
-        real.pivot_table(
-            index="SrcPackage",
-            columns="TestProject",
-            values="CoveragePercent",
-            aggfunc="max",
-        )
+        real.pivot_table(index="Library", columns="TestProject", values="CoveragePercent", aggfunc="max")
+        .reindex(index=ordered_rows, columns=ordered_columns)
         .fillna(0.0)
-        .reindex(index=ordered_rows, columns=ordered_columns, fill_value=0.0)
     )
+    counts = {(r.Library, r.TestProject): (r.CoveredLines, r.TotalLines) for r in real.itertuples()}
 
-    # Stamp entire ghost rows and columns with -1 (rendered gray)
-    for src in ghost_src_set:
-        if src in pivot.index:
-            pivot.loc[src] = -1.0
-    for test in ghost_test_set:
-        if test in pivot.columns:
-            pivot[test] = -1.0
+    for src in ghost_rows:
+        pivot.loc[src] = -1.0
+    for test in ghost_cols:
+        pivot[test] = -1.0
 
-    # Build hover text matrix
     hover = []
-    for src_pkg in pivot.index:
+    for lib in pivot.index:
         row_hover = []
-        for test_proj in pivot.columns:
-            pct = pivot.loc[src_pkg, test_proj]
-            if src_pkg in ghost_src_set:
+        for entry in pivot.columns:
+            if lib in ghost_rows:
+                row_hover.append(f"<b>{lib}</b><br><i>{ghost_rows[lib]}</i>")
+            elif entry in ghost_cols:
+                row_hover.append(f"<b>{entry}</b><br><i>{ghost_cols[entry]}</i>")
+            elif (lib, entry) in counts:
+                covered, total = counts[(lib, entry)]
                 row_hover.append(
-                    f"<b>{src_pkg}</b><br>" f"<i>Not found in any coverage report</i>"
-                )
-            elif test_proj in ghost_test_set:
-                row_hover.append(
-                    f"<b>{test_proj}</b><br>"
-                    f"<i>Test project produced no coverage data</i>"
-                )
-            elif pct > 0:
-                row_hover.append(
-                    f"<b>{src_pkg}</b><br>"
-                    f"Test: {test_proj}<br>"
-                    f"Coverage: {pct:.1f}%"
+                    f"<b>{lib}</b><br>Entry: {entry}<br>"
+                    f"{pivot.loc[lib, entry]:.1f}% ({covered:,} / {total:,} lines)"
                 )
             else:
-                row_hover.append(
-                    f"<b>{src_pkg}</b><br>Test: {test_proj}<br>No coverage"
-                )
+                row_hover.append(f"<b>{lib}</b><br>Entry: {entry}<br>ran none of its lines")
         hover.append(row_hover)
 
-    # Colorscale: -1 = gray (ghost), 0 = white (no coverage), 0–100 = red→green
+    # Colorscale: -1 = gray (not measured), 0 = white (ran none), 0–100 = plasma→green
     # With zmin=-1 and zmax=100 the normalized position of value v is (v+1)/101.
     _t = lambda v: (v + 1) / 101
     fig = go.Figure(
@@ -154,7 +162,7 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame) -> bytes:
             zmin=-1,
             zmax=100,
             colorbar=dict(
-                title="Coverage %", ticksuffix="%", tickvals=[0, 20, 40, 60, 80, 100]
+                title="Lines run %", ticksuffix="%", tickvals=[0, 20, 40, 60, 80, 100]
             ),
         )
     )
@@ -162,12 +170,13 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame) -> bytes:
     n_cols = len(pivot.columns)
     n_rows = len(pivot.index)
     cell_px = 55
-    margin = dict(l=340, r=140, t=140, b=280)
-    width = n_cols * cell_px + margin["l"] + margin["r"]
+    # Room above the plot for the section labels (paper y 1.05–1.10), the banner and the title.
+    margin = dict(l=340, r=140, t=int(n_rows * cell_px * 0.14) + banner_height(banner) + 70, b=280)
+    width = max(n_cols * cell_px + margin["l"] + margin["r"], 1500)
     height = n_rows * cell_px + margin["t"] + margin["b"]
 
     shapes = []
-    annotations = []
+    annotations = [banner_annotation(banner, margin["l"])]
 
     # ── X axis: section dividers + section labels + subgroup dividers + labels ──
 
@@ -281,9 +290,9 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame) -> bytes:
             current_y_subgroup = sg
 
     fig.update_layout(
-        title=dict(text="Flowthru Coverage Heatmap", font=dict(size=20), y=0.99),
-        xaxis=dict(title="Test / Integration Project", tickangle=-60, automargin=False),
-        yaxis=dict(title="Source Package", automargin=False, dtick=1),
+        title=dict(text="Flowthru Coverage Heatmap", font=dict(size=20), y=0.995, yanchor="top"),
+        xaxis=dict(title="Test project / example", tickangle=-60, automargin=False),
+        yaxis=dict(title="Library", automargin=False, dtick=1),
         shapes=shapes,
         annotations=annotations,
         margin=margin,

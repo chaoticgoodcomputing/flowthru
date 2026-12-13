@@ -6,14 +6,21 @@ tile coloured by an RGB encoding that surfaces unit, integration, and combined
 coverage simultaneously.
 
 Hierarchy mirrors the icicle node levels: Project (root) → Directory(/sub-dirs) →
-File → Method. Each cell shows the node label and a three-line breakdown of the
-provenance ratios.
+File → Method. Each cell shows the node label and its combined (C), unit (U)
+and integration (I) percentages; the hover adds peer coverage, branches and
+hits. Tile area is the node's Size: coverable lines, or source lines for a file
+no report measured. Excluded files and files with nothing to cover have no
+area; the report's appendix lists them.
 
-Colour encoding (per tile, ratios in [0,1] of TotalLines):
+Colour encoding (per measured tile, ratios in [0,1] of TotalLines):
 
     R = 1 − ease(IntegrationCovered / TotalLines)
-    G =     ease(AnyCovered         / TotalLines)
+    G =     ease(CombinedCovered    / TotalLines)
     B = 1 − ease(UnitCovered        / TotalLines)
+
+A tile that is not measured is grey and says so; it is never magenta (0%).
+When the library's unit or integration coverage was not measured, that
+channel reads as 0 and its percentage prints as "—".
 
 ``ease`` is piecewise-linear: the first 80% of coverage compresses into the
 first 50% of the channel range, and the last 20% expands into the last 50%.
@@ -90,7 +97,7 @@ def _build_legend_image() -> Image.Image:
     The encoding projects the three-channel provenance space onto a 2D plane
     where the X axis is Integration% (0 at left → 100 at right) and the Y axis
     is Unit% (0 at bottom → 100 at top), using ``G ≅ 1 − min(R, B)``
-    (equivalently ``Any% ≅ max(Unit%, Integration%)``). The approximation
+    (equivalently ``Combined% ≅ max(Unit%, Integration%)``). The approximation
     collapses rare peer-only coverage (true white) into the magenta corner
     so the four "normal" corners stay honest with origin at no-coverage:
 
@@ -212,126 +219,125 @@ def _add_legend(fig: go.Figure) -> None:
     )
 
 
-def _provenance_colors(sub: pd.DataFrame) -> list[str]:
-    """Compute the per-row RGB hex colour from the four provenance counts.
+_UNMEASURED = "#5A5A5A"
 
-    Zero-line nodes (which shouldn't reach here but are defended against) fall
-    back to magenta to flag the unexpected case.
-    """
+
+def _provenance_colors(sub: pd.DataFrame) -> list[str]:
+    """Per-row RGB hex colour from the provenance counts; grey for what was not measured."""
     colors: list[str] = []
-    for total, any_, unit, integration in zip(
+    for state, total, combined, unit, integration in zip(
+        sub["State"],
         sub["TotalLines"],
-        sub["AnyCovered"],
+        sub["CombinedCovered"],
         sub["UnitCovered"],
         sub["IntegrationCovered"],
     ):
-        if total <= 0:
-            colors.append("#FF00FF")
+        if state != "measured" or total <= 0:
+            colors.append(_UNMEASURED)
             continue
         r = float(1.0 - _ease(integration / total))
-        g = float(_ease(any_ / total))
+        g = float(_ease(combined / total))
         b = float(1.0 - _ease(unit / total))
-        # Clamp to [0,1] before quantising — guards against tiny FP drift past 1.0.
-        r = max(0.0, min(1.0, r))
-        g = max(0.0, min(1.0, g))
-        b = max(0.0, min(1.0, b))
+        r, g, b = (max(0.0, min(1.0, v)) for v in (r, g, b))
         colors.append(f"#{int(r * 255):02X}{int(g * 255):02X}{int(b * 255):02X}")
     return colors
 
 
-def _render_one(
-    project: str,
-    project_node: pd.Series,
-    sub: pd.DataFrame,
-) -> bytes:
+def _pct(covered: int, total: int, measured: bool = True) -> str:
+    """One-decimal percent, or an em dash when not measured or nothing to cover."""
+    if not measured or total <= 0:
+        return "—"
+    return f"{covered / total * 100.0:.1f}%"
+
+
+def _render_one(project: str, project_node: pd.Series, sub: pd.DataFrame, banner: dict) -> bytes:
     """Render one library's provenance icicle SVG.
 
     Args:
-        project: The src package name (also the icicle root node id).
-        project_node: The Project-level row for this library — supplies aggregated
-                      counts used in the chart title.
-        sub: All rows under this project — Project, Directory, File, Method levels.
+        project: The library (also the icicle root node id).
+        project_node: The library's Project-level row (its totals head the chart).
+        sub: The library's drawn rows (Size > 0): Project, Directory, File, Method.
+        banner: The run's ReportBanner.
 
     Returns:
         SVG image bytes.
     """
-    totals = sub["TotalLines"].astype(float).replace(0.0, float("nan"))
-    any_pct = (sub["AnyCovered"] / totals * 100.0).fillna(0.0)
-    unit_pct = (sub["UnitCovered"] / totals * 100.0).fillna(0.0)
-    integration_pct = (sub["IntegrationCovered"] / totals * 100.0).fillna(0.0)
+    unit_measured = bool(project_node["UnitMeasured"])
+    integration_measured = bool(project_node["IntegrationMeasured"])
 
-    colors = _provenance_colors(sub)
-
-    hover = [
-        f"<b>{label}</b><br>"
-        f"Level: {level}<br>"
-        f"Any: {a:.1f}% ({ac:,}/{tl:,})<br>"
-        f"Unit: {u:.1f}% ({uc:,}/{tl:,})<br>"
-        f"Integration: {i:.1f}% ({ic:,}/{tl:,})"
-        for label, level, a, ac, u, uc, i, ic, tl in zip(
-            sub["Label"],
-            sub["Level"],
-            any_pct,
-            sub["AnyCovered"],
-            unit_pct,
-            sub["UnitCovered"],
-            integration_pct,
-            sub["IntegrationCovered"],
-            sub["TotalLines"],
+    tile_text = []
+    hover = []
+    for row in sub.itertuples():
+        tl = int(row.TotalLines)
+        if row.State != "measured":
+            tile_text.append(f"<i>{row.State}</i>")
+            hover.append(
+                f"<b>{row.Label}</b><br>Level: {row.Level}<br>"
+                f"<i>{row.State}: no report instrumented it</i><br>{int(row.Size):,} source lines"
+            )
+            continue
+        c = _pct(row.CombinedCovered, tl)
+        u = _pct(row.UnitCovered, tl, unit_measured)
+        i = _pct(row.IntegrationCovered, tl, integration_measured)
+        tile_text.append(f"C {c}  U {u}  I {i}")
+        hover.append(
+            f"<b>{row.Label}</b><br>Level: {row.Level}<br>"
+            f"Combined: {c} ({int(row.CombinedCovered):,}/{tl:,})<br>"
+            f"Unit: {u} ({int(row.UnitCovered):,}/{tl:,})<br>"
+            f"Integration: {i} ({int(row.IntegrationCovered):,}/{tl:,})<br>"
+            f"Peer: {_pct(row.PeerCovered, tl)} ({int(row.PeerCovered):,}/{tl:,})<br>"
+            f"Branches: unit {_pct(row.UnitBranchesCovered, row.BranchesValid, unit_measured)}, "
+            f"combined {_pct(row.CombinedBranchesCovered, row.BranchesValid)} of {int(row.BranchesValid):,}<br>"
+            f"Line hits: {int(row.LineHits):,}"
+            + (f"<br>Excludes: {row.ExcludedBy}" if isinstance(row.ExcludedBy, str) and row.ExcludedBy else "")
         )
-    ]
-
-    # Each tile self-describes with label + all three percentages, so a reviewer
-    # can read the chart without relying on hover.
-    customdata = list(zip(any_pct, unit_pct, integration_pct))
 
     fig = go.Figure(
         go.Icicle(
             ids=sub["Id"].tolist(),
             labels=sub["Label"].tolist(),
             parents=sub["ParentId"].tolist(),
-            values=sub["TotalLines"].tolist(),
+            values=sub["Size"].tolist(),
             branchvalues="total",
             text=hover,
             hovertemplate="%{text}<extra></extra>",
-            customdata=customdata,
-            texttemplate=(
-                "<b>%{label}</b><br>"
-                "A %{customdata[0]:.0f}%  "
-                "U %{customdata[1]:.0f}%  "
-                "I %{customdata[2]:.0f}%"
-            ),
-            marker=dict(
-                colors=colors,
-                line=dict(color="#202020", width=1),
-            ),
+            customdata=tile_text,
+            texttemplate="<b>%{label}</b><br>%{customdata}",
+            marker=dict(colors=_provenance_colors(sub), line=dict(color="#202020", width=1)),
             tiling=dict(orientation="h"),
         )
     )
 
-    project_total = int(project_node["TotalLines"])
-    project_any = int(project_node["AnyCovered"])
-    project_unit = int(project_node["UnitCovered"])
-    project_integration = int(project_node["IntegrationCovered"])
-
-    if project_total > 0:
-        any_p = project_any / project_total * 100.0
-        unit_p = project_unit / project_total * 100.0
-        integration_p = project_integration / project_total * 100.0
+    tl = int(project_node["TotalLines"])
+    if project_node["State"] == "measured":
+        summary = (
+            f"Combined {_pct(project_node['CombinedCovered'], tl)} · "
+            f"Unit {_pct(project_node['UnitCovered'], tl, unit_measured)} · "
+            f"Integration {_pct(project_node['IntegrationCovered'], tl, integration_measured)} · "
+            f"Peer {_pct(project_node['PeerCovered'], tl)} · "
+            f"Branches {_pct(project_node['CombinedBranchesCovered'], project_node['BranchesValid'])} combined, "
+            f"{_pct(project_node['UnitBranchesCovered'], project_node['BranchesValid'], unit_measured)} unit"
+            f" — {tl:,} coverable lines"
+        )
     else:
-        any_p = unit_p = integration_p = 0.0
+        summary = f"{project_node['State']}: no report instrumented this library — {int(project_node['Size']):,} source lines"
 
+    notes = [summary] + list(banner.get("Lines", []))
+    notes += [f"<span style='color:#FF6B6B'>{w}</span>" for w in banner.get("Warnings", [])]
+
+    # The banner is an annotation, not the title: kaleido derives a scratch
+    # file name from the title.
     fig.update_layout(
-        title=dict(
-            text=(
-                f"{project} — Provenance Coverage Icicle<br>"
-                f"<sub>Any {any_p:.1f}% · Unit {unit_p:.1f}% · Integration {integration_p:.1f}%"
-                f" — {project_total:,} lines</sub>"
-            ),
-            font=dict(size=18, color="#E0E0E0"),
-            y=0.97,
-        ),
-        margin=dict(l=20, r=20, t=90, b=20),
+        title=dict(text=f"{project} — Provenance Coverage Icicle", font=dict(size=18, color="#E0E0E0"), y=0.995, yanchor="top"),
+        annotations=[
+            dict(
+                text="<br>".join(notes),
+                xref="paper", yref="paper", x=0.0, y=1.0,
+                xanchor="left", yanchor="bottom", yshift=4,
+                align="left", showarrow=False, font=dict(size=14, color="#C8C8C8"),
+            )
+        ],
+        margin=dict(l=20, r=20, t=50 + 20 * len(notes), b=20),
         paper_bgcolor="#1A1A1A",
         plot_bgcolor="#1A1A1A",
         width=3840,
@@ -343,16 +349,17 @@ def _render_one(
     return pio.to_image(fig, format="svg")
 
 
-@step(inputs=["ProvenanceIcicleNode"], outputs="ProvenanceCoverageIcicles", cacheable=True)
-def generate_provenance_coverage_icicle(nodes: pd.DataFrame) -> dict[str, bytes]:
-    """Render one provenance-encoded icicle SVG per src library.
+@step(inputs=["ProvenanceIcicleNode", "ReportBanner"], outputs="ProvenanceCoverageIcicles", cacheable=True)
+def generate_provenance_coverage_icicle(nodes: pd.DataFrame, banner: dict) -> dict[str, bytes]:
+    """Render one provenance-encoded icicle SVG per library.
 
     Args:
         nodes: All provenance icicle nodes (Project, Directory, File, Method)
                produced by BuildProvenanceIcicleStep.
+        banner: The run's ReportBanner (Lines, Warnings), printed under each title.
 
     Returns:
-        Dict mapping "{project}.svg" → SVG bytes. The C# DirectoryStorageAdapter
+        Dict mapping "{library}.svg" → SVG bytes. The C# DirectoryStorageAdapter
         writes each entry to the configured icicles output directory.
     """
     projects_df = nodes[nodes["Level"] == "Project"]
@@ -364,17 +371,17 @@ def generate_provenance_coverage_icicle(nodes: pd.DataFrame) -> dict[str, bytes]
     for _, project_node in projects_df.iterrows():
         project = project_node["Id"]
 
-        # All nodes belonging to this project: the project root itself, plus
-        # anything whose Id starts with "{project}::" (Directory, File, Method).
+        # The library's nodes with an area: the root plus "{library}::…" descendants.
         sub = nodes[
-            (nodes["Id"] == project) | (nodes["Id"].str.startswith(project + "::"))
+            ((nodes["Id"] == project) | (nodes["Id"].str.startswith(project + "::")))
+            & (nodes["Size"] > 0)
         ]
         if len(sub) <= 1:
             logger.warning(
-                f"[generate_provenance_coverage_icicle] no descendants for {project}; skipping"
+                f"[generate_provenance_coverage_icicle] nothing to draw for {project}; skipping"
             )
             continue
 
-        out[f"{project}.svg"] = _render_one(project, project_node, sub)
+        out[f"{project}.svg"] = _render_one(project, project_node, sub, banner)
 
     return out

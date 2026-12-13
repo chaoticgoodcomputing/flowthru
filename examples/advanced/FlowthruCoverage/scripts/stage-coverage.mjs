@@ -53,6 +53,8 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   STAGED_SCHEMA,
+  attributeNames,
+  attributeUses,
   countLines,
   excludedBy,
   globToRegExp,
@@ -158,7 +160,7 @@ function measuredTree(manifest) {
         const r = spawnSync('git', ['show', `${commit}:${path}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
         return r.status === 0 ? r.stdout : null;
       },
-      lineCounts: (paths) => catFileLineCounts(commit, paths),
+      scan: (paths, attributes) => catFileScan(commit, paths, attributes),
     };
   }
   const head = git(['rev-parse', 'HEAD']).trim();
@@ -178,12 +180,18 @@ function measuredTree(manifest) {
     mode,
     files,
     read: (path) => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), 'utf8') : null),
-    lineCounts: (paths) => new Map(paths.map((p) => [p, countLines(readFileSync(join(ROOT, p)))])),
+    scan: (paths, attributes) =>
+      new Map(paths.map((p) => [p, scanSource(readFileSync(join(ROOT, p)), attributes)])),
   };
 }
 
-/** Line counts of many blobs at one commit, in one git process. */
-function catFileLineCounts(commit, paths) {
+/** A source file's line count and the exclusion attributes it applies. */
+function scanSource(buf, attributes) {
+  return { lines: countLines(buf), attributes: attributeUses(buf.toString('utf8'), attributes) };
+}
+
+/** {@link scanSource} of many blobs at one commit, in one git process. */
+function catFileScan(commit, paths, attributes) {
   const out = git(['cat-file', '--batch'], { input: paths.map((p) => `${commit}:${p}`).join('\n') + '\n', encoding: 'buffer' });
   const counts = new Map();
   let pos = 0;
@@ -193,7 +201,7 @@ function catFileLineCounts(commit, paths) {
     const m = header.match(/^\S+ blob (\d+)$/);
     if (!m) die(`git cat-file could not read ${commit}:${p} (${header})`);
     const size = Number(m[1]);
-    counts.set(p, countLines(out.subarray(nl + 1, nl + 1 + size)));
+    counts.set(p, scanSource(out.subarray(nl + 1, nl + 1 + size), attributes));
     pos = nl + 1 + size + 1;
   }
   return counts;
@@ -329,7 +337,7 @@ function main() {
 
   // ── Source inventory at the measured tree ────────────────────────────────
   const srcFiles = csFiles.filter((f) => f.startsWith('src/')).sort();
-  const lineCounts = tree.lineCounts(srcFiles);
+  const scans = tree.scan(srcFiles, attributeNames(m.runsettings?.exclude_by_attribute));
   const globs = String(m.runsettings?.exclude_by_file ?? '')
     .split(',')
     .map((g) => g.trim())
@@ -340,9 +348,10 @@ function main() {
     return {
       AssemblyName: owner?.AssemblyName ?? '',
       RelativePath: owner ? repoPath.slice(owner.ProjectDir.length) : repoPath,
-      TotalLines: lineCounts.get(repoPath),
+      TotalLines: scans.get(repoPath).lines,
       RepoPath: repoPath,
       ExcludedByFile: excludedBy(repoPath, globs),
+      ExcludeAttributes: scans.get(repoPath).attributes,
     };
   });
 

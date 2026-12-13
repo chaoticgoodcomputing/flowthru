@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   RUN_SCHEMA,
+  attributeNames,
+  attributeUses,
   countLines,
   excludedBy,
   fromCsv,
@@ -177,6 +179,22 @@ test('ExcludeByFile globs match repo paths the way coverlet does', () => {
   assert.equal(excludedBy('src/core/P/Gen.g.cs', globs), '**/*.g.cs');
   assert.equal(excludedBy('src/extensions/E/Tests/CompilationTest.cs', globs), '**/src/**/Tests/**/*.cs');
   assert.equal(excludedBy('src/core/P/Objects/A.cs', globs), '');
+});
+
+test('exclusion attributes are named as source writes them and counted where applied', () => {
+  const names = attributeNames('Obsolete,GeneratedCodeAttribute,System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute');
+  assert.deepEqual(names, ['Obsolete', 'GeneratedCode', 'ExcludeFromCodeCoverage']);
+  const source = [
+    '[ExcludeFromCodeCoverage]',
+    'public sealed class A {',
+    '  [Obsolete("use B")] public void M() {}',
+    '  [Pure, System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute(Justification = "x")]',
+    '  public void N() {}',
+    '  // ObsoleteThing is not an attribute; neither is new ExcludeFromCodeCoverageAttribute()',
+    '}',
+  ].join('\n');
+  assert.equal(attributeUses(source, names), 'Obsolete:1;ExcludeFromCodeCoverage:2');
+  assert.equal(attributeUses('class B {}', names), '');
 });
 
 test('line counts match an editor: a trailing newline ends the last line', () => {

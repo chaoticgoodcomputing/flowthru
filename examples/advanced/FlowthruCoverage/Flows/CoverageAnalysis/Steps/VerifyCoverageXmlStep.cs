@@ -280,6 +280,7 @@ public static class VerifyCoverageXmlStep
         TotalLines = 20,
         RepoPath = "src/core/Pkg/A.cs",
         ExcludedByFile = "",
+        ExcludeAttributes = "",
       },
     ];
 

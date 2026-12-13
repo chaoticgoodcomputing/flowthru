@@ -1,6 +1,7 @@
 AssemblyName,ProjectType,Subgroup,Csproj,ProjectDir,InSolution,HasCode
 Flowthru.Extensions.Csv,Library,Extensions,src/extensions/Flowthru.Extensions.Csv/Flowthru.Extensions.Csv.csproj,src/extensions/Flowthru.Extensions.Csv/,true,true
 Flowthru.Extensions.Excel,Library,Extensions,src/extensions/Flowthru.Extensions.Excel/Flowthru.Extensions.Excel.csproj,src/extensions/Flowthru.Extensions.Excel/,true,true
+Flowthru.Extensions.Http,Library,Extensions,src/extensions/Flowthru.Extensions.Http/Flowthru.Extensions.Http.csproj,src/extensions/Flowthru.Extensions.Http/,true,true
 Flowthru.Extensions.Parquet,Library,Extensions,src/extensions/Flowthru.Extensions.Parquet/Flowthru.Extensions.Parquet.csproj,src/extensions/Flowthru.Extensions.Parquet/,true,true
 Flowthru.Core.Architecture.Tests,LibraryTest,Core,tests/core/Flowthru.Core.Architecture.Tests/Flowthru.Core.Architecture.Tests.csproj,tests/core/Flowthru.Core.Architecture.Tests/,true,true
 Flowthru.Extensions.Csv.Tests,LibraryTest,Extensions,tests/extensions/Flowthru.Extensions.Csv.Tests/Flowthru.Extensions.Csv.Tests.csproj,tests/extensions/Flowthru.Extensions.Csv.Tests/,true,true

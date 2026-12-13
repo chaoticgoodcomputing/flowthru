@@ -16,6 +16,8 @@ set -euo pipefail
 #   repo.commit equal to the checkout's HEAD.
 # Within an accepted run only entries with status "ok" are uploaded, and each
 # entry's flag must exist in dist/codecov-flags.json (sync-codecov-flags.mjs).
+# An entry whose declared target has no code (target.has_code false) measures
+# nothing and is skipped; each skip is appended to RUN_DIR/upload.log.
 #
 # Uses codecov upload-coverage, which:
 #   - Automatically creates commit and report server-side
@@ -65,6 +67,11 @@ for run_dir in "${RUN_DIRS[@]}"; do
     echo "$problems" | sed 's/^/  - /' >&2
     exit 1
   fi
+  while IFS=$'\t' read -r name target; do
+    line="$(date -u +%Y-%m-%dT%H:%M:%SZ) skip $name: target $target has no code, so its report measures nothing"
+    echo "$line" >> "$run_dir/upload.log"
+    echo "Skipping $name (target $target has no code; logged to $run_dir/upload.log)"
+  done < <(jq -r '.results[] | select(.status == "ok" and .target != null and .target.has_code == false) | [.name, .target.assembly] | @tsv' "$manifest")
   while IFS=$'\t' read -r name xml; do
     if ! jq -e --arg f "$name" 'any(.[]; .flag == $f)' "$FLAGS_JSON" > /dev/null; then
       echo "Error: no Codecov flag named $name in $FLAGS_JSON (run sync-codecov-flags.mjs)" >&2
@@ -75,7 +82,7 @@ for run_dir in "${RUN_DIRS[@]}"; do
       exit 1
     fi
     uploads+=("$name"$'\t'"$run_dir/$xml")
-  done < <(jq -r '.results[] | select(.status == "ok") | [.name, .coverage.xml] | @tsv' "$manifest")
+  done < <(jq -r '.results[] | select(.status == "ok" and (.target == null or .target.has_code != false)) | [.name, .coverage.xml] | @tsv' "$manifest")
 done
 
 if [ ${#uploads[@]} -eq 0 ]; then

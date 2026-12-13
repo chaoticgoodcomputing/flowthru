@@ -9,7 +9,11 @@ using FlowthruCoverage.Flows.Reporting.Steps;
 
 namespace FlowthruCoverage.Flows.Reporting;
 
-/// <summary>Reporting pipeline: classifies coverage rows, generates heatmap and icicle outputs.</summary>
+/// <summary>
+/// Reporting pipeline: the run header, the library coverage table, the heatmap,
+/// the icicles, the markdown report and the uncovered-method lists, all counted
+/// from the canonical fact table.
+/// </summary>
 public static class ReportingFlow
 {
   public static BuiltFlow Create(Catalog catalog, IPythonExecutor executor)
@@ -18,49 +22,83 @@ public static class ReportingFlow
       "Reporting",
       flow =>
       {
-        // C# [FlowthruStep] classes auto-resolve their CodeVersion via
-        // FlowBuilder (Phase 8). Python steps below opt into caching via
-        // @step(cacheable=True) — the framework folds the .py file hash,
-        // uv.lock, and interpreter version into a runtime-derived
-        // CodeVersion at AddPythonStep time. Inline-Func steps further
-        // down remain uncacheable: there's no [FlowthruStep] companion
-        // to source a CodeVersion from.
+        // Every figure below is counted from LineFacts through
+        // CoverageDefinition: the library table, the icicle nodes and the
+        // heatmap cells are three views of one count, and the report and the
+        // charts only format them.
+
+        flow.AddStep<
+          CoverageRunRecord,
+          IEnumerable<CoverageEntryRow>,
+          IEnumerable<ContractFinding>,
+          IEnumerable<DroppedCoverageRow>,
+          ReportHeader
+        >(
+          label: "BuildReportHeader",
+          transform: BuildReportHeaderStep.Create(),
+          inputs: (catalog.CoverageRun, catalog.CoverageEntries, catalog.CoverageContract, catalog.DroppedCoverage),
+          outputs: catalog.ReportHeader
+        );
+
+        flow.AddStep<ReportHeader, ReportBanner>(
+          label: "BuildReportBanner",
+          transform: BuildReportBannerStep.Create(),
+          inputs: catalog.ReportHeader,
+          outputs: catalog.ReportBanner
+        );
+
+        flow.AddStep<
+          IEnumerable<LineFact>,
+          IEnumerable<UnitReconciliationRow>,
+          IEnumerable<ProjectManifestEntry>,
+          CoverageRunRecord,
+          IEnumerable<SrcInventoryEntry>,
+          IEnumerable<LibraryCoverageRow>
+        >(
+          label: "BuildLibraryCoverage",
+          transform: BuildLibraryCoverageStep.Create(),
+          inputs: (catalog.LineFacts, catalog.UnitReconciliation, catalog.ProjectManifest, catalog.CoverageRun, catalog.SrcInventory),
+          outputs: catalog.LibraryCoverage
+        );
+
         flow.AddStep<
           IEnumerable<PackageCoverageRow>,
-          IEnumerable<ProjectManifestEntry>,
+          IEnumerable<CoverageEntryRow>,
+          IEnumerable<LibraryCoverageRow>,
           IEnumerable<PivotCoverageRow>
         >(
           label: "ClassifyCoverage",
           transform: ClassifyCoverageStep.Create(),
-          inputs: (catalog.PackageCoverage, catalog.ProjectManifest),
+          inputs: (catalog.PackageCoverage, catalog.CoverageEntries, catalog.LibraryCoverage),
           outputs: catalog.PivotCoverage
         );
 
+        // Python steps opt into caching via @step(cacheable=True): the
+        // framework folds the .py file hash, uv.lock and interpreter version
+        // into their code version.
         flow.AddPythonStep(
           label: "GenerateCoverageHeatmap",
           module: "Flows.Reporting.Steps.generate_coverage_heatmap",
           function: "generate_coverage_heatmap",
-          input: catalog.PivotCoverage,
+          input: (catalog.PivotCoverage, catalog.ReportBanner),
           output: catalog.CoverageHeatmap,
           executor: executor
         );
 
         // ── Provenance icicle ──────────────────────────────────────────
-        // One tree per library; each node carries Total / Any / Unit /
-        // Integration line counts. The Python renderer maps those to a
-        // per-tile RGB so a single chart surfaces unit coverage,
-        // integration coverage (from example-pipeline runs), and combined
-        // coverage at once.
+        // One tree per library; each node carries its state and its unit,
+        // integration, peer and combined counts. The renderer maps them to a
+        // per-tile RGB and draws what was not measured grey.
 
         flow.AddStep<
-          IEnumerable<MethodLineRow>,
-          IEnumerable<ProjectManifestEntry>,
+          IEnumerable<LineFact>,
+          IEnumerable<LibraryCoverageRow>,
           IEnumerable<SrcInventoryEntry>,
           IEnumerable<ProvenanceIcicleNode>
         >(
           label: "BuildProvenanceIcicleCoverage",
           transform: BuildProvenanceIcicleStep.Create(),
-          inputs: (catalog.MethodLineCoverage, catalog.ProjectManifest, catalog.SrcInventory),
+          inputs: (catalog.LineFacts, catalog.LibraryCoverage, catalog.SrcInventory),
           outputs: catalog.ProvenanceIcicleCoverage
         );
 
@@ -68,13 +106,15 @@ public static class ReportingFlow
           label: "GenerateProvenanceCoverageIcicle",
           module: "Flows.Reporting.Steps.generate_coverage_icicle",
           function: "generate_provenance_coverage_icicle",
-          input: catalog.ProvenanceIcicleCoverage,
+          input: (catalog.ProvenanceIcicleCoverage, catalog.ReportBanner),
           output: catalog.ProvenanceCoverageIcicles,
           executor: executor
         );
 
         flow.AddStep<
+          IEnumerable<LibraryCoverageRow>,
           IEnumerable<ProvenanceIcicleNode>,
+          ReportHeader,
           string,
           BuildUnitCoverageReportStep.Options,
           byte[]
@@ -82,22 +122,21 @@ public static class ReportingFlow
           label: "BuildUnitCoverageReport",
           transform: BuildUnitCoverageReportStep.Create(),
           inputs: (
+            catalog.LibraryCoverage,
             catalog.ProvenanceIcicleCoverage,
+            catalog.ReportHeader,
             catalog.UnitCoverageReportTemplate,
             catalog.UnitCoverageReportOptions
           ),
           outputs: catalog.UnitCoverageReport
         );
 
-        flow.AddStep<IEnumerable<PivotCoverageRow>, IEnumerable<PackageCoverageMaxRow>>(
-          label: "AggregatePackageCoverage",
-          transform: AggregatePackageCoverageStep.Create(),
-          inputs: catalog.PivotCoverage,
-          outputs: catalog.PackageCoverageMax
-        );
-
+        // Inline steps stay uncacheable: there's no [FlowthruStep] companion
+        // to source a code version from.
         Func<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>> filterUncovered =
-          rows => rows.Where(r => r.TotalHits == 0);
+          rows => rows.Where(r => r.CoveredLines == 0);
+        Func<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>> filterUncoveredNames =
+          rows => rows.Where(r => r.UncoveredOverloads > 0);
 
         flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
           label: "FilterUncoveredMethodHits",
@@ -108,7 +147,7 @@ public static class ReportingFlow
 
         flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
           label: "FilterUncoveredMethodNames",
-          transform: filterUncovered,
+          transform: filterUncoveredNames,
           inputs: catalog.MethodNameSummary,
           outputs: catalog.UncoveredMethodNames
         );

@@ -8,14 +8,77 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
-/// Flattens the nested <see cref="PackageCoverageReport"/> hierarchy into one
-/// <see cref="MethodHitSummaryRow"/> per method. The manifest is joined to supply
-/// each package's <c>Subgroup</c> (Core / Extensions / Misc).
-/// Rows are ordered by subgroup (Core → Extensions → Misc) then <c>TotalHits</c> ascending.
+/// Flattens the method coverage report into one <see cref="MethodHitSummaryRow"/>
+/// per method (one per overload). Coverage is the fraction of the method's
+/// coverable lines any entry ran; line hits are a secondary column. Rows are
+/// ordered by subgroup (Core → Extensions → Misc), then least covered first,
+/// then largest first.
 /// </summary>
 [FlowthruStep]
 public static class BuildMethodHitSummaryStep
 {
+  public static Func<
+    (IEnumerable<PackageCoverageReport>, IEnumerable<ProjectManifestEntry>),
+    IEnumerable<MethodHitSummaryRow>
+  > Create()
+  {
+    return inputs =>
+    {
+      var (reports, manifest) = inputs;
+      return Order(Flatten(reports, manifest).Select(m => m.Row));
+    };
+  }
+
+  /// <summary>One row per method, with the entries that ran it and its name-only id.</summary>
+  internal static IEnumerable<(MethodHitSummaryRow Row, string NameId, IReadOnlyList<string> Entries)> Flatten(
+    IEnumerable<PackageCoverageReport> reports,
+    IEnumerable<ProjectManifestEntry> manifest
+  )
+  {
+    var subgroupOf = manifest
+      .Where(e => e.ProjectType == "Library")
+      .ToDictionary(e => e.AssemblyName, e => e.Subgroup, StringComparer.Ordinal);
+
+    foreach (var pkg in reports)
+    foreach (var ns in pkg.Namespaces)
+    foreach (var cls in ns.Classes)
+    foreach (var m in cls.Methods)
+    {
+      var row = new MethodHitSummaryRow
+      {
+        RunId = pkg.RunId,
+        Id = BuildId(ns.Namespace, cls.ClassName, m.MethodSignature),
+        Library = pkg.Package,
+        Subgroup = subgroupOf.GetValueOrDefault(pkg.Package, string.Empty),
+        SourceFile = m.SourceFile ?? string.Empty,
+        Overloads = 1,
+        UncoveredOverloads = m.CoveredLines == 0 ? 1 : 0,
+        LineCount = m.LineCount,
+        CoveredLines = m.CoveredLines,
+        CoveredPercent = CoverageDefinition.Percent(m.CoveredLines, m.LineCount),
+        UnitCoveredLines = m.UnitCoveredLines,
+        UnitPercent = CoverageDefinition.Percent(m.UnitCoveredLines, m.LineCount),
+        BranchesValid = m.BranchesValid,
+        CombinedBranchesCovered = m.CombinedBranchesCovered,
+        BranchPercent = CoverageDefinition.Percent(m.CombinedBranchesCovered, m.BranchesValid),
+        LineHits = m.LineHits,
+        ProjectHits = m.TestProjects.Count(p => p.CoveredLines > 0),
+      };
+      yield return (
+        row,
+        BuildId(ns.Namespace, cls.ClassName, MethodName(m.MethodSignature)),
+        m.TestProjects.Where(p => p.CoveredLines > 0).Select(p => p.TestProjectName).ToList()
+      );
+    }
+  }
+
+  /// <summary>Subgroup (Core → Extensions → Misc), then least covered, then largest, then id.</summary>
+  internal static IEnumerable<MethodHitSummaryRow> Order(IEnumerable<MethodHitSummaryRow> rows) =>
+    rows.OrderBy(r => SubgroupOrder.GetValueOrDefault(r.Subgroup, int.MaxValue))
+      .ThenBy(r => r.CoveredPercent ?? double.MaxValue)
+      .ThenByDescending(r => r.LineCount)
+      .ThenBy(r => r.Id, StringComparer.Ordinal);
+
   private static readonly Dictionary<string, int> SubgroupOrder =
     new(StringComparer.Ordinal)
     {
@@ -24,76 +87,31 @@ public static class BuildMethodHitSummaryStep
       ["Misc"] = 2,
     };
 
-  public static Func<
-    (IEnumerable<PackageCoverageReport>, IEnumerable<ProjectManifestEntry>),
-    IEnumerable<MethodHitSummaryRow>
-  > Create()
+  /// <summary>The method name without its signature or ordinal: <c>Bar(int)</c>, <c>Bar#4</c> → <c>Bar</c>.</summary>
+  internal static string MethodName(string methodSignature)
   {
-    return inputs =>
+    var cut = methodSignature.IndexOfAny(['(', '#']);
+    return cut >= 0 ? methodSignature[..cut] : methodSignature;
+  }
+
+  internal static string BuildId(string ns, string? className, string method) =>
+    (string.IsNullOrEmpty(ns), string.IsNullOrEmpty(className)) switch
     {
-      var (reports, manifestEntries) = inputs;
-
-      var subgroupByPackage = manifestEntries
-        .Where(e => e.ProjectType == "Library")
-        .ToDictionary(e => e.AssemblyName, e => e.Subgroup, StringComparer.Ordinal);
-
-      return reports
-        .SelectMany(pkg =>
-        {
-          var subgroup = subgroupByPackage.GetValueOrDefault(pkg.Package, string.Empty);
-
-          return pkg.Namespaces.SelectMany(ns =>
-            ns.Classes.SelectMany(cls =>
-              cls.Methods.Select(method =>
-              {
-                var id = BuildId(ns.Namespace, cls.ClassName, method.MethodSignature);
-
-                return new MethodHitSummaryRow
-                {
-                  Id = id,
-                  Subgroup = subgroup,
-                  SourceFile = method.SourceFile ?? string.Empty,
-                  LineCount = method.LineCount,
-                  TotalHits = method.TotalHits,
-                  ProjectHits = method.TestProjects.Count(p => p.TotalHits > 0),
-                };
-              })
-            )
-          );
-        })
-        .OrderBy(r => SubgroupOrder.GetValueOrDefault(r.Subgroup, int.MaxValue))
-        .ThenBy(r => r.TotalHits)
-        .ThenBy(r => r.Id);
+      (true, true) => method,
+      (false, true) => $"{ns}.{method}",
+      (true, false) => $"{className}.{method}",
+      _ => $"{ns}.{className}.{method}",
     };
-  }
-
-  private static string BuildId(string ns, string? className, string methodSignature)
-  {
-    if (string.IsNullOrEmpty(ns) && string.IsNullOrEmpty(className))
-      return methodSignature;
-
-    if (string.IsNullOrEmpty(className))
-      return $"{ns}.{methodSignature}";
-
-    if (string.IsNullOrEmpty(ns))
-      return $"{className}.{methodSignature}";
-
-    return $"{ns}.{className}.{methodSignature}";
-  }
 
 #if FUNIT_ENABLED
   /// <summary>FUnit tests for <see cref="BuildMethodHitSummaryStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static ProjectManifestEntry Manifest(
-      string assemblyName,
-      string projectType,
-      string subgroup
-    ) =>
+    internal static ProjectManifestEntry Manifest(string assemblyName, string subgroup) =>
       new()
       {
         AssemblyName = assemblyName,
-        ProjectType = projectType,
+        ProjectType = "Library",
         Subgroup = subgroup,
         Csproj = "x.csproj",
         ProjectDir = "x/",
@@ -101,194 +119,60 @@ public static class BuildMethodHitSummaryStep
         HasCode = true,
       };
 
-    private static PackageCoverageReport Report(
-      string package,
-      string ns,
-      string? className,
-      string methodSig,
-      params (string Project, int Hits)[] testProjects
-    ) =>
-      Report(
-        package,
-        ns,
-        className,
-        methodSig,
-        sourceFile: "src/Stub.cs",
-        lineCount: 1,
-        testProjects
+    internal static List<PackageCoverageReport> Reports(params LineFact[] facts) =>
+      BuildMethodCoverageStep.Create()(facts).ToList();
+
+    private static LineFact Fact(string cls, string method, int line, string coveredBy = "", string signature = "()", string library = "Pkg") =>
+      BuildMethodCoverageStep.Tests.Fact(cls, method, line, coveredBy, signature, library);
+
+    private List<MethodHitSummaryRow> Run(LineFact[] facts, params ProjectManifestEntry[] manifest) =>
+      Invoke(BuildMethodHitSummaryStep.Create(), (Reports(facts), manifest)).ToList();
+
+    /// <summary>Coverage is the fraction of the method's lines run, with unit coverage beside it.</summary>
+    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
+    public void Row_CarriesFractionsOfTheMethodsLines()
+    {
+      var row = Run(
+        [Fact("Pkg.Ns.Foo", "Bar", 1, "Pkg.Tests"), Fact("Pkg.Ns.Foo", "Bar", 2, "Ex"), Fact("Pkg.Ns.Foo", "Bar", 3), Fact("Pkg.Ns.Foo", "Bar", 4)],
+        Manifest("Pkg", "Core")
+      ).Single();
+
+      Assert.That(row.Id, Is.EqualTo("Pkg.Ns.Foo.Bar()"));
+      Assert.That((row.LineCount, row.CoveredLines, row.CoveredPercent, row.UnitCoveredLines, row.UnitPercent), Is.EqualTo((4, 2, (double?)50.0, 1, (double?)25.0)));
+      Assert.That((row.ProjectHits, row.Overloads, row.UncoveredOverloads, row.Subgroup), Is.EqualTo((2, 1, 0, "Core")));
+      Assert.That(row.BranchPercent, Is.Null);
+    }
+
+    /// <summary>A method no entry ran counts as one uncovered overload.</summary>
+    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
+    public void UncoveredMethod_IsAnUncoveredOverload()
+    {
+      var row = Run([Fact("Pkg.Foo", "Bar", 1)], Manifest("Pkg", "Core")).Single();
+
+      Assert.That((row.CoveredPercent, row.UncoveredOverloads), Is.EqualTo(((double?)0.0, 1)));
+    }
+
+    /// <summary>Subgroup first, then least covered, then largest.</summary>
+    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
+    public void Output_IsSortedBySubgroupThenLeastCoveredThenLargest()
+    {
+      var rows = Run(
+        [
+          Fact("Ext.Foo", "Half", 1, "X", library: "Ext"),
+          Fact("Ext.Foo", "Half", 2, library: "Ext"),
+          Fact("Pkg.Foo", "Covered", 1, "X"),
+          Fact("Pkg.Foo", "SmallCold", 5),
+          Fact("Pkg.Foo", "BigCold", 10),
+          Fact("Pkg.Foo", "BigCold", 11),
+        ],
+        Manifest("Pkg", "Core"),
+        Manifest("Ext", "Extensions")
       );
-
-    private static PackageCoverageReport Report(
-      string package,
-      string ns,
-      string? className,
-      string methodSig,
-      string? sourceFile,
-      int lineCount,
-      params (string Project, int Hits)[] testProjects
-    ) =>
-      new()
-      {
-        Package = package,
-        Namespaces = new List<NamespaceCoverage>()
-        {
-          new()
-          {
-            Namespace = ns,
-            Classes = new List<ClassCoverage>()
-            {
-              new()
-              {
-                ClassName = className,
-                Methods = new List<MethodCoverage>()
-                {
-                  new()
-                  {
-                    MethodSignature = methodSig,
-                    SourceFile = sourceFile,
-                    LineCount = lineCount,
-                    TotalHits = testProjects.Sum(p => p.Hits),
-                    TestProjects = testProjects
-                      .Select(p => new TestProjectHits
-                      {
-                        TestProjectName = p.Project,
-                        TotalHits = p.Hits,
-                      })
-                      .ToList(),
-                  },
-                },
-              },
-            },
-          },
-        },
-      };
-
-    /// <summary>
-    /// Subgroup is looked up via the manifest, restricted to <c>Library</c> entries —
-    /// non-Library packages get an empty-string subgroup (then sorted to the bottom).
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void Subgroup_IsResolvedFromLibraryManifestEntries()
-    {
-      var reports = new[] { Report("Flowthru.Core", "Flowthru.Core", "Foo", "Bar()", ("T", 1)) };
-      var manifest = new[]
-      {
-        Manifest("Flowthru.Core", "Library", "Core"),
-        Manifest("Flowthru.Core.Tests", "LibraryTest", "Core"),
-      };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
-
-      Assert.That(result.Subgroup, Is.EqualTo("Core"));
-    }
-
-    /// <summary>
-    /// ProjectHits is the count of distinct test projects whose hits exceed zero — not the
-    /// total number of test projects. Zero-hit projects don't count.
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void ProjectHits_CountsOnlyProjectsWithNonZeroHits()
-    {
-      var reports = new[]
-      {
-        Report("Pkg", "Ns", "Cls", "M()", ("TestA", 5), ("TestB", 0), ("TestC", 1)),
-      };
-      var manifest = new[] { Manifest("Pkg", "Library", "Core") };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
-
-      Assert.That(result.ProjectHits, Is.EqualTo(2));
-    }
-
-    /// <summary>
-    /// Sort order: subgroup (Core → Extensions → Misc) primary, TotalHits ascending secondary,
-    /// then Id alphabetical for stable ties.
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void Output_IsSortedBySubgroupThenTotalHitsAscending()
-    {
-      var reports = new[]
-      {
-        Report("Misc", "Misc", "C1", "M1()", ("T", 1)),
-        Report("Ext", "Ext", "C2", "M2()", ("T", 5)),
-        Report("Core", "Core", "C3", "M3()", ("T", 100)),
-        Report("Core", "Core", "C4", "M4()", ("T", 0)),
-      };
-      var manifest = new[]
-      {
-        Manifest("Core", "Library", "Core"),
-        Manifest("Ext", "Library", "Extensions"),
-        Manifest("Misc", "Library", "Misc"),
-      };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).ToList();
 
       Assert.That(
-        result.Select(r => r.Subgroup),
-        Is.EqualTo(new[] { "Core", "Core", "Extensions", "Misc" })
+        rows.Select(r => r.Id),
+        Is.EqualTo(new[] { "Pkg.Foo.BigCold()", "Pkg.Foo.SmallCold()", "Pkg.Foo.Covered()", "Ext.Foo.Half()" })
       );
-      Assert.That(result.Select(r => r.TotalHits), Is.EqualTo(new[] { 0, 100, 5, 1 }));
-    }
-
-    /// <summary>
-    /// Id concatenates namespace, className, and methodSignature with dots — the segment is
-    /// omitted when empty. Verifies the four documented cases of <c>BuildId</c>.
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void Id_IsBuiltFromNamespaceClassNameAndMethodSignature()
-    {
-      var reports = new[] { Report("Pkg", "Pkg.Ns", "Foo", "Bar()", ("T", 1)) };
-      var manifest = new[] { Manifest("Pkg", "Library", "Core") };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
-
-      Assert.That(result.Id, Is.EqualTo("Pkg.Ns.Foo.Bar()"));
-    }
-
-    /// <summary>
-    /// SourceFile and LineCount pass through from the upstream MethodCoverage row — these
-    /// are the click-to-source and prioritization signals coverage triage relies on.
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void SourceFileAndLineCount_PassThroughFromMethodCoverage()
-    {
-      var reports = new[]
-      {
-        Report(
-          "Pkg",
-          "Pkg.Ns",
-          "Foo",
-          "Bar()",
-          sourceFile: "src/Pkg/Foo.cs",
-          lineCount: 42,
-          ("T", 1)
-        ),
-      };
-      var manifest = new[] { Manifest("Pkg", "Library", "Core") };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
-
-      Assert.That(result.SourceFile, Is.EqualTo("src/Pkg/Foo.cs"));
-      Assert.That(result.LineCount, Is.EqualTo(42));
-    }
-
-    /// <summary>
-    /// A null upstream SourceFile collapses to empty string in the output row — CSV serializers
-    /// don't have a clean "null" representation, and downstream consumers can treat empty as
-    /// "missing" without ambiguity.
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
-    public void NullSourceFile_CollapsesToEmptyString()
-    {
-      var reports = new[]
-      {
-        Report("Pkg", "Pkg.Ns", "Foo", "Bar()", sourceFile: null, lineCount: 1, ("T", 1)),
-      };
-      var manifest = new[] { Manifest("Pkg", "Library", "Core") };
-
-      var result = Invoke(BuildMethodHitSummaryStep.Create(), (reports, manifest)).Single();
-
-      Assert.That(result.SourceFile, Is.EqualTo(string.Empty));
     }
   }
 #endif

@@ -1,5 +1,4 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
 using FlowthruCoverage.Data._03_Primary.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -8,83 +7,46 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
-/// Builds a nested package coverage report from method-attributed line rows.
-///
-/// Groups <see cref="MethodLineRow"/> records into a four-level hierarchy:
-/// package → namespace → class → method, with per-test-project hit counts at the leaf.
-/// Class and method are the user-written owners: compiler-generated bodies
-/// (async state machines, lambdas, local functions) are already folded in.
-///
-/// <c>TotalHits</c> for each (method, test project) pair is the hit count of the method's
-/// earliest instrumented line (minimum <c>LineNumber</c>), which Cobertura records as the
-/// entry-point hit count. Summing all lines would overcount loop iterations and branches.
-///
-/// Output is one <see cref="PackageCoverageReport"/> per distinct <c>SrcPackage</c>.
+/// Builds the nested method coverage report (library → namespace → class →
+/// method) from the canonical <see cref="LineFact"/> table. A method's coverage
+/// is a count of its coverable lines (<see cref="CoverageDefinition"/>), never
+/// the hits of one line; compiler-generated bodies are already folded in.
 /// </summary>
 [FlowthruStep]
 public static class BuildMethodCoverageStep
 {
-  public static Func<IEnumerable<MethodLineRow>, IEnumerable<PackageCoverageReport>> Create()
+  public static Func<IEnumerable<LineFact>, IEnumerable<PackageCoverageReport>> Create()
   {
-    return rows =>
-      rows.GroupBy(r => r.SrcPackage)
-        .OrderBy(g => g.Key)
-        .Select(pkgGroup => new PackageCoverageReport
+    return facts =>
+      facts
+        .GroupBy(f => f.Library, StringComparer.Ordinal)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(library => new PackageCoverageReport
         {
-          Package = pkgGroup.Key,
-          Namespaces = pkgGroup
-            .GroupBy(r => r.OwnerClass)
-            .Select(classGroup =>
+          RunId = library.First().RunId,
+          Package = library.Key,
+          Namespaces = library
+            .GroupBy(f => f.OwnerClass, StringComparer.Ordinal)
+            .Select(g =>
             {
-              var (ns, shortClass) = SplitClassName(classGroup.Key);
-              return (Namespace: ns, ShortClass: shortClass, Rows: classGroup);
+              var (ns, shortClass) = SplitClassName(g.Key);
+              return (Namespace: ns, ShortClass: shortClass, Lines: g);
             })
-            .GroupBy(t => t.Namespace)
-            .OrderBy(g => g.Key)
-            .Select(nsGroup => new NamespaceCoverage
+            .GroupBy(t => t.Namespace, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(ns => new NamespaceCoverage
             {
-              Namespace = nsGroup.Key,
-              Classes = nsGroup
-                .GroupBy(t => t.ShortClass)
-                .OrderBy(g => g.Key)
-                .Select(clsGroup => new ClassCoverage
+              Namespace = ns.Key,
+              Classes = ns.GroupBy(t => t.ShortClass, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(cls => new ClassCoverage
                 {
-                  ClassName = string.IsNullOrEmpty(clsGroup.Key) ? null : clsGroup.Key,
-                  Methods = clsGroup
-                    .SelectMany(t => t.Rows)
-                    .GroupBy(r => (r.OwnerMethod, r.OwnerSignature))
-                    .OrderBy(g => g.Key.OwnerMethod)
-                    .ThenBy(g => g.Key.OwnerSignature)
-                    .Select(methodGroup =>
-                    {
-                      var byProject = methodGroup
-                        .GroupBy(r => r.TestProject)
-                        .OrderBy(g => g.Key)
-                        .Select(projGroup => new TestProjectHits
-                        {
-                          TestProjectName = projGroup.Key,
-                          TotalHits = projGroup.OrderBy(r => r.LineNumber).First().Hits,
-                        })
-                        .ToList();
-
-                      // Distinct line numbers — Cobertura emits one <line> per instrumented
-                      // line per test project, so deduplicating gives the true method size.
-                      var distinctLines = methodGroup.Select(r => r.LineNumber).Distinct().Count();
-
-                      // A method's lines are in one file; partial classes can spread a
-                      // class over several, so the method's own rows name it.
-                      var sourceFile = methodGroup.First().RepoPath;
-
-                      return new MethodCoverage
-                      {
-                        MethodSignature =
-                          methodGroup.Key.OwnerMethod + methodGroup.Key.OwnerSignature,
-                        SourceFile = string.IsNullOrEmpty(sourceFile) ? null : sourceFile,
-                        LineCount = distinctLines,
-                        TotalHits = byProject.Sum(p => p.TotalHits),
-                        TestProjects = byProject,
-                      };
-                    })
+                  ClassName = string.IsNullOrEmpty(cls.Key) ? null : cls.Key,
+                  Methods = cls.SelectMany(t => t.Lines)
+                    .GroupBy(f => (f.OwnerMethod, f.OwnerSignature))
+                    .OrderBy(g => g.Key.OwnerMethod, StringComparer.Ordinal)
+                    .ThenBy(g => g.Key.OwnerSignature, StringComparer.Ordinal)
+                    .Select(Method)
                     .ToList(),
                 })
                 .ToList(),
@@ -93,10 +55,36 @@ public static class BuildMethodCoverageStep
         });
   }
 
+  private static MethodCoverage Method(IGrouping<(string OwnerMethod, string OwnerSignature), LineFact> method)
+  {
+    var lines = method.ToList();
+    var c = CoverageDefinition.Count(lines);
+    return new MethodCoverage
+    {
+      MethodSignature = method.Key.OwnerMethod + method.Key.OwnerSignature,
+      SourceFile = lines[0].RepoPath,
+      LineCount = c.Lines,
+      CoveredLines = c.Combined,
+      UnitCoveredLines = c.Unit,
+      IntegrationCoveredLines = c.Integration,
+      PeerCoveredLines = c.Peer,
+      BranchesValid = c.BranchesValid,
+      UnitBranchesCovered = c.UnitBranches,
+      CombinedBranchesCovered = c.CombinedBranches,
+      LineHits = c.LineHits,
+      TestProjects = lines
+        .SelectMany(f => CoverageDefinition.Entries(f.CoveredBy))
+        .GroupBy(e => e, StringComparer.Ordinal)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new TestProjectHits { TestProjectName = g.Key, CoveredLines = g.Count() })
+        .ToList(),
+    };
+  }
+
   /// <summary>
-  /// Splits a Cobertura fully-qualified class name into (namespace, short class name).
-  /// "Flowthru.Data.Storage.EFCore.Internal.EFCoreBulk"
-  ///   → ("Flowthru.Data.Storage.EFCore.Internal", "EFCoreBulk")
+  /// Splits a fully-qualified class name into (namespace, short class name):
+  /// <c>Flowthru.Data.Storage.EFCore.Internal.EFCoreBulk</c> →
+  /// (<c>Flowthru.Data.Storage.EFCore.Internal</c>, <c>EFCoreBulk</c>).
   /// </summary>
   private static (string Namespace, string ShortClassName) SplitClassName(string fullyQualified)
   {
@@ -110,169 +98,125 @@ public static class BuildMethodCoverageStep
   /// <summary>FUnit tests for <see cref="BuildMethodCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static MethodLineRow Row(
-      string testProject,
-      string srcPackage,
-      string className,
-      string methodName,
-      string signature,
-      int lineNumber,
-      int hits,
-      string sourceFile = "src/Stub.cs"
-    ) =>
-      new()
+    /// <summary>
+    /// A line of <paramref name="cls"/> run by the entries in <paramref name="coveredBy"/>:
+    /// <c>{library}.Tests</c> is the unit entry, a name starting <c>Ex</c> an example,
+    /// anything else a peer.
+    /// </summary>
+    internal static LineFact Fact(
+      string cls,
+      string method,
+      int line,
+      string coveredBy = "",
+      string signature = "()",
+      string library = "Pkg",
+      int branchesValid = 0,
+      int unitBranches = 0
+    )
+    {
+      var entries = CoverageDefinition.Entries(coveredBy);
+      var unit = entries.Contains(library + ".Tests");
+      return new()
       {
         RunId = "lib",
-        CommitSha = "c",
-        TestProject = testProject,
-        EntryKind = "project",
-        TargetAssembly = srcPackage,
-        SrcPackage = srcPackage,
-        IsTargetPackage = true,
-        FileOwner = srcPackage,
-        RepoPath = sourceFile,
-        OwnerClass = className,
-        OwnerMethod = methodName,
+        Library = library,
+        RepoPath = $"src/{library}/{cls.Split('.').Last()}.cs",
+        RelativePath = $"{cls.Split('.').Last()}.cs",
+        LineNumber = line,
+        OwnerClass = cls,
+        OwnerMethod = method,
         OwnerSignature = signature,
-        IsCompilerGenerated = false,
-        FoldedFromClass = className,
-        FoldedFromMethod = methodName,
-        LineNumber = lineNumber,
-        Hits = hits,
-        BranchesCovered = 0,
-        BranchesValid = 0,
+        CompilerGenerated = false,
+        Assemblies = library,
+        UnitEntry = library + ".Tests",
+        UnitHits = unit ? 3 : 0,
+        IntegrationHits = entries.Count(e => e.StartsWith("Ex", StringComparison.Ordinal)) * 2,
+        PeerHits = entries.Count(e => e != library + ".Tests" && !e.StartsWith("Ex", StringComparison.Ordinal)),
+        BranchesValid = branchesValid,
+        UnitBranchesCovered = unitBranches,
+        IntegrationBranchesCovered = 0,
+        PeerBranchesCovered = 0,
+        CoveredBy = coveredBy,
       };
-
-    /// <summary>Empty input yields no PackageCoverageReports.</summary>
-    [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void EmptyInput_YieldsEmptyOutput()
-    {
-      var result = Invoke(BuildMethodCoverageStep.Create(), Enumerable.Empty<MethodLineRow>());
-
-      Assert.That(result, Is.Empty);
     }
 
+    private MethodCoverage Single(params LineFact[] facts) =>
+      Invoke(BuildMethodCoverageStep.Create(), facts).Single().Namespaces.Single().Classes.Single().Methods.Single();
+
+    [FUnitStepTest(typeof(BuildMethodCoverageStep))]
+    public void EmptyInput_YieldsEmptyOutput() =>
+      Assert.That(Invoke(BuildMethodCoverageStep.Create(), Enumerable.Empty<LineFact>()), Is.Empty);
+
     /// <summary>
-    /// A method's TotalHits is the hit count of its earliest instrumented line, NOT the sum
-    /// across all lines — Cobertura records the entry-point hit count there. Summing would
-    /// overcount loop iterations.
+    /// A method's coverage counts its lines: one hit on the first line doesn't make
+    /// it covered, and a miss on the first line doesn't make it uncovered.
     /// </summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void MethodTotalHits_UsesEarliestLineHitCount()
+    public void Coverage_IsAFractionOfTheMethodsLines_NotItsFirstLine()
     {
-      var rows = new[]
-      {
-        Row("T", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 20, hits: 100),
-        Row("T", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 10, hits: 5),
-        Row("T", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 30, hits: 50),
-      };
+      var m = Single(
+        Fact("Pkg.Foo", "Bar", 10),
+        Fact("Pkg.Foo", "Bar", 11, "Pkg.Tests"),
+        Fact("Pkg.Foo", "Bar", 12, "Pkg.Tests|Ex")
+      );
 
-      var report = Invoke(BuildMethodCoverageStep.Create(), rows).Single();
-      var method = report.Namespaces.Single().Classes.Single().Methods.Single();
-      var projHits = method.TestProjects.Single();
-
-      Assert.That(projHits.TotalHits, Is.EqualTo(5));
+      Assert.That((m.LineCount, m.CoveredLines, m.UnitCoveredLines, m.IntegrationCoveredLines), Is.EqualTo((3, 2, 2, 1)));
+      Assert.That(m.LineHits, Is.EqualTo(3 + 3 + 2));
     }
 
-    /// <summary>
-    /// SplitClassName produces (namespace, shortClassName). For
-    /// <c>Pkg.Sub.Foo</c>, the namespace is <c>Pkg.Sub</c> and the short class is <c>Foo</c>.
-    /// </summary>
+    /// <summary>Each entry's row counts the method's lines it ran.</summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void NestedClassName_SplitsIntoNamespaceAndShortClass()
+    public void TestProjects_CountTheLinesEachEntryRan()
     {
-      var rows = new[] { Row("T", "Pkg", "Pkg.Sub.Foo", "Bar", "()", 1, 1) };
+      var m = Single(Fact("Pkg.Foo", "Bar", 1, "A|B"), Fact("Pkg.Foo", "Bar", 2, "B"));
+      Assert.That((m.CoveredLines, m.PeerCoveredLines), Is.EqualTo((2, 2)));
 
-      var report = Invoke(BuildMethodCoverageStep.Create(), rows).Single();
-      var ns = report.Namespaces.Single();
-      var cls = ns.Classes.Single();
-
-      Assert.That(ns.Namespace, Is.EqualTo("Pkg.Sub"));
-      Assert.That(cls.ClassName, Is.EqualTo("Foo"));
+      Assert.That(m.TestProjects.Select(t => (t.TestProjectName, t.CoveredLines)), Is.EqualTo(new[] { ("A", 1), ("B", 2) }));
     }
 
-    /// <summary>
-    /// A class name with no dots (root-namespace type) lands in an empty-namespace bucket;
-    /// its ClassName is the full (unqualified) name. The null ClassName branch only fires
-    /// when Cobertura reports a method with no class context at all (empty class name).
-    /// </summary>
+    /// <summary>Branch counts are summed over the method's lines.</summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void RootNamespaceClass_LandsInEmptyNamespaceBucket()
+    public void Branches_AreSummedOverLines()
     {
-      var rows = new[] { Row("T", "Pkg", "Foo", "Bar", "()", 1, 1) };
+      var m = Single(
+        Fact("Pkg.Foo", "Bar", 1, "Pkg.Tests", branchesValid: 2, unitBranches: 1),
+        Fact("Pkg.Foo", "Bar", 2, branchesValid: 4)
+      );
 
-      var report = Invoke(BuildMethodCoverageStep.Create(), rows).Single();
-      var ns = report.Namespaces.Single();
-
-      Assert.That(ns.Namespace, Is.EqualTo(string.Empty));
-      Assert.That(ns.Classes.Single().ClassName, Is.EqualTo("Foo"));
+      Assert.That((m.BranchesValid, m.UnitBranchesCovered, m.CombinedBranchesCovered), Is.EqualTo((6, 1, 1)));
     }
 
-    /// <summary>
-    /// The same method exercised by multiple test projects produces one MethodCoverage entry
-    /// with one TestProjectHits per project — confirms the per-test-project breakdown.
-    /// </summary>
+    /// <summary>Overloads, async bodies and ordinal bodies are separate methods, named by their signature.</summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void SameMethodAcrossTestProjects_YieldsPerProjectHits()
+    public void Signatures_SeparateOverloads()
     {
-      var rows = new[]
-      {
-        Row("TestA", "Pkg", "Pkg.Foo", "Bar", "()", 10, 5),
-        Row("TestB", "Pkg", "Pkg.Foo", "Bar", "()", 10, 0),
-      };
-
-      var report = Invoke(BuildMethodCoverageStep.Create(), rows).Single();
-      var method = report.Namespaces.Single().Classes.Single().Methods.Single();
-
-      Assert.That(method.TestProjects, Has.Count.EqualTo(2));
-      Assert.That(method.TotalHits, Is.EqualTo(5)); // sum across project entry-point hits
-    }
-
-    /// <summary>
-    /// SourceFile passes through from the underlying line entries — coverage triage relies
-    /// on this to navigate from a row directly to the file. An empty source file collapses
-    /// to null so consumers can distinguish "missing" from "present but empty string".
-    /// </summary>
-    [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void SourceFile_PassesThroughFromUnderlyingLines()
-    {
-      var rows = new[]
-      {
-        Row("T", "Pkg", "Pkg.Foo", "Bar", "()", 1, 1, sourceFile: "src/Pkg/Foo.cs"),
-      };
-
-      var method = Invoke(BuildMethodCoverageStep.Create(), rows)
+      var methods = Invoke(
+          BuildMethodCoverageStep.Create(),
+          new[]
+          {
+            Fact("Pkg.Foo", "Bar", 1, signature: "(int)"),
+            Fact("Pkg.Foo", "Bar", 5, signature: "(string)"),
+            Fact("Pkg.Foo", "Bar", 9, signature: "#4"),
+            Fact("Pkg.Foo", "RunAsync", 20, signature: ""),
+          }
+        )
         .Single()
         .Namespaces.Single()
         .Classes.Single()
-        .Methods.Single();
+        .Methods.Select(m => m.MethodSignature);
 
-      Assert.That(method.SourceFile, Is.EqualTo("src/Pkg/Foo.cs"));
+      Assert.That(methods, Is.EqualTo(new[] { "Bar#4", "Bar(int)", "Bar(string)", "RunAsync" }));
     }
 
-    /// <summary>
-    /// LineCount is the count of distinct line numbers contributing to the method —
-    /// not the total row count. Multiple test projects covering the same lines must NOT
-    /// inflate the count.
-    /// </summary>
+    /// <summary>The class name splits into namespace and short name; the file passes through.</summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
-    public void LineCount_DeduplicatesLinesAcrossTestProjects()
+    public void ClassName_SplitsIntoNamespaceAndShortClass()
     {
-      var rows = new[]
-      {
-        Row("TestA", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 10, hits: 5),
-        Row("TestA", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 11, hits: 5),
-        Row("TestB", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 10, hits: 0),
-        Row("TestB", "Pkg", "Pkg.Foo", "Bar", "()", lineNumber: 11, hits: 0),
-      };
+      var report = Invoke(BuildMethodCoverageStep.Create(), new[] { Fact("Pkg.Sub.Foo", "Bar", 1) }).Single();
+      var ns = report.Namespaces.Single();
 
-      var method = Invoke(BuildMethodCoverageStep.Create(), rows)
-        .Single()
-        .Namespaces.Single()
-        .Classes.Single()
-        .Methods.Single();
-
-      Assert.That(method.LineCount, Is.EqualTo(2)); // lines 10 and 11, not 4 rows
+      Assert.That((report.Package, ns.Namespace, ns.Classes.Single().ClassName), Is.EqualTo(("Pkg", "Pkg.Sub", "Foo")));
+      Assert.That(ns.Classes.Single().Methods.Single().SourceFile, Is.EqualTo("src/Pkg/Foo.cs"));
     }
   }
 #endif

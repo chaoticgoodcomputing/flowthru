@@ -15,9 +15,10 @@ namespace FlowthruCoverage.Data._01_Raw.Schemas;
 /// (linked sources) is one file.
 /// </para>
 /// <para>
-/// <strong>Denominator caveat:</strong> <see cref="TotalLines"/> counts every
+/// <strong>Not a denominator:</strong> <see cref="TotalLines"/> counts every
 /// line, blank and comment lines included, not coverlet's instrumentable lines.
-/// The report's fallback for a library with no coverage at all uses it.
+/// The reports use it only to size the tile of a file no report measured, and
+/// never compute a percentage from it.
 /// </para>
 /// </remarks>
 [FlowthruSchema]
@@ -37,4 +38,13 @@ public partial record SrcInventoryEntry
 
   /// <summary>The runsettings <c>ExcludeByFile</c> glob that excludes the file from coverage, or empty.</summary>
   public required string ExcludedByFile { get; init; }
+
+  /// <summary>
+  /// The runsettings <c>ExcludeByAttribute</c> attributes the file's source
+  /// applies, with how often (<c>ExcludeFromCodeCoverage×2;Obsolete×1</c>), found
+  /// by a text match on <c>[Name</c> / <c>[NameAttribute</c>; empty if none. Coverlet
+  /// drops the members they mark, so a file of a measured library with no
+  /// instrumented lines and an entry here is reported as excluded, not uncovered.
+  /// </summary>
+  public required string ExcludeAttributes { get; init; }
 }

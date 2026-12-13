@@ -2,6 +2,7 @@ using Flowthru.Step;
 using FlowthruCoverage.Data._01_Raw.Schemas;
 using FlowthruCoverage.Data._03_Primary.Schemas;
 using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif
@@ -9,153 +10,123 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Reporting.Steps;
 
 /// <summary>
-/// Annotates each <see cref="PackageCoverageRow"/> with its heatmap section, test-column subgroup,
-/// and source-package subgroup — all driven by the project manifest rather than name heuristics.
-/// Rows whose <c>SrcPackage</c> is not a manifest <c>Library</c> entry are excluded entirely.
-/// Returns rows sorted in section → subgroup → package-name order.
+/// Lays out the heatmap: annotates each (entry, library) cell with its section
+/// and subgroups, and adds grey ghost anchors for entries that measured nothing
+/// and libraries no report measured. Columns are paired with libraries by each
+/// entry's declared target from the run manifest, never by name.
 /// </summary>
+/// <remarks>
+/// Sections: <c>Library Tests</c> (a test project whose target is a library with
+/// code), <c>Other Tests</c> (no target, or a target with no code) and
+/// <c>Examples</c>. Rows are ordered section → target subgroup → target (or entry)
+/// name → library.
+/// </remarks>
 [FlowthruStep]
 public static class ClassifyCoverageStep
 {
   public static Func<
-    (IEnumerable<PackageCoverageRow>, IEnumerable<ProjectManifestEntry>),
+    (
+      IEnumerable<PackageCoverageRow>,
+      IEnumerable<CoverageEntryRow>,
+      IEnumerable<LibraryCoverageRow>
+    ),
     IEnumerable<PivotCoverageRow>
   > Create()
   {
     return inputs =>
     {
-      var (rows, manifestEntries) = inputs;
+      var (cells, entryRows, libraryRows) = inputs;
+      var libraries = libraryRows
+        .Where(l => l.State != CoverageStates.NoCode)
+        .ToDictionary(l => l.Library, StringComparer.Ordinal);
+      var entries = entryRows.Where(e => e.Status == "ok").ToDictionary(e => e.Name, StringComparer.Ordinal);
+      var runId = libraryRows.Select(l => l.RunId).FirstOrDefault() ?? "";
 
-      var manifest = manifestEntries.ToDictionary(e => e.AssemblyName, StringComparer.Ordinal);
+      (string Section, string Subgroup, string Order) Column(CoverageEntryRow e) =>
+        e.Kind == "example" ? ("Examples", "", e.Name)
+        : libraries.TryGetValue(e.TargetAssembly, out var target) && target.State == CoverageStates.Measured
+          ? ("Library Tests", target.Subgroup, e.TargetAssembly)
+        : ("Other Tests", "", e.Name);
 
-      var libEntries = manifest
-        .Values.Where(e => e.ProjectType == "Library")
-        .ToDictionary(e => e.AssemblyName, StringComparer.Ordinal);
-
-      var testEntries = manifest
-        .Values.Where(e => e.ProjectType == "LibraryTest")
-        .ToDictionary(e => e.AssemblyName, StringComparer.Ordinal);
-
-      var libraryPackages = libEntries.Keys.ToHashSet(StringComparer.Ordinal);
-
-      // ── Real rows ────────────────────────────────────────────────────────────
-      var realRows = rows.Where(r => libraryPackages.Contains(r.SrcPackage))
-        .Where(r => manifest.ContainsKey(r.TestProject))
-        .Select(r =>
+      var real = cells
+        .Where(c => libraries.ContainsKey(c.Library) && entries.ContainsKey(c.TestProject) && c.CoveredLines > 0)
+        .Select(c =>
         {
-          var testEntry = manifest[r.TestProject];
-          var srcEntry = manifest[r.SrcPackage];
+          var (section, subgroup, _) = Column(entries[c.TestProject]);
           return new PivotCoverageRow
           {
-            Section = SectionFromProjectType(testEntry.ProjectType),
-            Subgroup = testEntry.Subgroup,
-            SrcSubgroup = srcEntry.Subgroup,
-            TestProject = r.TestProject,
-            SrcPackage = r.SrcPackage,
-            CoveragePercent = r.CoveragePercent,
+            RunId = runId,
+            Section = section,
+            Subgroup = subgroup,
+            SrcSubgroup = libraries[c.Library].Subgroup,
+            TestProject = c.TestProject,
+            Library = c.Library,
+            CoveredLines = c.CoveredLines,
+            TotalLines = c.TotalLines,
+            CoveragePercent = c.CoveragePercent,
             IsGhost = false,
+            GhostReason = "",
           };
         })
         .ToList();
 
-      // A test project is only "real" if it covers at least one src package at > 0%.
-      // All-zero test projects (ran but hit nothing) are demoted to ghosts so the
-      // X-column is grayed out rather than the paired src Y-row.
-      var coveringTestProjs = realRows
-        .Where(r => r.CoveragePercent > 0)
-        .Select(r => r.TestProject)
-        .ToHashSet(StringComparer.Ordinal);
+      var withCells = real.Select(r => r.TestProject).ToHashSet(StringComparer.Ordinal);
+      var anchorLibrary = real.Select(r => r.Library).OrderBy(l => l, StringComparer.Ordinal).FirstOrDefault()
+        ?? libraries.Keys.OrderBy(l => l, StringComparer.Ordinal).FirstOrDefault()
+        ?? "";
+      var anchorEntry = real.Select(r => r.TestProject).OrderBy(e => e, StringComparer.Ordinal).FirstOrDefault() ?? "";
 
-      realRows = realRows.Where(r => coveringTestProjs.Contains(r.TestProject)).ToList();
-
-      var realSrcPkgs = realRows.Select(r => r.SrcPackage).ToHashSet(StringComparer.Ordinal);
-      var realTestProjs = realRows.Select(r => r.TestProject).ToHashSet(StringComparer.Ordinal);
-
-      // ── Ghost anchors ─────────────────────────────────────────────────────────
-      // One anchor row per "missing" entity so Python knows the package/test exists
-      // in the manifest even though it produced no Cobertura data (or has no pair).
-      // Deduplicated by (TestProject, SrcPackage) key.
-      var ghostAnchors = new Dictionary<(string, string), PivotCoverageRow>();
-
-      void AddGhost(string testProj, string testSubgroup, string srcPkg, string srcSubgroup) =>
-        ghostAnchors.TryAdd(
-          (testProj, srcPkg),
-          new PivotCoverageRow
-          {
-            Section = "Library Tests",
-            Subgroup = testSubgroup,
-            SrcSubgroup = srcSubgroup,
-            TestProject = testProj,
-            SrcPackage = srcPkg,
-            CoveragePercent = -1,
-            IsGhost = true,
-          }
-        );
-
-      // Library src with no Cobertura data → ghost Y row
-      foreach (var (name, entry) in libEntries.Where(kv => !realSrcPkgs.Contains(kv.Key)))
+      PivotCoverageRow Ghost(string entry, string library, string reason)
       {
-        var testName = name + ".Tests";
-        var testSubgroup = testEntries.TryGetValue(testName, out var te)
-          ? te.Subgroup
-          : entry.Subgroup;
-        AddGhost(testName, testSubgroup, name, entry.Subgroup);
+        var (section, subgroup, _) = entries.TryGetValue(entry, out var e) ? Column(e) : ("Library Tests", "", entry);
+        return new PivotCoverageRow
+        {
+          RunId = runId,
+          Section = section,
+          Subgroup = subgroup,
+          SrcSubgroup = libraries.TryGetValue(library, out var l) ? l.Subgroup : "",
+          TestProject = entry,
+          Library = library,
+          CoveredLines = 0,
+          TotalLines = 0,
+          CoveragePercent = -1,
+          IsGhost = true,
+          GhostReason = reason,
+        };
       }
 
-      // LibraryTest with no Cobertura data → ghost X column
-      foreach (var (name, entry) in testEntries.Where(kv => !realTestProjs.Contains(kv.Key)))
-      {
-        var baseName = name[..^".Tests".Length];
-        var srcSubgroup = libEntries.TryGetValue(baseName, out var le)
-          ? le.Subgroup
-          : entry.Subgroup;
-        AddGhost(name, entry.Subgroup, baseName, srcSubgroup);
-      }
+      var ghostColumns = entries.Values
+        .Where(e => !withCells.Contains(e.Name) && anchorLibrary.Length > 0)
+        .Select(e => Ghost(
+          e.Name,
+          anchorLibrary,
+          e.TargetState == FlattenCoberturaStep.TargetHasNoCode
+            ? $"target {e.TargetAssembly} has no code: this entry measures nothing"
+            : "ran no line of any library"
+        ));
+      var ghostRows = libraries.Values
+        .Where(l => l.State != CoverageStates.Measured && anchorEntry.Length > 0)
+        .Select(l => Ghost(anchorEntry, l.Library, "not measured: no report instrumented this library"));
 
-      // Library with no paired LibraryTest in manifest → synthetic ghost X column
-      foreach (
-        var (name, entry) in libEntries.Where(kv => !testEntries.ContainsKey(kv.Key + ".Tests"))
-      )
-        AddGhost(name + ".Tests", entry.Subgroup, name, entry.Subgroup);
-
-      // LibraryTest with no paired Library in manifest → synthetic ghost Y row
-      foreach (var (name, entry) in testEntries)
-      {
-        var baseName = name[..^".Tests".Length];
-        if (!libEntries.ContainsKey(baseName))
-          AddGhost(name, entry.Subgroup, baseName, entry.Subgroup);
-      }
-
-      return realRows
-        .Concat(ghostAnchors.Values)
-        .OrderBy(r => SectionOrder(r.Section))
-        .ThenBy(r => r.Section == "Library Tests" ? SubgroupOrder(r.Subgroup) : 0)
-        .ThenBy(
-          r =>
-            r.Section == "Library Tests"
-              ? r.TestProject.EndsWith(".Tests", StringComparison.Ordinal)
-                ? r.TestProject[..^".Tests".Length]
-                : r.TestProject
-              : r.TestProject,
-          StringComparer.Ordinal
-        )
-        .ThenBy(r => r.SrcPackage, StringComparer.Ordinal);
+      return real
+        .Concat(ghostColumns)
+        .Concat(ghostRows)
+        .Select(r => (Row: r, Order: entries.TryGetValue(r.TestProject, out var e) ? Column(e).Order : r.TestProject))
+        .OrderBy(t => SectionOrder(t.Row.Section))
+        .ThenBy(t => SubgroupOrder(t.Row.Subgroup))
+        .ThenBy(t => t.Order, StringComparer.Ordinal)
+        .ThenBy(t => t.Row.TestProject, StringComparer.Ordinal)
+        .ThenBy(t => t.Row.Library, StringComparer.Ordinal)
+        .Select(t => t.Row)
+        .ToList();
     };
   }
-
-  private static string SectionFromProjectType(string projectType) =>
-    projectType switch
-    {
-      "LibraryTest" => "Library Tests",
-      "IntegrationTest" => "Integration Tests",
-      _ => "Examples",
-    };
 
   private static int SectionOrder(string section) =>
     section switch
     {
       "Library Tests" => 0,
-      "Integration Tests" => 1,
+      "Other Tests" => 1,
       _ => 2,
     };
 
@@ -164,154 +135,85 @@ public static class ClassifyCoverageStep
     {
       "Core" => 0,
       "Extensions" => 1,
-      _ => 2,
+      "Misc" => 2,
+      _ => 3,
     };
 
 #if FUNIT_ENABLED
   /// <summary>FUnit tests for <see cref="ClassifyCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static ProjectManifestEntry Manifest(
-      string assemblyName,
-      string projectType,
-      string subgroup
-    ) =>
+    private static PackageCoverageRow Cell(string entry, string library, int covered, int total = 10) =>
       new()
       {
-        AssemblyName = assemblyName,
-        ProjectType = projectType,
+        RunId = "lib",
+        TestProject = entry,
+        Library = library,
+        CoveredLines = covered,
+        TotalLines = total,
+        CoveragePercent = CoverageDefinition.Percent(covered, total) ?? 0,
+      };
+
+    private static LibraryCoverageRow Library(string name, string subgroup = "Core", string state = "measured") =>
+      BuildProvenanceIcicleStep.Tests.Library(state == "measured" ? [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "", library: name)] : [], name, state: state) with
+      {
         Subgroup = subgroup,
-        Csproj = "x.csproj",
-        ProjectDir = "x/",
-        InSolution = true,
-        HasCode = true,
       };
 
-    private static PackageCoverageRow Row(string testProject, string srcPackage, double percent) =>
-      new()
-      {
-        TestProject = testProject,
-        SrcPackage = srcPackage,
-        CoveredLines = 1,
-        TotalLines = 1,
-        CoveragePercent = percent,
-      };
+    private List<PivotCoverageRow> Run(PackageCoverageRow[] cells, CoverageEntryRow[] entries, params LibraryCoverageRow[] libraries) =>
+      Invoke(ClassifyCoverageStep.Create(), (cells, entries, libraries)).ToList();
 
-    /// <summary>
-    /// Rows whose SrcPackage is not a manifest <c>Library</c> entry are excluded from the real
-    /// rows entirely — they don't fit the Library × LibraryTest grid the heatmap displays.
-    /// </summary>
+    /// <summary>A column pairs with a library by the entry's declared target, whatever the entry is called.</summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void NonLibrarySrcPackage_IsExcluded()
+    public void Section_FollowsTheDeclaredTarget_NotTheName()
     {
-      var rows = new[] { Row("Pkg.Tests", "Pkg", 50.0), Row("Pkg.Tests", "NotALibrary", 50.0) };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library", "Core"),
-        Manifest("Pkg.Tests", "LibraryTest", "Core"),
-      };
+      var oddlyNamed = BuildLineFactsStep.Tests.Entry("Pkg.Tests") with { Name = "PkgSpecs" };
+      var rows = Run(
+        [Cell("PkgSpecs", "Pkg", 5), Cell("Arch.Tests", "Pkg", 1), Cell("Ex", "Pkg", 2)],
+        [oddlyNamed, BuildLineFactsStep.Tests.Entry("Arch.Tests") with { TargetAssembly = "", TargetState = "no-mirror-target" }, BuildLineFactsStep.Tests.Entry("Ex")],
+        Library("Pkg")
+      );
 
-      var result = Invoke(ClassifyCoverageStep.Create(), (rows, manifest)).ToList();
-
-      var realRows = result.Where(r => !r.IsGhost).ToList();
-      Assert.That(realRows, Has.Count.EqualTo(1));
-      Assert.That(realRows[0].SrcPackage, Is.EqualTo("Pkg"));
+      Assert.That(
+        rows.Select(r => (r.TestProject, r.Section)),
+        Is.EqualTo(new[] { ("PkgSpecs", "Library Tests"), ("Arch.Tests", "Other Tests"), ("Ex", "Examples") })
+      );
     }
 
-    /// <summary>
-    /// A test project that ran but hit nothing is demoted to ghost rows so the X column
-    /// is grayed out — confirms the all-zero demotion documented in the implementation.
-    /// </summary>
+    /// <summary>An entry whose target has no code becomes a grey column with the reason.</summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void AllZeroTestProject_IsDemotedToGhost()
+    public void EntryWithNoCodeTarget_IsAGhostColumn()
     {
-      var rows = new[] { Row("Pkg.Tests", "Pkg", 0.0) };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library", "Core"),
-        Manifest("Pkg.Tests", "LibraryTest", "Core"),
-      };
+      var umbrella = BuildLineFactsStep.Tests.Entry("Umbrella.Tests") with { TargetState = "target-has-no-code" };
+      var rows = Run([Cell("Pkg.Tests", "Pkg", 5)], [BuildLineFactsStep.Tests.Entry("Pkg.Tests"), umbrella], Library("Pkg"));
 
-      var result = Invoke(ClassifyCoverageStep.Create(), (rows, manifest)).ToList();
-
-      Assert.That(result.Where(r => !r.IsGhost), Is.Empty);
-      Assert.That(result.Any(r => r.IsGhost && r.TestProject == "Pkg.Tests"), Is.True);
+      var ghost = rows.Single(r => r.IsGhost);
+      Assert.That((ghost.TestProject, ghost.Library, ghost.CoveragePercent), Is.EqualTo(("Umbrella.Tests", "Pkg", -1.0)));
+      Assert.That(ghost.GhostReason, Does.Contain("Umbrella has no code"));
     }
 
-    /// <summary>
-    /// Section is derived from the test project's manifest entry: <c>LibraryTest</c> →
-    /// "Library Tests", <c>IntegrationTest</c> → "Integration Tests", anything else →
-    /// "Examples". LibraryTest entries must follow the <c>Foo.Tests</c> naming convention —
-    /// the step assumes this when computing pair anchors.
-    /// </summary>
+    /// <summary>A library no report measured is a grey row, not a row of zeros.</summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void Section_IsDerivedFromTestProjectType()
+    public void UnmeasuredLibrary_IsAGhostRow()
     {
-      var rows = new[]
-      {
-        Row("Pkg.Tests", "Pkg", 50.0),
-        Row("IntT", "Pkg", 60.0),
-        Row("Ex", "Pkg", 70.0),
-      };
-      var manifest = new[]
-      {
-        Manifest("Pkg", "Library", "Core"),
-        Manifest("Pkg.Tests", "LibraryTest", "Core"),
-        Manifest("IntT", "IntegrationTest", ""),
-        Manifest("Ex", "Example", ""),
-      };
+      var rows = Run([Cell("Pkg.Tests", "Pkg", 5)], [BuildLineFactsStep.Tests.Entry("Pkg.Tests")], Library("Pkg"), Library("Http", state: "unmeasured"));
 
-      var result = Invoke(ClassifyCoverageStep.Create(), (rows, manifest))
-        .Where(r => !r.IsGhost)
-        .ToDictionary(r => r.TestProject, r => r.Section);
-
-      Assert.That(result["Pkg.Tests"], Is.EqualTo("Library Tests"));
-      Assert.That(result["IntT"], Is.EqualTo("Integration Tests"));
-      Assert.That(result["Ex"], Is.EqualTo("Examples"));
+      var ghost = rows.Single(r => r.IsGhost);
+      Assert.That((ghost.Library, ghost.GhostReason), Is.EqualTo(("Http", "not measured: no report instrumented this library")));
     }
 
-    /// <summary>
-    /// A library with no Cobertura data still appears as a ghost Y-row anchor — the heatmap
-    /// needs to know the package exists in the manifest even when nothing measured it.
-    /// </summary>
+    /// <summary>Cells keep the fact table's counts; library tests are ordered by subgroup.</summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void LibraryWithNoCoverageData_GetsGhostAnchor()
+    public void Cells_KeepCounts_AndSortBySubgroup()
     {
-      var rows = new[] { Row("PkgA.Tests", "PkgA", 50.0) };
-      var manifest = new[]
-      {
-        Manifest("PkgA", "Library", "Core"),
-        Manifest("PkgA.Tests", "LibraryTest", "Core"),
-        Manifest("PkgB", "Library", "Core"),
-        Manifest("PkgB.Tests", "LibraryTest", "Core"),
-      };
+      var rows = Run(
+        [Cell("Ext.Tests", "Ext", 3, 4), Cell("Core.Tests", "Core", 1, 2)],
+        [BuildLineFactsStep.Tests.Entry("Ext.Tests"), BuildLineFactsStep.Tests.Entry("Core.Tests")],
+        Library("Core", "Core"),
+        Library("Ext", "Extensions")
+      );
 
-      var result = Invoke(ClassifyCoverageStep.Create(), (rows, manifest)).ToList();
-
-      Assert.That(result.Any(r => r.IsGhost && r.SrcPackage == "PkgB"), Is.True);
-    }
-
-    /// <summary>
-    /// Output is sorted by Section → Subgroup → TestProject (with .Tests suffix stripped) →
-    /// SrcPackage. Verifies the deterministic ordering the downstream pivot relies on.
-    /// </summary>
-    [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void Output_IsSortedBySectionThenSubgroupThenProject()
-    {
-      var rows = new[] { Row("Ext.Tests", "Ext", 50.0), Row("Core.Tests", "Core", 50.0) };
-      var manifest = new[]
-      {
-        Manifest("Core", "Library", "Core"),
-        Manifest("Core.Tests", "LibraryTest", "Core"),
-        Manifest("Ext", "Library", "Extensions"),
-        Manifest("Ext.Tests", "LibraryTest", "Extensions"),
-      };
-
-      var realResult = Invoke(ClassifyCoverageStep.Create(), (rows, manifest))
-        .Where(r => !r.IsGhost)
-        .ToList();
-
-      Assert.That(realResult.Select(r => r.Subgroup), Is.EqualTo(new[] { "Core", "Extensions" }));
+      Assert.That(rows.Select(r => (r.TestProject, r.CoveredLines, r.TotalLines, r.CoveragePercent)), Is.EqualTo(new[] { ("Core.Tests", 1, 2, 50.0), ("Ext.Tests", 3, 4, 75.0) }));
     }
   }
 #endif
