@@ -48,6 +48,14 @@ public class CoberturaReport : IStructuredSerializable
   public int BranchesValid { get; set; }
 
   /// <summary>
+  /// The report's source directories, absolute. Coverlet writes one: the
+  /// common directory of the report's files. Class filenames are relative to it.
+  /// </summary>
+  [XmlArray("sources")]
+  [XmlArrayItem("source")]
+  public List<string> Sources { get; set; } = [];
+
+  /// <summary>
   /// Collection of packages (assemblies) included in this coverage report, each with its own line and branch coverage breakdowns.
   /// The <c>name</c> attribute of each package corresponds to the Cobertura-reported assembly name (e.g. "Flowthru.Core").
   /// Each package contains its own collection of classes, which in turn contain methods and lines with hit counts.
@@ -100,7 +108,9 @@ public class CoberturaClass
   public string Name { get; set; } = string.Empty;
 
   /// <summary>
-  /// The source file path as recorded in the Cobertura XML for this class (e.g. "src/Flowthru/Core/SomeClass.cs").
+  /// The source file path, relative to the report's <c>&lt;source&gt;</c>
+  /// (e.g. <c>Validation/Runtime/ConflictKeys.cs</c> under <c>…/src/core/Flowthru.Core/</c>).
+  /// On its own it is not an identity; join it to the source.
   /// </summary>
   [XmlAttribute("filename")]
   public string Filename { get; set; } = string.Empty;
@@ -124,6 +134,14 @@ public class CoberturaClass
   [XmlArray("methods")]
   [XmlArrayItem("method")]
   public List<CoberturaMethod> Methods { get; set; } = [];
+
+  /// <summary>
+  /// The class's own lines: the union of its methods' lines. The coverage
+  /// runner counts packages from these, so the contract reconciles against them.
+  /// </summary>
+  [XmlArray("lines")]
+  [XmlArrayItem("line")]
+  public List<CoberturaLine> Lines { get; set; } = [];
 }
 
 /// <summary>A named method within a class.</summary>
@@ -175,4 +193,12 @@ public class CoberturaLine
   /// </summary>
   [XmlAttribute("hits")]
   public int Hits { get; set; }
+
+  /// <summary><c>True</c> when the line has branches.</summary>
+  [XmlAttribute("branch")]
+  public string Branch { get; set; } = string.Empty;
+
+  /// <summary>Coverlet's branch summary for the line, e.g. <c>50% (1/2)</c>; empty without branches.</summary>
+  [XmlAttribute("condition-coverage")]
+  public string ConditionCoverage { get; set; } = string.Empty;
 }

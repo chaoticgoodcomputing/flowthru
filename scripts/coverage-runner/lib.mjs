@@ -13,8 +13,8 @@
  * fail-closed rules with fixtures.
  */
 
-import { existsSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, sep } from 'node:path';
 
 /** Decode the five predefined XML entities plus numeric references. */
 export function xmlUnescape(s) {
@@ -234,6 +234,43 @@ export function depsRuntimeAssemblies(depsJson) {
 /** Project paths listed in Flowthru.slnx (forward-slash, repo-relative). */
 export function slnxProjects(slnxText) {
   return [...slnxText.matchAll(/<Project\s+Path="([^"]+)"/g)].map((m) => m[1]);
+}
+
+/** Where the library test projects live; their coverage is the default set. */
+export const LIBRARY_TEST_DIRS = ['tests/core/', 'tests/extensions/', 'tests/misc/'];
+
+/**
+ * The library test projects a default run measures: every `*.Tests.csproj` the
+ * solution lists under {@link LIBRARY_TEST_DIRS}, by name. Each is one coverage
+ * entry and one Codecov flag.
+ */
+export function libraryTestProjects(slnxText) {
+  return slnxProjects(slnxText)
+    .filter((p) => LIBRARY_TEST_DIRS.some((d) => p.startsWith(d)) && p.endsWith('.Tests.csproj'))
+    .map((csproj) => ({ name: basename(csproj, '.csproj'), csproj }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The examples a run can measure: every `OutputType=Exe` csproj under
+ * `examples/` (item templates, bin and obj aside), whether or not the solution
+ * lists it. Each is one coverage entry and one Codecov flag. Reads the tree
+ * under `root`.
+ */
+export function exampleExecutables(root) {
+  const out = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.name === 'bin' || e.name === 'obj' || e.name === 'item-templates') continue;
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.csproj') && /<OutputType>Exe<\/OutputType>/.test(readFileSync(p, 'utf8'))) {
+        out.push({ name: basename(p, '.csproj'), csproj: relative(root, p).split(sep).join('/') });
+      }
+    }
+  };
+  walk(join(root, 'examples'));
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

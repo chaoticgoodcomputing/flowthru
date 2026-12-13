@@ -1,0 +1,66 @@
+{
+  "Schema": "flowthru.coverage-staged/v1",
+  "StagedAt": "2026-12-13T02:08:40.773Z",
+  "CommitSha": "5b936dd557d2bf9658de1749ed9f5952fa06359c",
+  "Dirty": true,
+  "DiffSha256": "bcdbd29d7d36c81cf0c7797cbe12f07d6852aad31a544b63180adbdbbfa7eb78",
+  "TreeMode": "commit",
+  "ExamplesSource": "none",
+  "LibraryRun": {
+    "RunId": "20261213T013923Z-5b936dd5-dirty-2648872",
+    "Status": "passed",
+    "StartedAt": "2026-12-13T01:39:23.951Z",
+    "FinishedAt": "2026-12-13T01:51:01.155Z",
+    "CommitSha": "5b936dd557d2bf9658de1749ed9f5952fa06359c",
+    "Branch": "fix/coverage-fidelity",
+    "Dirty": true,
+    "DiffSha256": "bcdbd29d7d36c81cf0c7797cbe12f07d6852aad31a544b63180adbdbbfa7eb78",
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverletCollector": "\"6.0.2\"",
+    "DotnetSdk": "10.0.405",
+    "Filtered": false,
+    "Filter": "",
+    "ProjectSelection": "default",
+    "ExampleSelection": "none",
+    "CompleteLibrarySet": true,
+    "ExpectedLibraryProjects": [
+      "Flowthru.Extensions.Csv.Tests",
+      "Flowthru.Extensions.Excel.Tests",
+      "Flowthru.Extensions.Parquet.Tests",
+      "Flowthru.Core.Architecture.Tests"
+    ],
+    "UnselectedLibraryProjects": [],
+    "SelectedExamples": [],
+    "RunSettingsSha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "s3_live",
+        "Active": false
+      },
+      {
+        "Name": "spark",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ]
+  },
+  "ExamplesRun": null,
+  "RunSettings": {
+    "Path": "coverlet.runsettings",
+    "Sha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "Include": "[Flowthru*]*",
+    "Exclude": "[*.Tests]*,[*.Tests.*]*,[FlowthruCoverage]*,[xunit.*]*,[NUnit.*]*,[Microsoft.*]*,[System.*]*",
+    "ExcludeByAttribute": "Obsolete,GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute",
+    "ExcludeByFile": "**/Migrations/**/*.cs,**/obj/**/*.cs,**/bin/**/*.cs,**/*Designer.cs,**/*.g.cs,**/*.g.i.cs,**/src/**/Tests/**/*.cs",
+    "UseSourceLink": "false",
+    "SkipAutoProps": "true"
+  }
+}

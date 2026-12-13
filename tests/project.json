@@ -306,16 +306,20 @@
       }
     },
     "_test:coverage-runner": {
-      "//": "node:test suite for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs): what counts as a missing XML, lines-valid=0, zero hits on a project's own target, a failed or filtered run. Private subtarget.",
+      "//": "node:test suites for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs: what counts as a missing XML, lines-valid=0, zero hits on a project's own target, a failed or filtered run) and for FlowthruCoverage's staging rules (examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs: which runs it refuses to stage, how a library run and an examples run pair). Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/scripts/coverage-runner/lib.mjs",
-        "{workspaceRoot}/scripts/coverage-runner/lib.test.mjs"
+        "{workspaceRoot}/scripts/coverage-runner/lib.test.mjs",
+        "{workspaceRoot}/examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs",
+        "{workspaceRoot}/examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs"
       ],
       "outputs": [],
       "options": {
-        "commands": [ "node --test scripts/coverage-runner/lib.test.mjs" ],
+        "commands": [
+          "node --test scripts/coverage-runner/lib.test.mjs examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs"
+        ],
         "cwd": "{workspaceRoot}",
         "parallel": false
       }
@@ -344,14 +348,15 @@
       }
     },
     "coverage:sync": {
-      "//": "Sync codecov.yml flags and components from the current project graph and stage the file for commit. Must run before the release commit so the updated codecov.yml is included.",
+      "//": "Sync codecov.yml flags (one per coverage-runner entry: library test projects in Flowthru.slnx and example executables) and components (src projects), write dist/codecov-flags.json for coverage:upload, and stage codecov.yml for commit. Must run before the release commit so the updated codecov.yml is included. Pass -- --no-git-add to skip staging.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [
           "node scripts/sync-codecov-flags.mjs"
         ],
         "cwd": "{workspaceRoot}",
-        "parallel": false
+        "parallel": false,
+        "forwardAllArgs": true
       }
     },
     "coverage:upload": {

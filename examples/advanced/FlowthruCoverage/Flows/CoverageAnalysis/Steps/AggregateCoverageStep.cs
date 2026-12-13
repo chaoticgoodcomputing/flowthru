@@ -10,6 +10,8 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// <summary>
 /// Aggregates line-level coverage rows into per-(TestProject, SrcPackage) totals.
 /// The output is tidy-format: one row per combination, pivot-ready for a heatmap.
+/// A line is one (RepoPath, LineNumber): a line that several methods report
+/// (field initialisers in each constructor) counts once, covered if any hit it.
 /// </summary>
 [FlowthruStep]
 public static class AggregateCoverageStep
@@ -20,8 +22,9 @@ public static class AggregateCoverageStep
       rows.GroupBy(r => (r.TestProject, r.SrcPackage))
         .Select(g =>
         {
-          var total = g.Count();
-          var covered = g.Count(r => r.Hits > 0);
+          var lines = g.GroupBy(r => (r.RepoPath, r.LineNumber)).ToList();
+          var total = lines.Count;
+          var covered = lines.Count(l => l.Any(r => r.Hits > 0));
           var percent = total > 0 ? Math.Round(100.0 * covered / total, 2) : 0.0;
 
           return new PackageCoverageRow
@@ -41,17 +44,27 @@ public static class AggregateCoverageStep
   /// <summary>FUnit tests for <see cref="AggregateCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static LineCoverageRow Row(string testProject, string srcPackage, int hits) =>
+    private static int _line;
+
+    private static LineCoverageRow Row(string testProject, string srcPackage, int hits, int? line = null) =>
       new()
       {
+        RunId = "lib",
+        CommitSha = "c",
         TestProject = testProject,
+        EntryKind = "project",
+        TargetAssembly = srcPackage,
         SrcPackage = srcPackage,
-        SourceFile = "src/Stub.cs",
+        IsTargetPackage = true,
+        FileOwner = srcPackage,
+        RepoPath = "src/Stub.cs",
         ClassName = "Stub",
         MethodName = "Stub",
         MethodSignature = "()",
-        LineNumber = 1,
+        LineNumber = line ?? Interlocked.Increment(ref _line),
         Hits = hits,
+        BranchesCovered = 0,
+        BranchesValid = 0,
       };
 
     /// <summary>
@@ -121,6 +134,20 @@ public static class AggregateCoverageStep
         result.Select(r => (r.TestProject, r.SrcPackage)),
         Is.EquivalentTo(new[] { ("TestA", "PkgA"), ("TestA", "PkgB"), ("TestB", "PkgA") })
       );
+    }
+
+    /// <summary>
+    /// A line several methods report (a field initialiser in two constructors)
+    /// counts once, and is covered when any of them hit it.
+    /// </summary>
+    [FUnitStepTest(typeof(AggregateCoverageStep))]
+    public void SharedLine_CountsOnce()
+    {
+      var rows = new[] { Row("T", "P", 0, line: 7), Row("T", "P", 3, line: 7), Row("T", "P", 0, line: 8) };
+
+      var result = Invoke(AggregateCoverageStep.Create(), rows).Single();
+
+      Assert.That((result.CoveredLines, result.TotalLines), Is.EqualTo((1, 2)));
     }
 
     /// <summary>

@@ -8,10 +8,12 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
-/// Builds a nested package coverage report from flat line-level rows.
+/// Builds a nested package coverage report from method-attributed line rows.
 ///
-/// Groups <see cref="LineCoverageRow"/> records into a four-level hierarchy:
+/// Groups <see cref="MethodLineRow"/> records into a four-level hierarchy:
 /// package → namespace → class → method, with per-test-project hit counts at the leaf.
+/// Class and method are the user-written owners: compiler-generated bodies
+/// (async state machines, lambdas, local functions) are already folded in.
 ///
 /// <c>TotalHits</c> for each (method, test project) pair is the hit count of the method's
 /// earliest instrumented line (minimum <c>LineNumber</c>), which Cobertura records as the
@@ -22,7 +24,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 [FlowthruStep]
 public static class BuildMethodCoverageStep
 {
-  public static Func<IEnumerable<LineCoverageRow>, IEnumerable<PackageCoverageReport>> Create()
+  public static Func<IEnumerable<MethodLineRow>, IEnumerable<PackageCoverageReport>> Create()
   {
     return rows =>
       rows.GroupBy(r => r.SrcPackage)
@@ -31,7 +33,7 @@ public static class BuildMethodCoverageStep
         {
           Package = pkgGroup.Key,
           Namespaces = pkgGroup
-            .GroupBy(r => r.ClassName)
+            .GroupBy(r => r.OwnerClass)
             .Select(classGroup =>
             {
               var (ns, shortClass) = SplitClassName(classGroup.Key);
@@ -50,8 +52,9 @@ public static class BuildMethodCoverageStep
                   ClassName = string.IsNullOrEmpty(clsGroup.Key) ? null : clsGroup.Key,
                   Methods = clsGroup
                     .SelectMany(t => t.Rows)
-                    .GroupBy(r => (r.MethodName, r.MethodSignature))
-                    .OrderBy(g => g.Key.MethodName)
+                    .GroupBy(r => (r.OwnerMethod, r.OwnerSignature))
+                    .OrderBy(g => g.Key.OwnerMethod)
+                    .ThenBy(g => g.Key.OwnerSignature)
                     .Select(methodGroup =>
                     {
                       var byProject = methodGroup
@@ -68,15 +71,14 @@ public static class BuildMethodCoverageStep
                       // line per test project, so deduplicating gives the true method size.
                       var distinctLines = methodGroup.Select(r => r.LineNumber).Distinct().Count();
 
-                      // SourceFile is uniform within a (className, methodName, signature)
-                      // group — every contributing line came from the same Cobertura
-                      // <class filename="..."> entry — so first-occurrence is sufficient.
-                      var sourceFile = methodGroup.First().SourceFile;
+                      // A method's lines are in one file; partial classes can spread a
+                      // class over several, so the method's own rows name it.
+                      var sourceFile = methodGroup.First().RepoPath;
 
                       return new MethodCoverage
                       {
                         MethodSignature =
-                          methodGroup.Key.MethodName + methodGroup.Key.MethodSignature,
+                          methodGroup.Key.OwnerMethod + methodGroup.Key.OwnerSignature,
                         SourceFile = string.IsNullOrEmpty(sourceFile) ? null : sourceFile,
                         LineCount = distinctLines,
                         TotalHits = byProject.Sum(p => p.TotalHits),
@@ -108,7 +110,7 @@ public static class BuildMethodCoverageStep
   /// <summary>FUnit tests for <see cref="BuildMethodCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static LineCoverageRow Row(
+    private static MethodLineRow Row(
       string testProject,
       string srcPackage,
       string className,
@@ -120,21 +122,32 @@ public static class BuildMethodCoverageStep
     ) =>
       new()
       {
+        RunId = "lib",
+        CommitSha = "c",
         TestProject = testProject,
+        EntryKind = "project",
+        TargetAssembly = srcPackage,
         SrcPackage = srcPackage,
-        SourceFile = sourceFile,
-        ClassName = className,
-        MethodName = methodName,
-        MethodSignature = signature,
+        IsTargetPackage = true,
+        FileOwner = srcPackage,
+        RepoPath = sourceFile,
+        OwnerClass = className,
+        OwnerMethod = methodName,
+        OwnerSignature = signature,
+        IsCompilerGenerated = false,
+        FoldedFromClass = className,
+        FoldedFromMethod = methodName,
         LineNumber = lineNumber,
         Hits = hits,
+        BranchesCovered = 0,
+        BranchesValid = 0,
       };
 
     /// <summary>Empty input yields no PackageCoverageReports.</summary>
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
     public void EmptyInput_YieldsEmptyOutput()
     {
-      var result = Invoke(BuildMethodCoverageStep.Create(), Enumerable.Empty<LineCoverageRow>());
+      var result = Invoke(BuildMethodCoverageStep.Create(), Enumerable.Empty<MethodLineRow>());
 
       Assert.That(result, Is.Empty);
     }

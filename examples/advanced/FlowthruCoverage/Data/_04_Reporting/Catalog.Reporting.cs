@@ -56,18 +56,6 @@ public partial class Catalog
         )
     );
 
-  /// <summary>Methods with zero total hits — full-signature variant — pre remote-source filter.</summary>
-  public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHitsRaw =>
-    Declare(
-      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHitsRaw").Bind(b => b.Memory())
-    );
-
-  /// <summary>Methods with zero total hits — method-name variant — pre remote-source filter.</summary>
-  public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodNamesRaw =>
-    Declare(
-      Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNamesRaw").Bind(b => b.Memory())
-    );
-
   /// <summary>Methods with zero total hits — full-signature variant.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHits =>
     Declare(

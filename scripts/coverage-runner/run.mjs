@@ -66,7 +66,9 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   depsRuntimeAssemblies,
+  exampleExecutables,
   judge,
+  libraryTestProjects,
   parseCobertura,
   parseTrx,
   resolveSourcePaths,
@@ -76,7 +78,6 @@ import {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RUNSETTINGS = join(ROOT, 'coverlet.runsettings');
 const EXAMPLES_CSPROJ = 'tests/integration/Flowthru.Tests.Examples/Flowthru.Tests.Examples.csproj';
-const DEFAULT_PROJECT_DIRS = ['tests/core/', 'tests/extensions/', 'tests/misc/'];
 const INSTRUMENTED_MARKER = Buffer.from('Coverlet.Core.Instrumentation.Tracker');
 const MANIFEST_SCHEMA = 'flowthru.coverage-run/v1';
 
@@ -280,27 +281,11 @@ function gatedTiers() {
 // ── project discovery ────────────────────────────────────────────────────────
 
 function discoverTestProjects() {
-  const all = slnxProjects(readFileSync(join(ROOT, 'Flowthru.slnx'), 'utf8'));
-  return all
-    .filter((p) => DEFAULT_PROJECT_DIRS.some((d) => p.startsWith(d)) && p.endsWith('.Tests.csproj'))
-    .map((csproj) => ({ name: basename(csproj, '.csproj'), csproj }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return libraryTestProjects(readFileSync(join(ROOT, 'Flowthru.slnx'), 'utf8'));
 }
 
 function discoverExamples() {
-  const out = [];
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.name.startsWith('.') || e.name === 'bin' || e.name === 'obj' || e.name === 'item-templates') continue;
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.csproj') && /<OutputType>Exe<\/OutputType>/.test(readFileSync(p, 'utf8'))) {
-        out.push({ name: basename(p, '.csproj'), csproj: rel(p) });
-      }
-    }
-  };
-  walk(join(ROOT, 'examples'));
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return exampleExecutables(ROOT);
 }
 
 function affectedSet() {

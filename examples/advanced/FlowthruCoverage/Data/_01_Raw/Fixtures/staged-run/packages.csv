@@ -1,0 +1,7 @@
+RunId,Entry,Package,IsTarget,ZeroHit,LinesValid,LinesCovered,Files,Classes
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Core.Architecture.Tests,Flowthru.Extensions.Parquet,false,true,577,0,6,13
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Core.Architecture.Tests,Flowthru.Extensions.Csv,false,true,262,0,7,10
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Core.Architecture.Tests,Flowthru.Extensions.Excel,false,true,194,0,4,9
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Extensions.Csv.Tests,Flowthru.Extensions.Csv,true,false,262,181,7,10
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Extensions.Excel.Tests,Flowthru.Extensions.Excel,true,false,194,178,4,9
+20261213T013923Z-5b936dd5-dirty-2648872,Flowthru.Extensions.Parquet.Tests,Flowthru.Extensions.Parquet,true,false,577,540,6,13

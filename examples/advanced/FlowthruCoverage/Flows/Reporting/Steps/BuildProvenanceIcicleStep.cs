@@ -16,15 +16,14 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each line's provenance is computed once from the full
-/// <see cref="LineCoverageRow"/> stream by classifying every hitting
-/// <c>TestProject</c> against the manifest: the unit-test project is the
-/// one whose name equals <c>SrcPackage + ".Tests"</c>; an integration
-/// hit comes from any manifest entry with <c>ProjectType="Example"</c>
-/// (example pipelines act as integration coverage for the libraries they
-/// exercise). Everything else (peer test projects, dedicated integration
-/// suites, helpers) still contributes to "any covered" but doesn't tag
-/// unit or integration individually.
+/// Each line belongs to the library that owns its file (the source
+/// inventory's owner), whichever assembly coverlet found it in, so a file
+/// compiled into several assemblies (linked sources) counts once. Its
+/// provenance comes from the entries that hit it: a <b>unit</b> hit is one
+/// from a test project whose declared target (from the run manifest) is that
+/// library; an <b>integration</b> hit is one from an example entry. Every
+/// other hit (peer test projects, dedicated integration suites) counts toward
+/// "any covered" only.
 /// </para>
 /// <para>
 /// Structural machinery: path canonicalisation, directory chain walk,
@@ -44,16 +43,9 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 [FlowthruStep]
 public static class BuildProvenanceIcicleStep
 {
-  /// <summary>
-  /// Suffix that marks a test project as the declared unit-test counterpart
-  /// of its same-named library (e.g. <c>Flowthru.Core.Tests</c> for
-  /// <c>Flowthru.Core</c>).
-  /// </summary>
-  public const string UnitTestSuffix = ".Tests";
-
   public static Func<
     (
-      IEnumerable<LineCoverageRow>,
+      IEnumerable<MethodLineRow>,
       IEnumerable<ProjectManifestEntry>,
       IEnumerable<SrcInventoryEntry>
     ),
@@ -64,38 +56,35 @@ public static class BuildProvenanceIcicleStep
     {
       var (rows, manifestEntries, inventory) = inputs;
 
-      var manifestList = manifestEntries.ToList();
-      var libraryPackages = manifestList
+      var inventoryList = inventory.ToList();
+      var libraryPackages = manifestEntries
         .Where(e => e.ProjectType == "Library")
         .Select(e => e.AssemblyName)
         .ToHashSet(StringComparer.Ordinal);
-      // Manifest "Example" rows are the integration-coverage sources: the
-      // example pipelines that drive libraries through end-to-end runs.
-      var integrationAssemblies = manifestList
-        .Where(e => string.Equals(e.ProjectType, "Example", StringComparison.Ordinal))
-        .Select(e => e.AssemblyName)
-        .ToHashSet(StringComparer.Ordinal);
+      var relativePaths = inventoryList.ToDictionary(
+        e => e.RepoPath,
+        e => e.RelativePath,
+        StringComparer.Ordinal
+      );
 
-      var canonical = rows.Where(r => libraryPackages.Contains(r.SrcPackage))
-        .Where(r => !string.IsNullOrEmpty(r.SourceFile))
-        .Select(r => (Row: r, Relative: TryCanonicalisePath(r.SrcPackage, r.SourceFile)))
+      var canonical = rows.Where(r => libraryPackages.Contains(r.FileOwner))
+        .Select(r => (Row: r, Relative: relativePaths.GetValueOrDefault(r.RepoPath)))
         .Where(t => t.Relative is not null)
         .ToList();
 
       var methodNodes = canonical
         .GroupBy(t =>
           (
-            t.Row.SrcPackage,
+            Library: t.Row.FileOwner,
             Relative: t.Relative!,
-            t.Row.ClassName,
-            t.Row.MethodName,
-            t.Row.MethodSignature
+            t.Row.OwnerClass,
+            t.Row.OwnerMethod,
+            t.Row.OwnerSignature
           )
         )
         .Select(g =>
         {
-          var srcPackage = g.Key.SrcPackage;
-          var unitAssembly = srcPackage + UnitTestSuffix;
+          var srcPackage = g.Key.Library;
 
           // For each distinct line, derive a 3-bit provenance:
           // (anyCovered, unitCovered, integrationCovered). Lines with zero
@@ -108,9 +97,9 @@ public static class BuildProvenanceIcicleStep
               {
                 Any = hits.Count > 0,
                 Unit = hits.Any(t =>
-                  string.Equals(t.Row.TestProject, unitAssembly, StringComparison.Ordinal)
+                  string.Equals(t.Row.TargetAssembly, srcPackage, StringComparison.Ordinal)
                 ),
-                Integration = hits.Any(t => integrationAssemblies.Contains(t.Row.TestProject)),
+                Integration = hits.Any(t => t.Row.EntryKind == "example"),
               };
             })
             .ToList();
@@ -121,10 +110,10 @@ public static class BuildProvenanceIcicleStep
           var integrationCovered = lineProvenance.Count(l => l.Integration);
 
           var fileId = MakeFileId(srcPackage, g.Key.Relative);
-          var methodId = $"{fileId}::{g.Key.ClassName}.{g.Key.MethodName}{g.Key.MethodSignature}";
-          var label = ShortClassName(g.Key.ClassName) is { Length: > 0 } shortClass
-            ? $"{shortClass}.{g.Key.MethodName}{g.Key.MethodSignature}"
-            : $"{g.Key.MethodName}{g.Key.MethodSignature}";
+          var methodId = $"{fileId}::{g.Key.OwnerClass}.{g.Key.OwnerMethod}{g.Key.OwnerSignature}";
+          var label = ShortClassName(g.Key.OwnerClass) is { Length: > 0 } shortClass
+            ? $"{shortClass}.{g.Key.OwnerMethod}{g.Key.OwnerSignature}"
+            : $"{g.Key.OwnerMethod}{g.Key.OwnerSignature}";
 
           return new ProvenanceIcicleNode
           {
@@ -255,7 +244,7 @@ public static class BuildProvenanceIcicleStep
         .Where(p => !coveredProjects.Contains(p))
         .ToHashSet(StringComparer.Ordinal);
 
-      var synthetic = SynthesiseFromInventory(missingProjects, inventory.ToList());
+      var synthetic = SynthesiseFromInventory(missingProjects, inventoryList);
 
       return projectNodes
         .Concat(synthetic.Projects)
@@ -469,13 +458,6 @@ public static class BuildProvenanceIcicleStep
     return idx < 0 ? (string.Empty, fileId) : (fileId[..idx], fileId[(idx + 2)..]);
   }
 
-  private static string? TryCanonicalisePath(string srcPackage, string sourceFile)
-  {
-    var marker = $"/{srcPackage}/";
-    var idx = sourceFile.LastIndexOf(marker, StringComparison.Ordinal);
-    return idx >= 0 ? sourceFile[(idx + marker.Length)..] : null;
-  }
-
   private static string ShortClassName(string fullyQualified)
   {
     if (string.IsNullOrEmpty(fullyQualified))
@@ -494,9 +476,29 @@ public static class BuildProvenanceIcicleStep
         AssemblyName = assemblyName,
         ProjectType = projectType,
         Subgroup = "Core",
+        Csproj = $"src/{assemblyName}/{assemblyName}.csproj",
+        ProjectDir = $"src/{assemblyName}/",
+        InSolution = true,
+        HasCode = true,
       };
 
-    private static LineCoverageRow Row(
+    private static SrcInventoryEntry Inventory(string owner, string relativePath, int totalLines) =>
+      new()
+      {
+        AssemblyName = owner,
+        RelativePath = relativePath,
+        TotalLines = totalLines,
+        RepoPath = $"src/{owner}/{relativePath}",
+        ExcludedByFile = "",
+      };
+
+    /// <summary>
+    /// A line of <paramref name="srcPackage"/>'s file at <paramref name="sourceFile"/>
+    /// (<c>/repo/src/Pkg/A.cs</c>), hit by <paramref name="testProject"/>. A test
+    /// project <c>X.Tests</c> declares target <c>X</c>; a name starting with
+    /// <c>Ex</c> is an example.
+    /// </summary>
+    private static MethodLineRow Row(
       string srcPackage,
       string sourceFile,
       string className,
@@ -508,15 +510,48 @@ public static class BuildProvenanceIcicleStep
     ) =>
       new()
       {
+        RunId = "lib",
+        CommitSha = "c",
         TestProject = testProject,
+        EntryKind = testProject.StartsWith("Ex", StringComparison.Ordinal) ? "example" : "project",
+        TargetAssembly = testProject.EndsWith(".Tests", StringComparison.Ordinal) ? testProject[..^6] : "",
         SrcPackage = srcPackage,
-        SourceFile = sourceFile,
-        ClassName = className,
-        MethodName = methodName,
-        MethodSignature = methodSignature,
+        IsTargetPackage = testProject == srcPackage + ".Tests",
+        FileOwner = srcPackage,
+        RepoPath = sourceFile.Replace("/repo/", ""),
+        OwnerClass = className,
+        OwnerMethod = methodName,
+        OwnerSignature = methodSignature,
+        IsCompilerGenerated = false,
+        FoldedFromClass = className,
+        FoldedFromMethod = methodName,
         LineNumber = lineNumber,
         Hits = hits,
+        BranchesCovered = 0,
+        BranchesValid = 0,
       };
+
+    /// <summary>Runs the step with an inventory that lists every file the rows name.</summary>
+    private List<ProvenanceIcicleNode> Build(
+      MethodLineRow[] rows,
+      ProjectManifestEntry[] manifest
+    ) =>
+      Invoke(
+          BuildProvenanceIcicleStep.Create(),
+          (
+            rows,
+            manifest,
+            rows.Select(r => r.RepoPath)
+              .Distinct()
+              .Select(path =>
+              {
+                var owner = path.Split('/')[1];
+                return Inventory(owner, path[$"src/{owner}/".Length..], 100);
+              })
+              .ToArray()
+          )
+        )
+        .ToList();
 
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void RobustlyCovered_ByUnitAndIntegration_BothCountsIncrement()
@@ -534,11 +569,7 @@ public static class BuildProvenanceIcicleStep
         Manifest("ExA", "Example"),
       };
 
-      var method = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Method");
+      var method = Build(rows, manifest).Single(n => n.Level == "Method");
 
       Assert.That(method.TotalLines, Is.EqualTo(1));
       Assert.That(method.AnyCovered, Is.EqualTo(1));
@@ -552,11 +583,7 @@ public static class BuildProvenanceIcicleStep
       var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests") };
       var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var method = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Method");
+      var method = Build(rows, manifest).Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
       Assert.That(method.UnitCovered, Is.EqualTo(1));
@@ -569,11 +596,7 @@ public static class BuildProvenanceIcicleStep
       var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "ExA") };
       var manifest = new[] { Manifest("Pkg", "Library"), Manifest("ExA", "Example") };
 
-      var method = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Method");
+      var method = Build(rows, manifest).Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
       Assert.That(method.UnitCovered, Is.EqualTo(0));
@@ -583,8 +606,7 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void PeerOnly_AnyCovered_ButNeitherUnitNorIntegration()
     {
-      // Hit only by a peer test project (manifest type = LibraryTest,
-      // but name doesn't match the unit-test convention for Pkg).
+      // Hit only by a peer test project, whose declared target is OtherPkg.
       var rows = new[]
       {
         Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "OtherPkg.Tests"),
@@ -595,11 +617,7 @@ public static class BuildProvenanceIcicleStep
         Manifest("OtherPkg.Tests", "LibraryTest"),
       };
 
-      var method = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Method");
+      var method = Build(rows, manifest).Single(n => n.Level == "Method");
 
       Assert.That(method.AnyCovered, Is.EqualTo(1));
       Assert.That(method.UnitCovered, Is.EqualTo(0));
@@ -612,11 +630,7 @@ public static class BuildProvenanceIcicleStep
       var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 0, "Pkg.Tests") };
       var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var method = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Method");
+      var method = Build(rows, manifest).Single(n => n.Level == "Method");
 
       Assert.That(method.TotalLines, Is.EqualTo(1));
       Assert.That(method.AnyCovered, Is.EqualTo(0));
@@ -642,11 +656,7 @@ public static class BuildProvenanceIcicleStep
         Manifest("ExA", "Example"),
       };
 
-      var sub = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .Single(n => n.Level == "Directory" && n.Label == "Sub");
+      var sub = Build(rows, manifest).Single(n => n.Level == "Directory" && n.Label == "Sub");
 
       Assert.That(sub.TotalLines, Is.EqualTo(3));
       Assert.That(sub.AnyCovered, Is.EqualTo(2));
@@ -664,11 +674,7 @@ public static class BuildProvenanceIcicleStep
       };
       var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
 
-      var nodes = Invoke(
-          BuildProvenanceIcicleStep.Create(),
-          (rows, manifest, Array.Empty<SrcInventoryEntry>())
-        )
-        .ToList();
+      var nodes = Build(rows, manifest).ToList();
       var ids = nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
 
       foreach (var node in nodes)
@@ -681,6 +687,24 @@ public static class BuildProvenanceIcicleStep
     }
 
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
+    public void LinkedSource_CountsOnce_UnderItsOwner()
+    {
+      // Pkg's A.cs is also compiled into Peer: the same line arrives from both assemblies.
+      var linked = Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 1, "Pkg.Tests") with
+      {
+        SrcPackage = "Peer",
+      };
+      var rows = new[] { Row("Pkg", "/repo/src/Pkg/A.cs", "Pkg.A", "M", "()", 1, 0, "Pkg.Tests"), linked };
+      var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Peer", "Library") };
+
+      var nodes = Build(rows, manifest);
+
+      var method = nodes.Single(n => n.Level == "Method");
+      Assert.That((method.TotalLines, method.UnitCovered), Is.EqualTo((1, 1)));
+      Assert.That(nodes.Where(n => n.Level == "Project").Select(n => n.Id), Is.EqualTo(new[] { "Pkg" }));
+    }
+
+    [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void InventoryFallback_SynthesisesZeroCoverageNodes_ForProjectMissingFromCoverage()
     {
       // No coverage rows at all — but the manifest declares the project and
@@ -688,32 +712,17 @@ public static class BuildProvenanceIcicleStep
       // Project + Directory + File subtree marked 0% across the board.
       var manifest = new[]
       {
-        new ProjectManifestEntry
-        {
-          AssemblyName = "EmptyPkg",
-          ProjectType = "Library",
-          Subgroup = "Core",
-        },
+        Manifest("EmptyPkg", "Library"),
       };
       var inventory = new[]
       {
-        new SrcInventoryEntry
-        {
-          AssemblyName = "EmptyPkg",
-          RelativePath = "A.cs",
-          TotalLines = 40,
-        },
-        new SrcInventoryEntry
-        {
-          AssemblyName = "EmptyPkg",
-          RelativePath = "Sub/B.cs",
-          TotalLines = 30,
-        },
+        Inventory("EmptyPkg", "A.cs", 40),
+        Inventory("EmptyPkg", "Sub/B.cs", 30),
       };
 
       var nodes = Invoke(
           BuildProvenanceIcicleStep.Create(),
-          (Array.Empty<LineCoverageRow>(), manifest, inventory)
+          (Array.Empty<MethodLineRow>(), manifest, inventory)
         )
         .ToList();
 
@@ -739,12 +748,7 @@ public static class BuildProvenanceIcicleStep
       var manifest = new[] { Manifest("Pkg", "Library"), Manifest("Pkg.Tests", "LibraryTest") };
       var inventory = new[]
       {
-        new SrcInventoryEntry
-        {
-          AssemblyName = "Pkg",
-          RelativePath = "A.cs",
-          TotalLines = 999,
-        },
+        Inventory("Pkg", "A.cs", 999),
       };
 
       var project = Invoke(BuildProvenanceIcicleStep.Create(), (rows, manifest, inventory))

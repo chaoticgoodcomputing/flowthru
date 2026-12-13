@@ -95,6 +95,10 @@ public static class BuildMethodHitSummaryStep
         AssemblyName = assemblyName,
         ProjectType = projectType,
         Subgroup = subgroup,
+        Csproj = "x.csproj",
+        ProjectDir = "x/",
+        InSolution = true,
+        HasCode = true,
       };
 
     private static PackageCoverageReport Report(

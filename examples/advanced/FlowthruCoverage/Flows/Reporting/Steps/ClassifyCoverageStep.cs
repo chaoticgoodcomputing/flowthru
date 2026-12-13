@@ -181,6 +181,10 @@ public static class ClassifyCoverageStep
         AssemblyName = assemblyName,
         ProjectType = projectType,
         Subgroup = subgroup,
+        Csproj = "x.csproj",
+        ProjectDir = "x/",
+        InSolution = true,
+        HasCode = true,
       };
 
     private static PackageCoverageRow Row(string testProject, string srcPackage, double percent) =>

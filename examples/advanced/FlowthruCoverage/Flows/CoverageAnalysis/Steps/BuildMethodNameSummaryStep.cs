@@ -106,7 +106,7 @@ public static class BuildMethodNameSummaryStep
 
   private static string MethodName(string methodSignature)
   {
-    var parenIdx = methodSignature.IndexOf('(');
+    var parenIdx = methodSignature.IndexOfAny(['(', '#']);
     return parenIdx >= 0 ? methodSignature[..parenIdx] : methodSignature;
   }
 
@@ -134,6 +134,10 @@ public static class BuildMethodNameSummaryStep
         AssemblyName = assemblyName,
         ProjectType = "Library",
         Subgroup = subgroup,
+        Csproj = "x.csproj",
+        ProjectDir = "x/",
+        InSolution = true,
+        HasCode = true,
       };
 
     private static MethodCoverage Method(

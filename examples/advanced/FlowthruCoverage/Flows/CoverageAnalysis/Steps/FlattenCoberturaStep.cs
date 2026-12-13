@@ -1,4 +1,3 @@
-using Flowthru.Data.Catalog;
 using Flowthru.Data.Storage;
 using Flowthru.Step;
 using FlowthruCoverage.Data._01_Raw.Schemas;
@@ -10,172 +9,269 @@ using Flowthru.Step.Testing;
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
-/// Flattens a directory of Cobertura XML documents into individual line-level coverage rows.
-/// The directory key (full file path) drives the TestProject column; the deserialized
-/// <see cref="CoberturaReport"/> supplies the package/class/method/line hierarchy.
+/// Flattens the staged reports into one row per instrumented method line per
+/// entry, keyed by repo-relative path and carrying run, commit and declared
+/// target. Assemblies a test loaded but never ran (zero-hit, not its target)
+/// are dropped and recorded in <c>DroppedCoverage</c>.
 /// </summary>
+/// <remarks>
+/// It reads the verified contract only to run after it: a report that breaks
+/// the contract never reaches this step.
+/// </remarks>
 [FlowthruStep]
 public static class FlattenCoberturaStep
 {
-  public static Func<DirectoryOf<CoberturaReport>, IEnumerable<LineCoverageRow>> Create()
-  {
-    return documents =>
-      documents.SelectMany(entry =>
-      {
-        // Key is the full file path (e.g. ".../Flowthru.Core.Tests.xml") — strip path and
-        // extension to recover the test project name.
-        var testProject = Path.GetFileNameWithoutExtension(entry.Key);
-        var report = entry.Value;
+  /// <summary>Why a package's rows were not kept.</summary>
+  public const string ZeroHitNonTarget = "zero-hit-non-target";
 
-        return report.Packages.SelectMany(pkg =>
-          pkg.Classes.SelectMany(cls =>
-            cls.Methods.SelectMany(method =>
-              method.Lines.Select(line => new LineCoverageRow
+  /// <summary>Why an entry measures nothing of its target.</summary>
+  public const string TargetHasNoCode = "target-has-no-code";
+
+  public static Func<
+    (
+      DirectoryOf<CoberturaReport>,
+      IEnumerable<CoverageEntryRow>,
+      IEnumerable<CoveragePackageRow>,
+      IEnumerable<SrcInventoryEntry>,
+      IEnumerable<ContractFinding>
+    ),
+    (IEnumerable<LineCoverageRow>, IEnumerable<DroppedCoverageRow>)
+  > Create()
+  {
+    return inputs =>
+    {
+      var (reports, entryRows, packageRows, inventoryRows, _) = inputs;
+      var owners = inventoryRows.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
+      var dropped = packageRows
+        .Where(p => !p.IsTarget && p.ZeroHit)
+        .Select(p => (p.Entry, p.Package))
+        .ToHashSet();
+      var byFile = reports.ToDictionary(kv => Path.GetFileName(kv.Key), kv => kv.Value, StringComparer.Ordinal);
+      var entries = entryRows.Where(e => e.Status == "ok").ToList();
+
+      var rows = new List<LineCoverageRow>();
+      foreach (var entry in entries)
+      {
+        var report = byFile[entry.XmlFile];
+        foreach (var pkg in report.Packages.Where(p => !dropped.Contains((entry.Name, p.Name))))
+        foreach (var cls in pkg.Classes)
+        {
+          var repoPath = CoberturaPaths.RepoPath(entry.SourceDir, cls.Filename)!;
+          var owner = owners.GetValueOrDefault(repoPath, "");
+          foreach (var method in cls.Methods)
+          foreach (var line in method.Lines)
+          {
+            var (branchesCovered, branchesValid) = CoberturaPaths.Branches(line.ConditionCoverage);
+            rows.Add(
+              new LineCoverageRow
               {
-                TestProject = testProject,
+                RunId = entry.RunId,
+                CommitSha = entry.CommitSha,
+                TestProject = entry.Name,
+                EntryKind = entry.Kind,
+                TargetAssembly = entry.TargetAssembly,
                 SrcPackage = pkg.Name,
-                SourceFile = cls.Filename,
+                IsTargetPackage = pkg.Name == entry.TargetAssembly,
+                FileOwner = owner,
+                RepoPath = repoPath,
                 ClassName = cls.Name,
                 MethodName = method.Name,
                 MethodSignature = method.Signature,
                 LineNumber = line.Number,
                 Hits = line.Hits,
-              })
-            )
-          )
-        );
-      });
+                BranchesCovered = branchesCovered,
+                BranchesValid = branchesValid,
+              }
+            );
+          }
+        }
+      }
+
+      var runOf = entries.ToDictionary(e => e.Name, e => e.RunId, StringComparer.Ordinal);
+      var drops = packageRows
+        .Where(p => dropped.Contains((p.Entry, p.Package)) && runOf.ContainsKey(p.Entry))
+        .Select(p => new DroppedCoverageRow
+        {
+          RunId = p.RunId,
+          TestProject = p.Entry,
+          SrcPackage = p.Package,
+          Reason = ZeroHitNonTarget,
+          Lines = p.LinesValid,
+          Files = p.Files,
+        })
+        .Concat(
+          entries
+            .Where(e => e.TargetState == TargetHasNoCode)
+            .Select(e => new DroppedCoverageRow
+            {
+              RunId = e.RunId,
+              TestProject = e.Name,
+              SrcPackage = e.TargetAssembly,
+              Reason = TargetHasNoCode,
+              Lines = 0,
+              Files = 0,
+            })
+        )
+        .OrderBy(d => d.TestProject, StringComparer.Ordinal)
+        .ThenBy(d => d.SrcPackage, StringComparer.Ordinal)
+        .ToList();
+
+      return (rows, drops);
+    };
   }
 
 #if FUNIT_ENABLED
   /// <summary>FUnit tests for <see cref="FlattenCoberturaStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static KeyValuePair<string, CoberturaReport> Entry(
-      string fileName,
-      params CoberturaPackage[] packages
-    ) => new(fileName, new CoberturaReport { Packages = packages.ToList() });
-
-    private static DirectoryOf<CoberturaReport> Dir(
-      params KeyValuePair<string, CoberturaReport>[] entries
-    ) => new(entries);
-
-    private static CoberturaPackage Package(string name, params CoberturaClass[] classes) =>
-      new() { Name = name, Classes = classes.ToList() };
-
-    private static CoberturaClass Class(
-      string name,
-      string filename,
-      params CoberturaMethod[] methods
-    ) =>
+    private static CoberturaClass Class(string name, string file, string method, params (int Line, int Hits, string Cond)[] lines) =>
       new()
       {
         Name = name,
-        Filename = filename,
-        Methods = methods.ToList(),
+        Filename = file,
+        Methods =
+        [
+          new CoberturaMethod
+          {
+            Name = method,
+            Signature = "()",
+            Lines = lines
+              .Select(l => new CoberturaLine { Number = l.Line, Hits = l.Hits, ConditionCoverage = l.Cond })
+              .ToList(),
+          },
+        ],
       };
 
-    private static CoberturaMethod Method(
-      string name,
-      string signature,
-      params (int Number, int Hits)[] lines
-    ) =>
+    private static CoveragePackageRow Package(string name, bool target, bool zeroHit, int lines = 1) =>
       new()
       {
-        Name = name,
-        Signature = signature,
-        Lines = lines.Select(l => new CoberturaLine { Number = l.Number, Hits = l.Hits }).ToList(),
+        RunId = "lib",
+        Entry = "Pkg.Tests",
+        Package = name,
+        IsTarget = target,
+        ZeroHit = zeroHit,
+        LinesValid = lines,
+        LinesCovered = zeroHit ? 0 : lines,
+        Files = 1,
+        Classes = 1,
       };
 
-    /// <summary>Empty directory yields no rows — no spurious entries materialized.</summary>
-    [FUnitStepTest(typeof(FlattenCoberturaStep))]
-    public void EmptyInput_YieldsEmptyOutput()
-    {
-      var result = Invoke(FlattenCoberturaStep.Create(), DirectoryOf<CoberturaReport>.Empty);
+    private static readonly SrcInventoryEntry[] Inventory =
+    [
+      new()
+      {
+        AssemblyName = "Pkg",
+        RelativePath = "A.cs",
+        TotalLines = 20,
+        RepoPath = "src/core/Pkg/A.cs",
+        ExcludedByFile = "",
+      },
+      new()
+      {
+        AssemblyName = "Peer",
+        RelativePath = "B.cs",
+        TotalLines = 20,
+        RepoPath = "src/core/Peer/B.cs",
+        ExcludedByFile = "",
+      },
+    ];
 
-      Assert.That(result, Is.Empty);
-    }
-
-    /// <summary>
-    /// The TestProject column is derived from the file path key, with the .xml extension
-    /// stripped. This is the only signal tying coverage data back to which test run produced it.
-    /// </summary>
-    [FUnitStepTest(typeof(FlattenCoberturaStep))]
-    public void TestProjectName_IsDerivedFromFileNameWithoutExtension()
+    private (List<LineCoverageRow> Rows, List<DroppedCoverageRow> Drops) Flatten(
+      CoberturaReport report,
+      CoverageEntryRow entry,
+      params CoveragePackageRow[] packages
+    )
     {
-      var dir = Dir(
-        Entry(
-          "Flowthru.Core.Tests.xml",
-          Package(
-            "Flowthru.Core",
-            Class("Flowthru.Core.Foo", "Foo.cs", Method("Bar", "()", (10, 1)))
-          )
+      var (rows, drops) = Invoke(
+        FlattenCoberturaStep.Create(),
+        (
+          new DirectoryOf<CoberturaReport>(
+            new Dictionary<string, CoberturaReport> { ["/staged/coverage/Pkg.Tests.xml"] = report }
+          ),
+          (IEnumerable<CoverageEntryRow>)[entry],
+          (IEnumerable<CoveragePackageRow>)packages,
+          (IEnumerable<SrcInventoryEntry>)Inventory,
+          Enumerable.Empty<ContractFinding>()
         )
       );
-
-      var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();
-
-      Assert.That(result, Has.Count.EqualTo(1));
-      Assert.That(result[0].TestProject, Is.EqualTo("Flowthru.Core.Tests"));
+      return (rows.ToList(), drops.ToList());
     }
 
-    /// <summary>
-    /// One Cobertura line becomes one row carrying the full package/class/method context plus
-    /// the line's number and hit count — verifying the four-level fan-out preserves all fields.
-    /// </summary>
+    private static CoverageEntryRow Entry => Data.Catalog.Fixtures.Entry() with { SourceDir = "src/core/" };
+
     [FUnitStepTest(typeof(FlattenCoberturaStep))]
-    public void NestedHierarchy_FlattensToOneRowPerLine()
+    public void Rows_AreKeyedByRepoPath_AndCarryRunAndCommit()
     {
-      var dir = Dir(
-        Entry(
-          "TestRun.xml",
-          Package(
-            "Flowthru.Core",
-            Class("Flowthru.Core.Foo", "src/Foo.cs", Method("Bar", "(int)", (10, 5), (11, 0)))
-          )
-        )
-      );
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 2, "50% (1/2)"))] }],
+      };
 
-      var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();
+      var row = Flatten(report, Entry, Package("Pkg", target: true, zeroHit: false)).Rows.Single();
 
-      Assert.That(result, Has.Count.EqualTo(2));
-      Assert.That(result[0].SrcPackage, Is.EqualTo("Flowthru.Core"));
-      Assert.That(result[0].ClassName, Is.EqualTo("Flowthru.Core.Foo"));
-      Assert.That(result[0].SourceFile, Is.EqualTo("src/Foo.cs"));
-      Assert.That(result[0].MethodName, Is.EqualTo("Bar"));
-      Assert.That(result[0].MethodSignature, Is.EqualTo("(int)"));
-      Assert.That(result[0].LineNumber, Is.EqualTo(10));
-      Assert.That(result[0].Hits, Is.EqualTo(5));
-      Assert.That(result[1].LineNumber, Is.EqualTo(11));
-      Assert.That(result[1].Hits, Is.EqualTo(0));
+      Assert.That(row.RepoPath, Is.EqualTo("src/core/Pkg/A.cs"));
+      Assert.That(row.FileOwner, Is.EqualTo("Pkg"));
+      Assert.That(row.CommitSha, Is.EqualTo(Data.Catalog.Fixtures.Commit));
+      Assert.That(row.RunId, Is.EqualTo("lib"));
+      Assert.That(row.TargetAssembly, Is.EqualTo("Pkg"));
+      Assert.That(row.IsTargetPackage, Is.True);
+      Assert.That((row.BranchesCovered, row.BranchesValid), Is.EqualTo((1, 2)));
     }
 
-    /// <summary>
-    /// Multiple files flatten with each carrying its own TestProject derived from its key.
-    /// Confirms no cross-contamination between source XMLs.
-    /// </summary>
     [FUnitStepTest(typeof(FlattenCoberturaStep))]
-    public void MultipleDocuments_PreserveTestProjectPerDocument()
+    public void ZeroHitPeer_IsDropped_AndRecorded()
     {
-      var dir = Dir(
-        Entry(
-          "A.Tests.xml",
-          Package("PkgA", Class("PkgA.Foo", "Foo.cs", Method("M", "()", (1, 1))))
-        ),
-        Entry(
-          "B.Tests.xml",
-          Package("PkgB", Class("PkgB.Bar", "Bar.cs", Method("N", "()", (1, 0))))
-        )
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages =
+        [
+          new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))] },
+          new CoberturaPackage { Name = "Peer", Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 0, ""))] },
+        ],
+      };
+
+      var (rows, drops) = Flatten(
+        report,
+        Entry,
+        Package("Pkg", target: true, zeroHit: false),
+        Package("Peer", target: false, zeroHit: true)
       );
 
-      var result = Invoke(FlattenCoberturaStep.Create(), dir).ToList();
+      Assert.That(rows.Select(r => r.SrcPackage), Is.EqualTo(new[] { "Pkg" }));
+      Assert.That(drops.Single().SrcPackage, Is.EqualTo("Peer"));
+      Assert.That(drops.Single().Reason, Is.EqualTo(FlattenCoberturaStep.ZeroHitNonTarget));
+    }
 
-      Assert.That(result, Has.Count.EqualTo(2));
-      // Directory iteration order follows ordinal-string key order, which matches insertion
-      // order here ("A.Tests.xml" < "B.Tests.xml") — but assert by content rather than order.
-      var byTestProject = result.ToDictionary(r => r.TestProject);
-      Assert.That(byTestProject["A.Tests"].SrcPackage, Is.EqualTo("PkgA"));
-      Assert.That(byTestProject["B.Tests"].SrcPackage, Is.EqualTo("PkgB"));
+    [FUnitStepTest(typeof(FlattenCoberturaStep))]
+    public void HitPeer_IsKept_AsNonTarget()
+    {
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages = [new CoberturaPackage { Name = "Peer", Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 1, ""))] }],
+      };
+
+      var (rows, drops) = Flatten(report, Entry, Package("Peer", target: false, zeroHit: false));
+
+      Assert.That(rows.Single().IsTargetPackage, Is.False);
+      Assert.That(rows.Single().FileOwner, Is.EqualTo("Peer"));
+      Assert.That(drops, Is.Empty);
+    }
+
+    [FUnitStepTest(typeof(FlattenCoberturaStep))]
+    public void LinkedSource_IsOwnedByItsProject_NotTheAssembly()
+    {
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.B", "Peer/B.cs", "N", (5, 1, ""))] }],
+      };
+
+      var row = Flatten(report, Entry, Package("Pkg", target: true, zeroHit: false)).Rows.Single();
+
+      Assert.That((row.SrcPackage, row.FileOwner), Is.EqualTo(("Pkg", "Peer")));
     }
   }
 #endif

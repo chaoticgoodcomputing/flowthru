@@ -5,46 +5,20 @@
   "sourceRoot": "examples/advanced/FlowthruCoverage",
   "tags": [ "scope:examples", "scope:advanced" ],
   "targets": {
-    "_generate-project-manifest": {
-      "//": "Scans src/, tests/, and examples/ to produce a CSV manifest mapping each assembly name to its ProjectType (Library | LibraryTest | IntegrationTest | Example) and Subgroup (Core | Extensions | Misc | empty). Used by ClassifyCoverageStep to classify TestProject columns and filter SrcPackage rows.",
+    "stage": {
+      "//": "Stages one declared coverage run (default dist/coverage/last-run) into Data/_01_Raw/Staged: its manifest, reports, the solution's projects and the src inventory at the measured commit. Refuses a run that failed, didn't finish, was filtered or is incomplete. Pass a run with `-- --run <id|dir>`, or a separate examples run with `-- --examples-run <id|dir>`.",
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "bash examples/advanced/FlowthruCoverage/scripts/generate-project-manifest.sh"
-        ],
-        "parallel": false
-      }
-    },
-    "_generate-src-inventory": {
-      "//": "Walks src/**/*.cs and emits a CSV inventory of every source file (AssemblyName, RelativePath, TotalLines). Used by BuildProvenanceIcicleStep as a denominator fallback so src projects whose test project produced no Cobertura output still appear in the report (as 0%-coverage rows).",
-      "executor": "nx:run-commands",
-      "options": {
-        "commands": [
-          "bash examples/advanced/FlowthruCoverage/scripts/generate-src-inventory.sh"
-        ],
-        "parallel": false
-      }
-    },
-    "_stage-coverage-xml": {
-      "//": "Copies the most-recent coverage.cobertura.xml from each test project into the raw datasets directory, named {ProjectName}.xml. Covers both standard test projects (tests/core|extensions|misc|integration) and per-example runs produced by Flowthru.Tests.Examples:test:all (TestResults/{ExampleName}/{guid}/).",
-      "executor": "nx:run-commands",
-      "options": {
-        "commands": [
-          "bash examples/advanced/FlowthruCoverage/scripts/stage-coverage-xml.sh"
-        ],
-        "parallel": false
+        "command": "node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs",
+        "forwardAllArgs": true
       }
     },
     "run": {
-      "//": "Stages coverage XMLs, runs the Coverage pipeline, then generates the HTML heatmap report.",
+      "//": "Stages the last coverage run, then runs the Coverage and Reporting flows on it. Fails if no run has been taken; take one with run:with-tests.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          "rm -rf Data/_01_Raw/Datasets",
-          "mkdir -p Data/_01_Raw/Datasets",
-          "nx run FlowthruCoverage:_generate-project-manifest",
-          "nx run FlowthruCoverage:_generate-src-inventory",
-          "nx run FlowthruCoverage:_stage-coverage-xml",
+          "node scripts/stage-coverage.mjs",
           "dotnet run"
         ],
         "cwd": "examples/advanced/FlowthruCoverage",
@@ -52,19 +26,18 @@
       }
     },
     "run:with-tests": {
-      "//": "Stages coverage XMLs, runs the Coverage pipeline, then generates the HTML heatmap report.",
+      "//": "Takes a full coverage run (every library test project and every example, one build) with the coverage runner, then stages it and runs the flows.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          "nx run-many -t test",
-          "nx FlowthruCoverage:run"
+          "node scripts/coverage-runner/run.mjs --projects default --examples all",
+          "nx run FlowthruCoverage:run"
         ],
-        "cwd": "examples/advanced/FlowthruCoverage",
         "parallel": false
       }
     },
     "run:with-tests-and-purge": {
-      "//": "Stages coverage XMLs, runs the Coverage pipeline, then generates the HTML heatmap report.",
+      "//": "Like run:with-tests, but first clears the Flowthru cache and earlier coverage runs.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [
@@ -72,7 +45,6 @@
           "nx run tests:coverage:purge",
           "nx run FlowthruCoverage:run:with-tests"
         ],
-        "cwd": "examples/advanced/FlowthruCoverage",
         "parallel": false
       }
     }

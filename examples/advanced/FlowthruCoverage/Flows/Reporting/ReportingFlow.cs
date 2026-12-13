@@ -53,7 +53,7 @@ public static class ReportingFlow
         // coverage at once.
 
         flow.AddStep<
-          IEnumerable<LineCoverageRow>,
+          IEnumerable<MethodLineRow>,
           IEnumerable<ProjectManifestEntry>,
           IEnumerable<SrcInventoryEntry>,
           IEnumerable<ProvenanceIcicleNode>
@@ -103,27 +103,13 @@ public static class ReportingFlow
           label: "FilterUncoveredMethodHits",
           transform: filterUncovered,
           inputs: catalog.MethodHitSummary,
-          outputs: catalog.UncoveredMethodHitsRaw
+          outputs: catalog.UncoveredMethodHits
         );
 
         flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
           label: "FilterUncoveredMethodNames",
           transform: filterUncovered,
           inputs: catalog.MethodNameSummary,
-          outputs: catalog.UncoveredMethodNamesRaw
-        );
-
-        flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
-          label: "FilterRemoteSourceFilesHits",
-          transform: FilterRemoteSourceFilesStep.Create(),
-          inputs: catalog.UncoveredMethodHitsRaw,
-          outputs: catalog.UncoveredMethodHits
-        );
-
-        flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
-          label: "FilterRemoteSourceFilesNames",
-          transform: FilterRemoteSourceFilesStep.Create(),
-          inputs: catalog.UncoveredMethodNamesRaw,
           outputs: catalog.UncoveredMethodNames
         );
       }
