@@ -141,6 +141,7 @@ public abstract class CatalogAbstract
           propertyName,
           _ =>
           {
+            _arms.TryAdd(propertyName, new DeclaredArms(item.Label, item.Arms));
             var bound = _replacedBindings.TryGetValue(propertyName, out var replacement)
               ? BindReplaced(item, replacement)
               : Bind(item);
@@ -159,6 +160,17 @@ public abstract class CatalogAbstract
   }
 
   private readonly ConcurrentDictionary<string, IBindingReplacement> _replacedBindings = new();
+
+  private readonly ConcurrentDictionary<string, DeclaredArms> _arms = new();
+
+  /// <summary>
+  /// Every item declared so far (read through its property), with every
+  /// environment's binding description, by property name. The arms are the
+  /// item's own <c>.Bind</c>, evaluated when asked, whatever binding
+  /// replaced it.
+  /// </summary>
+  internal IReadOnlyList<DeclaredArms> DeclaredArms =>
+    _arms.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value).ToList();
 
   /// <summary>
   /// Bind the item declared by property <paramref name="propertyName"/>

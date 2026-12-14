@@ -501,6 +501,42 @@ public abstract class ItemAnchorBase<T, TEnv, TAnchor>
           + $"'{environment.GetType().Name}'; return a binding description."
       );
   }
+
+  /// <summary>
+  /// Every environment's binding description, in the order the environment
+  /// type declares its cases: one arm per case of a per-environment binding,
+  /// or the one binding every environment shares. Evaluating them performs no
+  /// I/O and resolves no services. An arm that can't be evaluated (a case
+  /// with no arm, or without a public parameterless constructor) is left out:
+  /// the build reports those (FT0001, FT1412), and the selected environment's
+  /// binding fails when the item binds. An anchor with no <c>.Bind</c> has none.
+  /// </summary>
+  internal IReadOnlyList<BindingArm> Arms()
+  {
+    if (EnvironmentBinding is null)
+      return Binding is null ? [] : [BindingArm.Of(null, Binding)];
+    var arms = new List<BindingArm>();
+    foreach (var @case in EnvironmentCases.Of(typeof(TEnv)))
+    {
+      if (@case.GetConstructor(Type.EmptyTypes) is null)
+        continue;
+      IBinding<T>? binding;
+      try
+      {
+        binding = EnvironmentBinding(
+          (TEnv)Activator.CreateInstance(@case)!,
+          BindingBuilder<T>.Instance
+        );
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+      {
+        continue;
+      }
+      if (binding is not null)
+        arms.Add(BindingArm.Of(@case.Name, binding));
+    }
+    return arms;
+  }
 }
 
 /// <summary>

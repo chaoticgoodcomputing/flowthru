@@ -9,6 +9,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Catalog/CatalogListing.cs
   - /src/core/Flowthru.Core/Data/Catalog/LocalRoot.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs
+  - /src/core/Flowthru.Core/Validation/PreFlight/EnvironmentInvariantPreFlight.cs
   - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
@@ -142,3 +143,7 @@ A new code rather than FT3011: FT3011 says an item can't be bound, and a stray l
 ## Amendment (2026-12-12): an extension can refuse a binding with its own error
 
 A binding that can't do what it was declared to do in the selected environment, and whose extension can say why, throws `BindingRefusedException` from `CreateAdapter` with the extension's `IExtensionPreFlightError`. Pre-flight reports that error (`PreFlightError.External`, under the extension's code) instead of FT3011, at the same hermetic depth and for every such item. The first is the EF Core bulk save on a provider that can't run it (FTEF3001). Any other exception from `CreateAdapter` is still FT3011.
+
+## Amendment (2026-12-14): pre-flight evaluates every environment's arm
+
+"Every arm of every environment can be evaluated without DI or I/O" now has code that does it. When an item is declared, its catalog keeps the item's `.Bind`, and pre-flight evaluates every environment's arm as a description: no adapter is built and no service resolved, so an arm whose services the host doesn't register is still judged. Hermetic pre-flight, at every depth and whichever environment is selected, compares the **environment invariants** the arms report ([EnvironmentInvariantPreFlight.cs](/src/core/Flowthru.Core/Validation/PreFlight/EnvironmentInvariantPreFlight.cs)). A binding, or one of its halves, implements `IEnvironmentInvariantBinding` to report facts that must not vary with the environment. Arms that report an invariant of one type must report equal ones, and arms that report none of that type don't take part. The first is an EF Core binding's bulk save (FTEF3003), because it decides how the item writes and which resource checks its database gets, and an item's checks don't vary per environment. Arms are compared as declared, before configuration overrides, so an invariant reads only what code fixes.

@@ -227,7 +227,7 @@ When an entry is written tens of thousands of rows at a time, the change tracker
 .Bind(b => b.Using<AppDbContext>().EFCoreTable().WithBulkSave(BulkSave.InsertOrUpdate))
 ```
 
-`BulkSave.Insert` appends, `TruncateAndInsert` replaces the table, `InsertOrUpdate` upserts by primary key and `InsertOrUpdateOrDelete` also deletes the rows the input doesn't have; the entry reports the matching write mode. SQLite runs only the first two, and PostgreSQL needs version 15 for `InsertOrUpdate` and 17 for `InsertOrUpdateOrDelete`. A bulk save the database can't run fails pre-flight (`FTEF3001`, `FTEF3002`) instead of partway through a write. The [extension's README](/src/extensions/Flowthru.Extensions.EFCore/README.md#bulk-saves) covers the options and what a bulk save skips.
+`BulkSave.Insert` appends, `TruncateAndInsert` replaces the table, `InsertOrUpdate` upserts by primary key and `InsertOrUpdateOrDelete` also deletes the rows the input doesn't have; the entry reports the matching write mode. SQLite runs only the first two, and PostgreSQL needs version 15 for `InsertOrUpdate` and 17 for `InsertOrUpdateOrDelete`. A bulk save the database can't run fails pre-flight (`FTEF3001`, `FTEF3002`) instead of partway through a write. An item bound per environment declares the same bulk save on its EF Core binding in every environment, or none in any (`FTEF3003`). The [extension's README](/src/extensions/Flowthru.Extensions.EFCore/README.md#bulk-saves) covers the options and what a bulk save skips.
 
 ## Read-only entries
 

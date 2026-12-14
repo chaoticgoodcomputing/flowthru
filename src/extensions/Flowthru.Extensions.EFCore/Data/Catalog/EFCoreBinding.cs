@@ -60,7 +60,8 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     IPersistentMedium,
     IStageableBinding,
     INativePublishBinding,
-    IDeletableBinding
+    IDeletableBinding,
+    IEnvironmentInvariantBinding
   where T : notnull
   where TEntity : class
   where TContext : DbContext
@@ -149,6 +150,15 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>The tuning of <see cref="BulkStrategy"/>; <c>null</c> without one.</summary>
   public BulkSaveOptions? BulkOptions { get; private init; }
+
+  /// <summary>
+  /// The bulk save (<see cref="BulkStrategy"/>, or none), which every
+  /// environment's EF Core binding of the item must share: an item that
+  /// declares a different one per environment fails pre-flight (FTEF3003).
+  /// Its <see cref="BulkOptions"/> may differ.
+  /// </summary>
+  public IReadOnlyList<EnvironmentInvariant> EnvironmentInvariants =>
+    [new BulkSaveInvariant(BulkStrategy)];
 
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values
@@ -555,6 +565,8 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
   /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
   /// change tracker, so interceptors and values computed by it don't run.
+  /// An item bound per environment declares the same save on its EF Core
+  /// binding in every environment, or none in any (FTEF3003).
   /// </remarks>
   /// <param name="save">What the save does to the rows already stored.</param>
   /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>
@@ -622,6 +634,8 @@ public sealed record EFCoreQueryBinding<TRow, TContext>
   /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
   /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
   /// change tracker, so interceptors and values computed by it don't run.
+  /// An item bound per environment declares the same save on its EF Core
+  /// binding in every environment, or none in any (FTEF3003).
   /// </remarks>
   /// <param name="save">What the save does to the rows already stored.</param>
   /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>

@@ -8,7 +8,7 @@ namespace Flowthru.Validation.PreFlight;
 /// public item properties, so items no flow uses count too. What the
 /// pre-flight checks that judge the whole catalog read
 /// (<see cref="DuplicateItemLabelPreFlight"/>, <see cref="ConfigurationOverridePreFlight"/>,
-/// <see cref="RootOverridePreFlight"/>).
+/// <see cref="RootOverridePreFlight"/>, <see cref="EnvironmentInvariantPreFlight"/>).
 /// </summary>
 /// <remarks>
 /// Reading a property declares and binds its item, which does no I/O. An

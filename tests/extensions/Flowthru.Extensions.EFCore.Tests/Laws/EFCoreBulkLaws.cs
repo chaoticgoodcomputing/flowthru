@@ -93,6 +93,10 @@ public class EFCorePreFlightErrorLaws : IExtensionPreFlightErrorLaws
         "PostgreSQL 14.1",
         "PostgreSQL 15 or later"
       ),
+      new EFCorePreFlightError.BulkSaveVariesByEnvironment(
+        "Orders",
+        [new("Development", null), new("Production", BulkSave.InsertOrUpdate)]
+      ),
     ];
 }
 

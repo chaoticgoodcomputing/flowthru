@@ -10,6 +10,7 @@ namespace Flowthru.Validation.PreFlight.EFCore;
 /// <list type="bullet">
 ///   <item>FTEF3001: the item's provider can't run its bulk save. Found when the item binds, with no I/O.</item>
 ///   <item>FTEF3002: the item's database server can't run its bulk save's <c>MERGE</c>. Found by the database's pre-flight resource check.</item>
+///   <item>FTEF3003: the item's EF Core bindings declare a different bulk save in different environments. Found by evaluating every environment's binding, with no I/O.</item>
 /// </list>
 /// </remarks>
 public abstract record EFCorePreFlightError : IExtensionPreFlightError
@@ -77,5 +78,35 @@ public abstract record EFCorePreFlightError : IExtensionPreFlightError
 
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTEF3002";
+  }
+
+  /// <summary>
+  /// The item's EF Core bindings don't declare the same bulk save in every
+  /// environment, so how it writes, and the resource checks its database
+  /// gets, would change with the environment. Every environment whose
+  /// binding is an EF Core binding counts; one on another medium doesn't.
+  /// </summary>
+  /// <param name="ItemLabel">The item whose bindings disagree.</param>
+  /// <param name="Saves">
+  /// Each environment with an EF Core binding, and the bulk save it declares
+  /// (<c>null</c> for none), in the order the environment type declares them.
+  /// </param>
+  public sealed record BulkSaveVariesByEnvironment(
+    string ItemLabel,
+    IReadOnlyList<KeyValuePair<string, BulkSave?>> Saves
+  ) : EFCorePreFlightError
+  {
+    /// <inheritdoc/>
+    public override string Message =>
+      $"Item '{ItemLabel}' declares a different bulk save in each environment ("
+      + string.Join(", ", Saves.Select(s => $"{s.Key}: {Describe(s.Value)}"))
+      + "), so how it writes and the checks its database gets would change with the "
+      + "environment. Declare the same .WithBulkSave(…) on its EF Core binding in every "
+      + "environment, or none in any.";
+
+    /// <inheritdoc/>
+    public override string DiagnosticCode => "FTEF3003";
+
+    private static string Describe(BulkSave? save) => save is { } s ? $"BulkSave.{s}" : "none";
   }
 }
