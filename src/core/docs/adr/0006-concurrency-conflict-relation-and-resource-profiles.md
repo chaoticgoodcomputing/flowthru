@@ -49,7 +49,7 @@ Per-role impact:
 Extension rework (bounded by the default-∞ choice):
 
 - **Required now** — Python (executor becomes a declared, capacity-1 profiled dependency instead of a closure capture) and EFCore (`DbScope` key plus provider-derived write capacity: SQLite → 1).
-- **Likely** — Google Sheets (a spreadsheet is shared mutable state under an API quota).
+- **Likely** — Google Sheets (a spreadsheet is shared mutable state under an API quota). *(2026-12-14: the Google Sheets extension is removed.)*
 - **Opt-in cap** — GQL, HTTP (network/rate-limited; ∞ is the default, a cap is opt-in).
 - **None** — the file adapters Csv, Parquet, Excel, Xml (∞ holds; the single-producer law already prevents two steps writing one file — Excel multi-sheet-in-one-workbook is the lone edge case) and the Metadata.* report emitters.
 
