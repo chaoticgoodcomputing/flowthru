@@ -120,7 +120,7 @@ public static class BuildMethodHitSummaryStep
         Measured = false,
         DeclaredSkip = "",
         StagedMode = "single-run",
-        LibraryDependencies = 0,
+        LibraryDependents = 0,
         NoDataReason = "",
       };
 

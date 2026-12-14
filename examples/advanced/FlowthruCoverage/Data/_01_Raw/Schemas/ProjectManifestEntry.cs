@@ -69,9 +69,11 @@ public partial record ProjectManifestEntry
   public required string NoDataReason { get; init; }
 
   /// <summary>
-  /// For a library, how many distinct libraries of the solution it depends on,
-  /// transitively, through ProjectReference (0 for any other project). The
-  /// heatmap orders libraries by it, most dependencies first.
+  /// For a library, how many distinct libraries of the solution depend on it,
+  /// transitively, through ProjectReference (0 for any other project). Every
+  /// library counts as a dependent, the umbrella <c>Flowthru</c> package
+  /// included though it has no code. The heatmap orders libraries by it, most
+  /// dependents first.
   /// </summary>
-  public required int LibraryDependencies { get; init; }
+  public required int LibraryDependents { get; init; }
 }

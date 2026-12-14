@@ -286,16 +286,18 @@ export function stagedId({ mode, runId, stagedAt, tree }) {
 const SUBGROUPS = { core: 'Core', extensions: 'Extensions', misc: 'Misc' };
 
 /**
- * How many distinct libraries each library depends on, transitively, through
- * ProjectReference: the heatmap orders libraries by it, most dependencies
- * first. A library that references nothing of the solution counts 0.
+ * How many distinct libraries depend on each library, transitively, through
+ * ProjectReference (the reverse closure): the heatmap orders libraries by it,
+ * most dependents first. Every library row counts as a dependent, the umbrella
+ * package included though it has no code of its own. A library nothing
+ * references counts 0.
  *
  * @param libraries rows of projectManifest() whose ProjectType is Library
  * @param refsOf    csproj repo path -> repo paths it references (projectReferences)
  */
-export function libraryDependencies(libraries, refsOf) {
-  const isLibrary = new Set(libraries.map((l) => l.Csproj));
-  const counts = new Map();
+export function libraryDependents(libraries, refsOf) {
+  const nameOf = new Map(libraries.map((l) => [l.Csproj, l.AssemblyName]));
+  const counts = new Map(libraries.map((l) => [l.AssemblyName, 0]));
   for (const lib of libraries) {
     const seen = new Set();
     const queue = [...refsOf(lib.Csproj)];
@@ -305,7 +307,10 @@ export function libraryDependencies(libraries, refsOf) {
       seen.add(csproj);
       queue.push(...refsOf(csproj));
     }
-    counts.set(lib.AssemblyName, [...seen].filter((c) => isLibrary.has(c)).length);
+    for (const csproj of seen) {
+      const name = nameOf.get(csproj);
+      if (name !== undefined) counts.set(name, counts.get(name) + 1);
+    }
   }
   return counts;
 }

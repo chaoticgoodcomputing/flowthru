@@ -113,7 +113,7 @@ const project = (name, type, mode = 'single-run') => ({
   ProjectDir: `${type === 'Library' ? 'src' : type === 'Example' ? 'examples/starter' : type === 'IntegrationTest' ? 'tests/integration' : 'tests/core'}/${name}/`,
   InSolution: true, HasCode: name !== 'Umbrella',
   CoverageExpected: type === 'LibraryTest' || type === 'IntegrationTest' || type === 'Example',
-  Measured: type === 'LibraryTest' || type === 'Example', DeclaredSkip: '', StagedMode: mode, NoDataReason: '', LibraryDependencies: type === 'Library' && name === 'Pkg' ? 1 : 0,
+  Measured: type === 'LibraryTest' || type === 'Example', DeclaredSkip: '', StagedMode: mode, NoDataReason: '', LibraryDependents: type === 'Library' && name === 'Pkg' ? 1 : 0,
 });
 const projects = (mode = 'single-run') => [
   project('Pkg', 'Library', mode), project('Umbrella', 'Library', mode), project('Pkg.Tests', 'LibraryTest', mode),

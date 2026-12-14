@@ -1,9 +1,9 @@
-AssemblyName,ProjectType,Subgroup,Csproj,ProjectDir,InSolution,HasCode,CoverageExpected,Measured,DeclaredSkip,StagedMode,NoDataReason,LibraryDependencies
-Flowthru,Library,Core,src/core/Flowthru/Flowthru.csproj,src/core/Flowthru/,true,false,false,false,,overlay,,8
-Flowthru.Extensions.Csv,Library,Extensions,src/extensions/Flowthru.Extensions.Csv/Flowthru.Extensions.Csv.csproj,src/extensions/Flowthru.Extensions.Csv/,true,true,false,false,,overlay,,3
-Flowthru.Extensions.Excel,Library,Extensions,src/extensions/Flowthru.Extensions.Excel/Flowthru.Extensions.Excel.csproj,src/extensions/Flowthru.Extensions.Excel/,true,true,false,false,,overlay,,3
-Flowthru.Extensions.Http,Library,Extensions,src/extensions/Flowthru.Extensions.Http/Flowthru.Extensions.Http.csproj,src/extensions/Flowthru.Extensions.Http/,true,true,false,false,,overlay,,3
-Flowthru.Extensions.Parquet,Library,Extensions,src/extensions/Flowthru.Extensions.Parquet/Flowthru.Extensions.Parquet.csproj,src/extensions/Flowthru.Extensions.Parquet/,true,true,false,false,,overlay,,3
+AssemblyName,ProjectType,Subgroup,Csproj,ProjectDir,InSolution,HasCode,CoverageExpected,Measured,DeclaredSkip,StagedMode,NoDataReason,LibraryDependents
+Flowthru,Library,Core,src/core/Flowthru/Flowthru.csproj,src/core/Flowthru/,true,false,false,false,,overlay,,0
+Flowthru.Extensions.Csv,Library,Extensions,src/extensions/Flowthru.Extensions.Csv/Flowthru.Extensions.Csv.csproj,src/extensions/Flowthru.Extensions.Csv/,true,true,false,false,,overlay,,1
+Flowthru.Extensions.Excel,Library,Extensions,src/extensions/Flowthru.Extensions.Excel/Flowthru.Extensions.Excel.csproj,src/extensions/Flowthru.Extensions.Excel/,true,true,false,false,,overlay,,1
+Flowthru.Extensions.Http,Library,Extensions,src/extensions/Flowthru.Extensions.Http/Flowthru.Extensions.Http.csproj,src/extensions/Flowthru.Extensions.Http/,true,true,false,false,,overlay,,0
+Flowthru.Extensions.Parquet,Library,Extensions,src/extensions/Flowthru.Extensions.Parquet/Flowthru.Extensions.Parquet.csproj,src/extensions/Flowthru.Extensions.Parquet/,true,true,false,false,,overlay,,1
 Flowthru.Core.Architecture.Tests,LibraryTest,Core,tests/core/Flowthru.Core.Architecture.Tests/Flowthru.Core.Architecture.Tests.csproj,tests/core/Flowthru.Core.Architecture.Tests/,true,true,true,true,,overlay,,0
 Flowthru.Core.Tests,LibraryTest,Core,tests/core/Flowthru.Core.Tests/Flowthru.Core.Tests.csproj,tests/core/Flowthru.Core.Tests/,true,true,true,false,,overlay,"no passing run: its latest attempt, run e2e-hook, failed (tests-failed)",0
 Flowthru.Tests,LibraryTest,Core,tests/core/Flowthru.Tests/Flowthru.Tests.csproj,tests/core/Flowthru.Tests/,true,true,true,true,,overlay,,0

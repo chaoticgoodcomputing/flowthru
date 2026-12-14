@@ -21,10 +21,10 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 /// code), <c>Other Tests</c> (no target, or a target with no code) and
 /// <c>Examples</c>; a test project with no data has no declared target to pair
 /// by, so it sits in <c>Other Tests</c>. Rows are ordered section → target
-/// subgroup → (for Library Tests) the target's count of library dependencies,
+/// subgroup → (for Library Tests) the target's count of library dependents,
 /// most first → target (or entry) name → library, so each Library Tests column
 /// lines up with its library on the Y axis, which the heatmap orders the same
-/// way (subgroup, then dependencies, most first, then name).
+/// way (subgroup, then dependents, most first, then name).
 /// </remarks>
 [FlowthruStep]
 public static class ClassifyCoverageStep
@@ -48,10 +48,10 @@ public static class ClassifyCoverageStep
       var entries = entryRows.Where(e => e.Status == "ok").ToDictionary(e => e.Name, StringComparer.Ordinal);
       var runId = libraryRows.Select(l => l.RunId).FirstOrDefault() ?? "";
 
-      var dependencies = projectRows
+      var dependents = projectRows
         .Where(p => p.ProjectType == "Library")
-        .ToDictionary(p => p.AssemblyName, p => p.LibraryDependencies, StringComparer.Ordinal);
-      int DependenciesOf(string library) => dependencies.GetValueOrDefault(library);
+        .ToDictionary(p => p.AssemblyName, p => p.LibraryDependents, StringComparer.Ordinal);
+      int DependentsOf(string library) => dependents.GetValueOrDefault(library);
 
       var noData = projectRows
         .Where(p => p.NoDataReason.Length > 0 && !entries.ContainsKey(p.AssemblyName))
@@ -79,7 +79,7 @@ public static class ClassifyCoverageStep
             Section = section,
             Subgroup = subgroup,
             SrcSubgroup = libraries[c.Library].Subgroup,
-            SrcDependencyCount = DependenciesOf(c.Library),
+            SrcDependentCount = DependentsOf(c.Library),
             TestProject = c.TestProject,
             Library = c.Library,
             CoveredLines = c.CoveredLines,
@@ -108,7 +108,7 @@ public static class ClassifyCoverageStep
           Section = section,
           Subgroup = subgroup,
           SrcSubgroup = libraries.TryGetValue(library, out var l) ? l.Subgroup : "",
-          SrcDependencyCount = DependenciesOf(library),
+          SrcDependentCount = DependentsOf(library),
           TestProject = entry,
           Library = library,
           CoveredLines = 0,
@@ -144,7 +144,7 @@ public static class ClassifyCoverageStep
         .Select(r => (Row: r, Order: entries.TryGetValue(r.TestProject, out var e) ? Column(e).Order : r.TestProject))
         .OrderBy(t => SectionOrder(t.Row.Section))
         .ThenBy(t => SubgroupOrder(t.Row.Subgroup))
-        .ThenByDescending(t => t.Row.Section == "Library Tests" ? DependenciesOf(t.Order) : 0)
+        .ThenByDescending(t => t.Row.Section == "Library Tests" ? DependentsOf(t.Order) : 0)
         .ThenBy(t => t.Order, StringComparer.Ordinal)
         .ThenBy(t => t.Row.TestProject, StringComparer.Ordinal)
         .ThenBy(t => t.Row.Library, StringComparer.Ordinal)
@@ -274,14 +274,14 @@ public static class ClassifyCoverageStep
 
     /// <summary>
     /// Within a subgroup, library tests are ordered by their target's count of
-    /// library dependencies, most first, whatever the names; each row carries
+    /// library dependents, most first, whatever the names; each row carries
     /// its library's count for the Y axis.
     /// </summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
-    public void LibraryTests_SortByTheirTargetsDependencies_MostFirst()
+    public void LibraryTests_SortByTheirTargetsDependents_MostFirst()
     {
-      ProjectManifestEntry Lib(string name, int dependencies) =>
-        Data.Catalog.Fixtures.Project(name, "Library") with { LibraryDependencies = dependencies };
+      ProjectManifestEntry Lib(string name, int dependents) =>
+        Data.Catalog.Fixtures.Project(name, "Library") with { LibraryDependents = dependents };
       var rows = Run(
         [Cell("A.Tests", "A", 1), Cell("B.Tests", "B", 1), Cell("C.Tests", "C", 1), Cell("Ext.Tests", "Ext", 1)],
         [
@@ -298,7 +298,7 @@ public static class ClassifyCoverageStep
       );
 
       Assert.That(rows.Select(r => r.TestProject), Is.EqualTo(new[] { "B.Tests", "C.Tests", "A.Tests", "Ext.Tests" }));
-      Assert.That(rows.Select(r => (r.Library, r.SrcDependencyCount)), Is.EqualTo(new[] { ("B", 2), ("C", 2), ("A", 0), ("Ext", 0) }));
+      Assert.That(rows.Select(r => (r.Library, r.SrcDependentCount)), Is.EqualTo(new[] { ("B", 2), ("C", 2), ("A", 0), ("Ext", 0) }));
     }
   }
 #endif

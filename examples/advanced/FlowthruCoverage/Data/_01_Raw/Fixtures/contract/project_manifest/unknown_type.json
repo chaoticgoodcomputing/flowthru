@@ -12,7 +12,7 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 1
+    "LibraryDependents": 1
   },
   {
     "AssemblyName": "Umbrella",
@@ -27,7 +27,7 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   },
   {
     "AssemblyName": "Pkg.Tests",
@@ -42,7 +42,7 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   },
   {
     "AssemblyName": "Umbrella.Tests",
@@ -57,7 +57,7 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   },
   {
     "AssemblyName": "Packaging.Tests",
@@ -72,7 +72,7 @@
     "DeclaredSkip": "tests the packed nupkgs, not the src assemblies",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   },
   {
     "AssemblyName": "Ex",
@@ -87,7 +87,7 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   },
   {
     "AssemblyName": "Kits",
@@ -102,6 +102,6 @@
     "DeclaredSkip": "",
     "StagedMode": "single-run",
     "NoDataReason": "",
-    "LibraryDependencies": 0
+    "LibraryDependents": 0
   }
 ]
