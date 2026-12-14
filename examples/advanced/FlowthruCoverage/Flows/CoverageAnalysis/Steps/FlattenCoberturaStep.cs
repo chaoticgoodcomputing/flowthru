@@ -167,7 +167,7 @@ public static class FlattenCoberturaStep
         ],
       };
 
-    private static CoveragePackageRow Package(string name, bool target, bool zeroHit, int lines = 1) =>
+    internal static CoveragePackageRow Package(string name, bool target, bool zeroHit, int lines = 1) =>
       new()
       {
         RunId = "lib",
@@ -181,7 +181,7 @@ public static class FlattenCoberturaStep
         Classes = 1,
       };
 
-    private static readonly SrcInventoryEntry[] Inventory =
+    internal static readonly SrcInventoryEntry[] Inventory =
     [
       new()
       {
