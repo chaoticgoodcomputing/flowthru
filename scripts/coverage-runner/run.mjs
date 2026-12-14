@@ -40,7 +40,9 @@
  *                      affected = the default set intersected with
  *                      $NX_AFFECTED_PROJECTS (required).
  *   --examples <sel>   none (default) | all | affected | Name[,Name...]
- *   --filter <expr>    forwarded to every dotnet test; the run is marked filtered
+ *   --filter <expr>    forwarded to every test project's dotnet test; the run is
+ *                      marked filtered. Not with --examples: vstest refuses a
+ *                      filter beside the named test each example runs
  *   --jobs <n>         concurrent dotnet test processes (default 4,
  *                      or $FLOWTHRU_COVERAGE_JOBS)
  *   --no-build         use existing outputs instead of building first
@@ -78,8 +80,10 @@ import { cpus, hostname, platform, release } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  exampleEntries,
   exampleExecutables,
   judge,
+  optionProblem,
   libraryTestProjects,
   parseCobertura,
   parseTrx,
@@ -166,6 +170,8 @@ function parseArgs(argv) {
   }
   if (!Number.isInteger(opts.jobs) || opts.jobs < 1) die('--jobs must be a positive integer');
   if (!(opts.keepDays >= 0)) die('--keep-days must be a non-negative number');
+  const problem = optionProblem(opts);
+  if (problem) die(problem);
   // The examples' publish output lives under the run directory, and the
   // example tests find the repository by walking up from their own output
   // directory.
@@ -900,75 +906,94 @@ async function measure({ opts, universe, exampleUniverse, projects, examples, ru
     process.exit(130);
   };
 
+  // Anything that throws from here on would otherwise leave the manifest
+  // "running" and the detached test processes alive: stop them and close the
+  // run as failed, as an interrupt does.
+  const crashed = (e) => {
+    for (const c of children) killTree(c);
+    manifest.errors = [...(manifest.errors ?? []), { code: 'runner-crashed', message: String(e?.stack ?? e) }];
+    finish('failed');
+    process.stderr.write(`coverage: runner-crashed: ${e?.stack ?? e}\n`);
+    process.exit(1);
+  };
+
   const entries = [];
   const setupErrors = [];
-  await (async () => {
-    if (opts.build) {
-      const buildLog = join(runDir, 'build.log');
-      const full = projects.length === universe.length || projects.length > 8;
-      const targets = full ? ['Flowthru.slnx'] : projects.map((p) => p.csproj);
-      for (const t of targets) {
-        log(`build ${t}`);
-        const r = await run('dotnet', ['build', t, '-c', opts.configuration, '-nologo'], { logFile: buildLog });
+  try {
+    await (async () => {
+      if (opts.build) {
+        const buildLog = join(runDir, 'build.log');
+        const full = projects.length === universe.length || projects.length > 8;
+        const targets = full ? ['Flowthru.slnx'] : projects.map((p) => p.csproj);
+        for (const t of targets) {
+          log(`build ${t}`);
+          const r = await run('dotnet', ['build', t, '-c', opts.configuration, '-nologo'], { logFile: buildLog });
+          if (r.code !== 0) {
+            setupErrors.push({ code: 'build-failed', message: `dotnet build ${t} exited ${r.code}; see build.log` });
+            return;
+          }
+        }
+      }
+      if (examples.length > 0) {
+        const publishDir = join(runDir, 'bin', '_examples-publish');
+        log('publish Flowthru.Tests.Examples');
+        const r = await run(
+          'dotnet',
+          [
+            'publish', EXAMPLES_CSPROJ, '-c', opts.configuration,
+            ...(opts.build ? [] : ['--no-build']),
+            '-p:UseAppHost=false', '-p:ErrorOnDuplicatePublishOutputFiles=false',
+            '-o', publishDir, '-nologo',
+          ],
+          { logFile: join(runDir, 'build.log') }
+        );
         if (r.code !== 0) {
-          setupErrors.push({ code: 'build-failed', message: `dotnet build ${t} exited ${r.code}; see build.log` });
+          setupErrors.push({ code: 'examples-publish-failed', message: `dotnet publish exited ${r.code}; see build.log` });
           return;
         }
       }
-    }
-    if (examples.length > 0) {
-      const publishDir = join(runDir, 'bin', '_examples-publish');
-      log('publish Flowthru.Tests.Examples');
-      const r = await run(
-        'dotnet',
-        [
-          'publish', EXAMPLES_CSPROJ, '-c', opts.configuration,
-          ...(opts.build ? [] : ['--no-build']),
-          '-p:UseAppHost=false', '-p:ErrorOnDuplicatePublishOutputFiles=false',
-          '-o', publishDir, '-nologo',
-        ],
-        { logFile: join(runDir, 'build.log') }
-      );
-      if (r.code !== 0) {
-        setupErrors.push({ code: 'examples-publish-failed', message: `dotnet publish exited ${r.code}; see build.log` });
-        return;
-      }
-    }
 
-    for (const p of projects) {
-      const binDir = outputDir(p.csproj, opts.configuration);
-      const collector = collectorFor(p.csproj);
-      if (!binDir || !collector) {
-        manifest.results.push({
-          kind: 'project', name: p.name, csproj: p.csproj, status: 'error',
-          errors: [!binDir
-            ? { code: 'output-missing', message: `no single build output with ${p.name}.dll under dist/${dirname(p.csproj)}/${opts.configuration}` }
-            : { code: 'collector-missing', message: `${TOOL.package} is not in the project's restore graph` }],
-          warnings: [],
+      for (const p of projects) {
+        const binDir = outputDir(p.csproj, opts.configuration);
+        const collector = collectorFor(p.csproj);
+        if (!binDir || !collector) {
+          manifest.results.push({
+            kind: 'project', name: p.name, csproj: p.csproj, status: 'error',
+            errors: [!binDir
+              ? { code: 'output-missing', message: `no single build output with ${p.name}.dll under dist/${dirname(p.csproj)}/${opts.configuration}` }
+              : { code: 'collector-missing', message: `${TOOL.package} is not in the project's restore graph` }],
+            warnings: [],
+          });
+          continue;
+        }
+        entries.push({ kind: 'project', ...p, binDir, dll: `${p.name}.dll`, collector, target: mirrorTarget(p.csproj) });
+      }
+      if (examples.length > 0) {
+        const publishDir = join(runDir, 'bin', '_examples-publish');
+        const built = exampleEntries(examples, {
+          collector: collectorFor(EXAMPLES_CSPROJ),
+          binDir: publishDir,
+          dll: 'Flowthru.Tests.Examples.dll',
+          toolPackage: TOOL.package,
         });
-        continue;
+        manifest.results.push(...built.results);
+        entries.push(...built.entries);
       }
-      entries.push({ kind: 'project', ...p, binDir, dll: `${p.name}.dll`, collector, target: mirrorTarget(p.csproj) });
-    }
-    if (examples.length > 0) {
-      const publishDir = join(runDir, 'bin', '_examples-publish');
-      const collector = collectorFor(EXAMPLES_CSPROJ);
-      for (const e of examples) {
-        entries.push({ kind: 'example', ...e, binDir: publishDir, dll: 'Flowthru.Tests.Examples.dll', collector, target: null });
-      }
-    }
-  })();
+    })();
 
-  if (setupErrors.length > 0) {
-    manifest.errors = setupErrors;
-    finish('failed');
-    for (const e of setupErrors) process.stderr.write(`coverage: ${e.code}: ${e.message}\n`);
-    process.exit(1);
+    if (setupErrors.length > 0) {
+      manifest.errors = setupErrors;
+      finish('failed');
+      for (const e of setupErrors) process.stderr.write(`coverage: ${e.code}: ${e.message}\n`);
+      process.exit(1);
+    }
+
+    log(`running ${entries.length} test run(s), ${opts.jobs} at a time`);
+    const results = await pool(entries, opts.jobs, (e) => runOne(e, { runDir, opts }));
+    manifest.results.push(...results);
+  } catch (e) {
+    crashed(e);
   }
-
-  log(`running ${entries.length} test run(s), ${opts.jobs} at a time`);
-  const results = await pool(entries, opts.jobs, (e) => runOne(e, { runDir, opts }));
-  manifest.results.push(...results);
   manifest.results.sort((a, b) => (a.kind + a.name).localeCompare(b.kind + b.name));
 
   const failed = manifest.results.filter((r) => r.status !== 'ok');

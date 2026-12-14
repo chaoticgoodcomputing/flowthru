@@ -256,6 +256,39 @@ export function exampleExecutables(root) {
 }
 
 /**
+ * Why a combination of runner options can't be honoured, or null.
+ *
+ * Each example runs as `--Tests:Example_ExecutesSuccessfully(<name>)`, and
+ * vstest refuses a test-case filter alongside `/Tests`, so every example
+ * would fail with an argument error that reads as a missing report.
+ */
+export function optionProblem(opts) {
+  if (opts.filter && opts.examples !== 'none') {
+    return '--filter selects tests inside test projects; it cannot be combined with --examples (each example is one named test). Run the examples without a filter.';
+  }
+  return null;
+}
+
+/**
+ * The entries for the selected examples, or, when the examples harness has no
+ * coverage collector in its restore graph, one `collector-missing` result per
+ * example: the same verdict a test project without one gets.
+ */
+export function exampleEntries(examples, { collector, binDir, dll, toolPackage }) {
+  if (!collector) {
+    return {
+      entries: [],
+      results: examples.map((e) => ({
+        kind: 'example', name: e.name, status: 'error',
+        errors: [{ code: 'collector-missing', message: `${toolPackage} is not in the examples harness's restore graph` }],
+        warnings: [],
+      })),
+    };
+  }
+  return { entries: examples.map((e) => ({ kind: 'example', ...e, binDir, dll, collector, target: null })), results: [] };
+}
+
+/**
  * The fail-closed verdict for one test-project (or example) run.
  *
  * Every condition that would make the XML untrustworthy is an error with a

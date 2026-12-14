@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  exampleEntries,
   judge,
+  optionProblem,
   parseCobertura,
   parseTrx,
   resolveSourcePaths,
@@ -214,4 +216,32 @@ test('judge: an example must select exactly one test and hit something', () => {
   const one = parseTrx('<TestRun><Results><UnitTestResult testName="Example_ExecutesSuccessfully(Minimal)" outcome="Passed" /></Results></TestRun>');
   assert.equal(judge({ ...ex, exampleName: 'Minimal', trx: one }).status, 'ok');
   assert.ok(codes(judge({ ...ex, exampleName: 'Iris', trx: one })).includes('example-selection'));
+});
+
+test('a filter cannot be combined with examples', () => {
+  assert.match(optionProblem({ filter: 'TestCategory!=RequiresDocker', examples: 'all' }), /cannot be combined with --examples/);
+  assert.match(optionProblem({ filter: 'X', examples: 'Iris' }), /--examples/);
+  assert.equal(optionProblem({ filter: 'X', examples: 'none' }), null);
+  assert.equal(optionProblem({ filter: null, examples: 'all' }), null);
+});
+
+test('examples without a collector each get a collector-missing result, not an entry', () => {
+  const examples = [{ name: 'Iris' }, { name: 'Minimal' }];
+  const { entries, results } = exampleEntries(examples, {
+    collector: null, binDir: '/pub', dll: 'X.dll', toolPackage: 'Microsoft.CodeCoverage',
+  });
+  assert.deepEqual(entries, []);
+  assert.deepEqual(results.map((r) => [r.kind, r.name, r.status, r.errors[0].code]), [
+    ['example', 'Iris', 'error', 'collector-missing'],
+    ['example', 'Minimal', 'error', 'collector-missing'],
+  ]);
+});
+
+test('examples with a collector become entries that share it', () => {
+  const collector = { adapterPath: '/a', version: '18.13.0' };
+  const { entries, results } = exampleEntries([{ name: 'Iris' }], {
+    collector, binDir: '/pub', dll: 'X.dll', toolPackage: 'Microsoft.CodeCoverage',
+  });
+  assert.deepEqual(results, []);
+  assert.deepEqual(entries, [{ kind: 'example', name: 'Iris', binDir: '/pub', dll: 'X.dll', collector, target: null }]);
 });
