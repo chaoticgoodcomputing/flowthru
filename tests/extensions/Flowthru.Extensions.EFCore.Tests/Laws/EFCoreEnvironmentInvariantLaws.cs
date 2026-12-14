@@ -6,11 +6,11 @@ using Flowthru.Tests.Kits.Catalog;
 namespace Flowthru.Extensions.EFCore.Tests.Laws;
 
 /// <summary>
-/// Runs <see cref="IEnvironmentInvariantBindingLaws{T}"/> against every EF
-/// Core binding, through <see cref="EFCoreTableBinding{TRow, TContext}"/>: its
-/// bulk save is the fact every environment shares.
+/// Runs <see cref="IEnvironmentInvariantBindingLaws{T}"/> against
+/// <see cref="EFCoreTableBinding{TRow, TContext}"/>: its bulk save is the fact
+/// every environment shares.
 /// </summary>
-[LawsSubject(typeof(EFCoreBinding<,,,>))]
+[LawsSubject(typeof(EFCoreTableBinding<,>))]
 [TestFixture]
 [Category("EFCore")]
 public class EFCoreTableEnvironmentInvariantLaws

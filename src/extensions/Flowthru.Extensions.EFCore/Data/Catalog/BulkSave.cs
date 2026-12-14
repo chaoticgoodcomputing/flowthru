@@ -26,8 +26,8 @@ namespace Flowthru.Data.Catalog;
 /// binds (FTEF3001), and one its server's version can't run fails the
 /// pre-flight resource check on the database (FTEF3002), so neither is
 /// found halfway through a write. An item bound per environment declares the
-/// same bulk save on its EF Core binding in every environment, or none in
-/// any (FTEF3003).
+/// same bulk save on its <c>EFCoreTable()</c> or <c>EFCoreQuery()</c> binding
+/// in every environment that has one, or none in any (FTEF3003).
 /// </para>
 /// </remarks>
 public enum BulkSave

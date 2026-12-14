@@ -60,8 +60,7 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
     IPersistentMedium,
     IStageableBinding,
     INativePublishBinding,
-    IDeletableBinding,
-    IEnvironmentInvariantBinding
+    IDeletableBinding
   where T : notnull
   where TEntity : class
   where TContext : DbContext
@@ -150,15 +149,6 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 
   /// <summary>The tuning of <see cref="BulkStrategy"/>; <c>null</c> without one.</summary>
   public BulkSaveOptions? BulkOptions { get; private init; }
-
-  /// <summary>
-  /// The bulk save (<see cref="BulkStrategy"/>, or none), which every
-  /// environment's EF Core binding of the item must share: an item that
-  /// declares a different one per environment fails pre-flight (FTEF3003).
-  /// Its <see cref="BulkOptions"/> may differ.
-  /// </summary>
-  public IReadOnlyList<EnvironmentInvariant> EnvironmentInvariants =>
-    [new BulkSaveInvariant(BulkStrategy)];
 
   /// <inheritdoc/>
   public override IReadOnlyDictionary<string, string> Values
@@ -537,11 +527,23 @@ public abstract record EFCoreBinding<T, TEntity, TContext, TSelf>
 /// <typeparam name="TRow">The entity type, configured in <typeparamref name="TContext"/>.</typeparam>
 /// <typeparam name="TContext">The EF Core context.</typeparam>
 public sealed record EFCoreTableBinding<TRow, TContext>
-  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, EFCoreTableBinding<TRow, TContext>>
+  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, EFCoreTableBinding<TRow, TContext>>,
+    IEnvironmentInvariantBinding
   where TRow : class
   where TContext : DbContext
 {
   internal EFCoreTableBinding() { }
+
+  /// <summary>
+  /// The bulk save (<c>WithBulkSave</c>, or none), which every environment's
+  /// <c>EFCoreTable()</c> or <c>EFCoreQuery()</c> binding of the item must
+  /// share: an item that declares a different one per environment fails
+  /// pre-flight (FTEF3003). Its <c>BulkSaveOptions</c> may differ, and a
+  /// binding that can't declare a bulk save (<c>NpgsqlTable()</c>) doesn't
+  /// take part.
+  /// </summary>
+  public IReadOnlyList<EnvironmentInvariant> EnvironmentInvariants =>
+    [new BulkSaveInvariant(BulkStrategy)];
 
   /// <inheritdoc/>
   protected override EFCoreTableBinding<TRow, TContext> Self => this;
@@ -565,8 +567,10 @@ public sealed record EFCoreTableBinding<TRow, TContext>
   /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
   /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
   /// change tracker, so interceptors and values computed by it don't run.
-  /// An item bound per environment declares the same save on its EF Core
-  /// binding in every environment, or none in any (FTEF3003).
+  /// An item bound per environment declares the same save on its
+  /// <c>EFCoreTable()</c> or <c>EFCoreQuery()</c> binding in every environment
+  /// that has one, or none in any (FTEF3003); an environment bound to
+  /// <c>NpgsqlTable()</c> or another medium doesn't count.
   /// </remarks>
   /// <param name="save">What the save does to the rows already stored.</param>
   /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>
@@ -606,11 +610,23 @@ public sealed record EFCoreTableBinding<TRow, TContext>
 /// <typeparam name="TRow">The entity type, configured in <typeparamref name="TContext"/>.</typeparam>
 /// <typeparam name="TContext">The EF Core context.</typeparam>
 public sealed record EFCoreQueryBinding<TRow, TContext>
-  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, EFCoreQueryBinding<TRow, TContext>>
+  : EFCoreBinding<IEnumerable<TRow>, TRow, TContext, EFCoreQueryBinding<TRow, TContext>>,
+    IEnvironmentInvariantBinding
   where TRow : class
   where TContext : DbContext
 {
   internal EFCoreQueryBinding() { }
+
+  /// <summary>
+  /// The bulk save (<c>WithBulkSave</c>, or none), which every environment's
+  /// <c>EFCoreTable()</c> or <c>EFCoreQuery()</c> binding of the item must
+  /// share: an item that declares a different one per environment fails
+  /// pre-flight (FTEF3003). Its <c>BulkSaveOptions</c> may differ, and a
+  /// binding that can't declare a bulk save (<c>NpgsqlTable()</c>) doesn't
+  /// take part.
+  /// </summary>
+  public IReadOnlyList<EnvironmentInvariant> EnvironmentInvariants =>
+    [new BulkSaveInvariant(BulkStrategy)];
 
   /// <inheritdoc/>
   protected override EFCoreQueryBinding<TRow, TContext> Self => this;
@@ -634,8 +650,10 @@ public sealed record EFCoreQueryBinding<TRow, TContext>
   /// SQLite has no <c>MERGE</c>, and PostgreSQL has it from 15 (with
   /// <c>WHEN NOT MATCHED BY SOURCE</c> from 17). The save bypasses EF Core's
   /// change tracker, so interceptors and values computed by it don't run.
-  /// An item bound per environment declares the same save on its EF Core
-  /// binding in every environment, or none in any (FTEF3003).
+  /// An item bound per environment declares the same save on its
+  /// <c>EFCoreTable()</c> or <c>EFCoreQuery()</c> binding in every environment
+  /// that has one, or none in any (FTEF3003); an environment bound to
+  /// <c>NpgsqlTable()</c> or another medium doesn't count.
   /// </remarks>
   /// <param name="save">What the save does to the rows already stored.</param>
   /// <param name="options">Batch size, timeout and identity handling; the defaults suit most writes.</param>

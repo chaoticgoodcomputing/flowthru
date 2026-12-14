@@ -90,6 +90,29 @@ public class BulkSaveEnvironmentTests
       );
   }
 
+  /// <summary>Two table bindings that each declare a bulk save, a different one.</summary>
+  public sealed class DifferentModesCatalog : CatalogAbstract<Deployment>, ICopyCatalog
+  {
+    public IItem<IEnumerable<TestEntity>> Copy => Declare(Item.Of<IEnumerable<TestEntity>>("Copy"));
+
+    public IItem<IEnumerable<TestEntity>> Items =>
+      Declare(
+        Item.Of<IEnumerable<TestEntity>>("Items")
+          .Bind(
+            (env, b) =>
+              env switch
+              {
+                Development or Staging => b.Using<TestDbContext>()
+                  .EFCoreTable()
+                  .WithBulkSave(BulkSave.Insert),
+                Production => b.Using<ProductionDbContext>()
+                  .EFCoreTable()
+                  .WithBulkSave(BulkSave.TruncateAndInsert),
+              }
+          )
+      );
+  }
+
   /// <summary>Memory in Development, a bulk save on the database elsewhere.</summary>
   public sealed class MixedMediaCatalog : CatalogAbstract<Deployment>, ICopyCatalog
   {
@@ -232,6 +255,18 @@ public class BulkSaveEnvironmentTests
         .And.Contain("Development: none")
         .And.Contain("Staging: none")
         .And.Contain("Production: BulkSave.InsertOrUpdate")
+    );
+  }
+
+  [Test]
+  public void TwoTableArms_WithDifferentBulkSaves_Fail()
+  {
+    var error = Varies(Errors<DifferentModesCatalog>());
+
+    Assert.That(error, Is.Not.Null);
+    Assert.That(
+      error!.Saves.Select(s => s.Value),
+      Is.EqualTo(new BulkSave?[] { BulkSave.Insert, BulkSave.Insert, BulkSave.TruncateAndInsert })
     );
   }
 

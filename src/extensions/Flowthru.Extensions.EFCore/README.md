@@ -132,10 +132,13 @@ A bulk save the item can't run fails pre-flight, never partway through a write:
   server is too old for the save's `MERGE`. A `Hermetic` run doesn't connect, so on an old server
   the `MERGE` fails when the step writes and its transaction rolls back.
 - **`FTEF3003`**, at every depth, whichever environment is selected: an item bound per environment
-  (`.Bind((env, b) => env switch { … })`) whose EF Core bindings don't all declare the same
-  `BulkSave`, or all none. Pre-flight evaluates every environment's binding, not only the selected
-  one, without building it, so an environment whose context the host doesn't register is still
-  judged. An environment bound to another medium (a CSV file, memory) doesn't count. Only the mode
+  (`.Bind((env, b) => env switch { … })`) whose `EFCoreTable()` and `EFCoreQuery()` bindings don't
+  all declare the same `BulkSave`, or all none. Pre-flight evaluates every environment's binding,
+  not only the selected one, without building it, so an environment whose context the host doesn't
+  register is still judged. Only bindings that can declare a bulk save take part: an environment
+  bound to `NpgsqlTable()` (which writes with `COPY` and has no `MERGE` to vary) or to another
+  medium (a CSV file, memory) doesn't count, so SQLite with a bulk save in development and an
+  Npgsql table in production passes. Only the mode
   is compared: `BulkSaveOptions` may differ per environment. That includes `KeepIdentity`, which
   decides whether the rows' own keys are written, so an item that sets it in one environment and
   not another writes different keys there.

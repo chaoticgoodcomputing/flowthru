@@ -69,9 +69,12 @@ public abstract class IEnvironmentInvariantBindingLaws<T>
   public void ReportingIsDeterministicLaw()
   {
     var binding = CreateBinding();
+    var first = Invariants(binding);
+    var again = Invariants(binding);
+    var rebuilt = Invariants(CreateBinding());
 
-    Assert.That(Invariants(binding), Is.EqualTo(Invariants(binding)));
-    Assert.That(Invariants(CreateBinding()), Is.EqualTo(Invariants(binding)));
+    Assert.That(again, Is.EqualTo(first));
+    Assert.That(rebuilt, Is.EqualTo(first));
   }
 
   /// <summary>
