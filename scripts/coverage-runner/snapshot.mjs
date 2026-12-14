@@ -57,7 +57,11 @@ export function objectExists(root, id) {
 export function keepTree(root, ref, tree, message) {
   const head = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: root, encoding: 'utf-8' });
   const parent = head.status === 0 ? ['-p', head.stdout.trim()] : [];
-  const commit = git(root, ['commit-tree', tree, ...parent, '-m', message]).trim();
+  // The pin is bookkeeping, not anyone's work: name it so, which also lets it
+  // be written where no git identity is configured.
+  const who = { GIT_AUTHOR_NAME: 'flowthru', GIT_AUTHOR_EMAIL: 'flowthru@localhost' };
+  const env = { ...process.env, ...who, GIT_COMMITTER_NAME: who.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: who.GIT_AUTHOR_EMAIL };
+  const commit = git(root, ['commit-tree', '--no-gpg-sign', tree, ...parent, '-m', message], env).trim();
   git(root, ['update-ref', ref, commit]);
   return commit;
 }

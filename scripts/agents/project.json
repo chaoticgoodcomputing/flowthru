@@ -5,14 +5,16 @@
   "sourceRoot": "scripts/agents",
   "targets": {
     "test": {
-      "//": "Unit tests for the agent session hooks (node:test). Stop hooks fire only for the main session, so piping hook input to the scripts in throwaway git repos is the only way they get exercised. The ADR sweep reads ADR frontmatter through scripts/_test/_domain.mjs, hence that input.",
+      "//": "Unit tests for the agent session hooks (node:test). Stop hooks fire only for the main session, so piping hook input to the scripts in throwaway git repos is the only way they get exercised. The ADR sweep reads ADR frontmatter through scripts/_test/_domain.mjs, and the test-affected hook snapshots trees and finds the measured test projects through scripts/coverage-runner/snapshot.mjs and lib.mjs, hence those inputs.",
       "executor": "nx:run-commands",
       "dependsOn": [],
       "cache": true,
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/scripts/_test/_domain.mjs",
-        "{workspaceRoot}/scripts/_test/_lib.mjs"
+        "{workspaceRoot}/scripts/_test/_lib.mjs",
+        "{workspaceRoot}/scripts/coverage-runner/snapshot.mjs",
+        "{workspaceRoot}/scripts/coverage-runner/lib.mjs"
       ],
       "outputs": [],
       "options": {

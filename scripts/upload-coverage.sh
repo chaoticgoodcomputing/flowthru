@@ -56,7 +56,7 @@ for run_dir in "${RUN_DIRS[@]}"; do
     exit 1
   fi
   problems="$(jq -r --arg head "$HEAD_SHA" '
-    [ (if .schema != "flowthru.coverage-run/v2" then "unknown manifest schema \(.schema)" else empty end),
+    [ (if .schema != "flowthru.coverage-run/v3" then "unknown manifest schema \(.schema)" else empty end),
       (if .status != "passed" then "run status is \(.status)" else empty end),
       (if .finished_at == null then "run never finished" else empty end),
       (if .invocation.filtered then "run was filtered (\(.invocation.filter))" else empty end),

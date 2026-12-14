@@ -46,6 +46,16 @@
  *   --no-build         use existing outputs instead of building first
  *   --timeout-min <n>  per-project timeout (default 45)
  *   --run-root <dir>   default dist/coverage/runs
+ *   --keep-days <n>    keep runs started in the last n days (default 7); older
+ *                      runs are pruned unless one still supplies an entry's
+ *                      newest passing result (overlay.mjs runsToKeep)
+ *   --no-wait          exit 75 at once instead of waiting when another run
+ *                      holds the lock
+ *
+ * Each run snapshots the working tree it measures as a git tree
+ * (manifest repo.tree) and pins it under refs/worktree/flowthru/coverage/<run-id>,
+ * so a report can name the exact source a run saw. Pruning drops the ref with
+ * the run directory.
  */
 
 import { spawn, execFileSync } from 'node:child_process';
@@ -77,11 +87,15 @@ import {
   slnxProjects,
 } from './lib.mjs';
 import { collectorMessages, normalizeMsccCobertura, readSettings, settingsProblems } from './mscc.mjs';
+import { MANIFEST_SCHEMA, runsToKeep } from './overlay.mjs';
+import { coverageRunRef, dropRef, keepTree, snapshotTree } from './snapshot.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RUNSETTINGS = join(ROOT, 'coverage.runsettings');
+const DEFAULT_RUN_ROOT = join(ROOT, 'dist', 'coverage', 'runs');
+/** Exit code when --no-wait finds the run lock held. */
+const EXIT_LOCK_HELD = 75;
 const EXAMPLES_CSPROJ = 'tests/integration/Flowthru.Tests.Examples/Flowthru.Tests.Examples.csproj';
-const MANIFEST_SCHEMA = 'flowthru.coverage-run/v2';
 
 /** The coverage tool: Microsoft Code Coverage, resolved from each project's restore graph. */
 const TOOL = {
@@ -116,7 +130,9 @@ function parseArgs(argv) {
     jobs: Number(process.env.FLOWTHRU_COVERAGE_JOBS ?? 4),
     build: true,
     timeoutMin: 45,
-    runRoot: join(ROOT, 'dist', 'coverage', 'runs'),
+    runRoot: DEFAULT_RUN_ROOT,
+    keepDays: 7,
+    wait: true,
     configuration: 'Debug',
   };
   // Accept `--opt=value` (how nx forwards arguments) as well as `--opt value`.
@@ -138,6 +154,8 @@ function parseArgs(argv) {
       case '--no-build': opts.build = false; break;
       case '--timeout-min': opts.timeoutMin = Number(take(i)); i++; break;
       case '--run-root': opts.runRoot = resolve(take(i)); i++; break;
+      case '--keep-days': opts.keepDays = Number(take(i)); i++; break;
+      case '--no-wait': opts.wait = false; break;
       case '-h':
       case '--help':
         process.stdout.write(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0] + '*/\n');
@@ -147,6 +165,7 @@ function parseArgs(argv) {
     }
   }
   if (!Number.isInteger(opts.jobs) || opts.jobs < 1) die('--jobs must be a positive integer');
+  if (!(opts.keepDays >= 0)) die('--keep-days must be a non-negative number');
   // The examples' publish output lives under the run directory, and the
   // example tests find the repository by walking up from their own output
   // directory.
@@ -379,10 +398,11 @@ function collectorFor(csproj) {
 /**
  * Hold dist/coverage/.run.lock while fn runs. Tests run in place from dist/,
  * so the lock covers the build AND every test: a second runner waits rather
- * than rebuilding assemblies another runner is measuring. Returns fn's result
- * and how long the lock took to get. A lock whose holder is dead is taken over.
+ * than rebuilding assemblies another runner is measuring (or, with `wait`
+ * false, exits EXIT_LOCK_HELD at once). Returns fn's result and how long the
+ * lock took to get. A lock whose holder is dead is taken over.
  */
-async function withRunLock(fn) {
+async function withRunLock(fn, { wait = true } = {}) {
   const lockDir = join(ROOT, 'dist', 'coverage');
   mkdirSync(lockDir, { recursive: true });
   const lock = join(lockDir, '.run.lock');
@@ -410,6 +430,10 @@ async function withRunLock(fn) {
           unlinkSync(lock);
         } catch {}
         continue;
+      }
+      if (!wait) {
+        process.stderr.write(`coverage: ${rel(lock)} is held by coverage run pid ${holder}; not waiting (--no-wait)\n`);
+        process.exit(EXIT_LOCK_HELD);
       }
       if (Date.now() - started > 3 * 60 * 60 * 1000) die(`gave up waiting for ${rel(lock)} (held by pid ${holder})`);
       if (!announced) log(`waiting for ${rel(lock)}, held by coverage run pid ${holder}...`);
@@ -656,11 +680,21 @@ function log(msg) {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+/**
+ * What SIGINT/SIGTERM does. Until a manifest exists it just exits, which runs
+ * the 'exit' hooks (the lock release); measure() then replaces it with one
+ * that finishes the manifest as interrupted. Without a handler a signal would
+ * end the process without running 'exit' hooks at all.
+ */
+let onInterrupt = () => process.exit(130);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => onInterrupt(sig));
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const universe = discoverTestProjects();
+  const exampleUniverse = discoverExamples();
   const projects = select('project', opts.projects, universe);
-  const examples = select('example', opts.examples, discoverExamples());
+  const examples = select('example', opts.examples, exampleUniverse);
   if (projects.length + examples.length === 0) {
     if (opts.projects === 'affected' || opts.examples === 'affected') {
       // Nothing affected is a legitimate outcome in CI; no run is created, so
@@ -681,13 +715,88 @@ async function main() {
     process.exit(2);
   }
 
-  await withRunLock((lockWaitS) => measure({ opts, universe, projects, examples, runsettingsText, settings, lockWaitS }));
+  await withRunLock(
+    (lockWaitS) => measure({ opts, universe, exampleUniverse, projects, examples, runsettingsText, settings, lockWaitS }),
+    { wait: opts.wait }
+  );
 }
 
-async function measure({ opts, universe, projects, examples, runsettingsText, settings, lockWaitS }) {
+/** A full run measures every library test project and every example, unfiltered; any other run is partial. */
+function completeness(scope) {
+  return { ...scope, kind: scope.complete_library_set && scope.complete_example_set ? 'full' : 'partial' };
+}
+
+// ── pruning ──────────────────────────────────────────────────────────────────
+
+/** `<UTC stamp>-<commit8>[-dirty]-<pid>`, as measure() names a run. */
+const RUN_ID_RE = /^\d{8}T\d{6}Z-[0-9a-f]{8}(-dirty)?-\d+$/;
+
+function readManifest(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deletes the runs under `runRoot` that runsToKeep() does not keep, with the
+ * refs pinning their trees, plus any coverage ref whose run directory is gone.
+ * A run with no readable manifest, or one of another schema, is deleted.
+ * Only directories named like a run id are touched, so a --run-root that
+ * holds anything else loses nothing.
+ * Runs under the lock, so no other runner in this checkout is writing: a
+ * manifest still "running" belongs to a process that was killed outright,
+ * and is first closed as interrupted so its age decides whether it stays.
+ */
+function pruneRuns(runRoot, keepDays) {
+  const runs = [];
+  const doomed = [];
+  const dirs = existsSync(runRoot)
+    ? readdirSync(runRoot, { withFileTypes: true }).filter((e) => e.isDirectory() && RUN_ID_RE.test(e.name)).map((e) => e.name)
+    : [];
+  for (const name of dirs) {
+    const dir = join(runRoot, name);
+    const manifest = readManifest(dir);
+    if (!manifest || manifest.schema !== MANIFEST_SCHEMA || manifest.run_id !== name) {
+      doomed.push(name);
+      continue;
+    }
+    if (manifest.status === 'running') {
+      manifest.status = 'interrupted';
+      manifest.finished_at = now();
+      manifest.errors = [{ code: 'interrupted', message: 'the run was killed before it could finish its manifest' }];
+      writeJsonAtomic(join(dir, 'manifest.json'), manifest);
+    }
+    runs.push({ manifest, dir });
+  }
+  const keep = runsToKeep(runs, { keepDays });
+  doomed.push(...runs.filter((r) => !keep.has(r.manifest.run_id)).map((r) => r.manifest.run_id));
+  for (const name of doomed) {
+    rmSync(join(runRoot, name), { recursive: true, force: true });
+    dropRef(ROOT, coverageRunRef(name));
+  }
+  // A ref is an orphan when no run root this checkout uses still has its run.
+  const prefix = coverageRunRef('');
+  const refs = (tryExec('git', ['for-each-ref', '--format=%(refname)', prefix]) ?? '').split('\n').filter(Boolean);
+  const orphans = refs
+    .map((ref) => ref.slice(prefix.length))
+    .filter((id) => ![runRoot, DEFAULT_RUN_ROOT].some((root) => existsSync(join(root, id))));
+  for (const id of orphans) dropRef(ROOT, coverageRunRef(id));
+  if (doomed.length || orphans.length) {
+    log(`pruned ${doomed.length} run(s)${orphans.length ? ` and ${orphans.length} orphaned ref(s)` : ''} (keeping ${keep.size}, --keep-days ${keepDays})`);
+    for (const name of doomed) log(`  pruned ${rel(join(runRoot, name))}`);
+  }
+}
+
+// ── measuring ────────────────────────────────────────────────────────────────
+
+async function measure({ opts, universe, exampleUniverse, projects, examples, runsettingsText, settings, lockWaitS }) {
   // Everything below runs under the run lock, so the tree recorded here is the
   // tree that gets built and measured.
+  pruneRuns(opts.runRoot, opts.keepDays);
   const repo = repoState();
+  repo.tree = snapshotTree(ROOT);
   const startedAt = now();
   const stamp = startedAt.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const runId = `${stamp}-${repo.commit.slice(0, 8)}${repo.dirty ? '-dirty' : ''}-${process.pid}`;
@@ -695,6 +804,12 @@ async function measure({ opts, universe, projects, examples, runsettingsText, se
   const runDir = join(opts.runRoot, runId);
   mkdirSync(runDir); // fails if it exists: a run directory is never reused
   const manifestPath = join(runDir, 'manifest.json');
+  try {
+    keepTree(ROOT, coverageRunRef(runId), repo.tree, `coverage run ${runId}`);
+  } catch (e) {
+    // The run is still valid; only git gc may now collect its tree.
+    log(`warning: could not pin tree ${repo.tree} under ${coverageRunRef(runId)}: ${e.message}`);
+  }
 
   const expected = universe.map((p) => p.name);
   const manifest = {
@@ -735,13 +850,14 @@ async function measure({ opts, universe, projects, examples, runsettingsText, se
       os: `${platform()} ${release()}`,
       cpus: cpus().length,
     },
-    scope: {
+    scope: completeness({
       expected_library_projects: expected,
       selected_projects: projects.map((p) => p.name),
       unselected_library_projects: expected.filter((n) => !projects.some((p) => p.name === n)),
       complete_library_set: expected.every((n) => projects.some((p) => p.name === n)) && !opts.filter,
       selected_examples: examples.map((e) => e.name),
-    },
+      complete_example_set: exampleUniverse.every((e) => examples.some((x) => x.name === e.name)) && !opts.filter,
+    }),
     results: [],
     summary: null,
   };
@@ -775,7 +891,7 @@ async function measure({ opts, universe, projects, examples, runsettingsText, se
       symlinkSync(relative(dirname(pointer), runDir), pointer);
     } catch {}
   };
-  const onSignal = (sig) => {
+  onInterrupt = (sig) => {
     if (interrupted) return;
     interrupted = true;
     for (const c of children) killTree(c);
@@ -783,8 +899,6 @@ async function measure({ opts, universe, projects, examples, runsettingsText, se
     finish('interrupted');
     process.exit(130);
   };
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
 
   const entries = [];
   const setupErrors = [];

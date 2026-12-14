@@ -40,8 +40,42 @@ To read a whole **folder** of like documents as one Item, lift the format with t
 public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
   Declare(
     Item.Of<DirectoryOf<CoberturaReport>>("CoverageXmlFiles")
-      .CheckConformsToSchema()
-      .Bind(b => b.Directory(file => file.Xml()).OnLocal(LocalRoot.Data).At("_01_Raw/Datasets"))
+      .ReadOnly()
+      .Check(
+        condition: d => d.Values.All(r => r.Sources.Count == 1),
+        label: "[paths] each report should name one source directory", at: Contract
+      )
+      .Check(
+        condition: d => d.Values.All(r => r.LinesValid > 0),
+        label: "[collection] each report should have instrumented lines", at: Contract
+      )
+      .Check(
+        condition: d => !Filenames(d).Any(IsUrl),
+        label: "[paths] class filenames should not be urls", at: Contract
+      )
+      .Check(
+        condition: d => Filenames(d).All(f => IsUrl(f) || IsRelative(f)),
+        label: "[paths] class filenames should be relative to their report's source", at: Contract
+      )
+      .Check(
+        condition: d => d.Values.All(TotalsCountUniqueLines),
+        label: "[xml-reconciles] each report's totals should count its own unique lines", at: Contract
+      )
+      .Check(
+        condition: d => AssembliesMeasuredDifferently(d).Count == 0,
+        label: "[same-build] each assembly should have the same instrumented lines in every report", at: Contract
+      )
+      .Observe(metric: d => d.Count, label: "reports")
+      .Observe(
+        metric: d => string.Join(", ", AssembliesMeasuredDifferently(d).DefaultIfEmpty("none")),
+        label: "assemblies measured differently between reports"
+      )
+      .Bind(b =>
+        b.Directory(file => file.Xml())
+          .OnLocal(Roots.Staged)
+          .At("coverage")
+          .WithFilePattern("*.xml")
+      )
   );
 ```
 _(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_

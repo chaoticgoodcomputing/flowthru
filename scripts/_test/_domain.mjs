@@ -115,9 +115,11 @@ function authoredFiles(extension) {
     // Not a git checkout (or git unavailable) — fall back to the filesystem walk.
     return walkFiles((name) => matches(name));
   }
+  // A tracked file deleted in the working tree is still in the index until the
+  // deletion is committed; there is nothing on disk to read.
   return out
     .split('\0')
-    .filter((p) => p !== '' && matches(p) && !isVendored(p))
+    .filter((p) => p !== '' && matches(p) && !isVendored(p) && existsSync(join(ROOT, p)))
     .sort();
 }
 

@@ -117,7 +117,7 @@ nx run Spaceflights # Run a specific Flowthru example Flow
 
 Every .NET project's `build` target defers to one `dotnet build Flowthru.slnx` (`nx run flowthru:build-solution`), so any of these builds the solution once, not once per project.
 
-When an agent stops, a hook (`scripts/agents/hooks/on-stop/test-affected.js`) runs the tests affected by the last commit and any uncommitted work, and blocks the stop if they fail. It leaves out the examples, the packaging suite and tests in the `RequiresDocker` category, all of which CI runs. To take a project out of the hook, add `hook:skip` to the `tags` in its `project.json`.
+When an agent stops, a hook (`scripts/agents/hooks/on-stop/test-affected.js`) tests what changed since the last stop, plus anything that failed last time, and blocks the stop if they fail. The library test projects run under the coverage runner, so each stop also records a coverage run in `dist/coverage/runs`; a coverage report stacks these runs. It leaves out the examples, the packaging suite and tests in the `RequiresDocker` category, all of which CI runs. To take a project out of the hook, add `hook:skip` to the `tags` in its `project.json`.
 
 `dotnet` can be used to run subsets of tests, or specific tests:
 
