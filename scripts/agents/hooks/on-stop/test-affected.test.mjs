@@ -6,7 +6,7 @@ import testAffected from './test-affected.js';
 import stopHook from './_stop-hook.cjs';
 
 const HOOK = fileURLToPath(new URL('./test-affected.js', import.meta.url));
-const { buildResult, testRuns, dotnetProjects, affectedBase } = testAffected;
+const { buildResult, testRuns, dotnetProjects, affectedBase, listingArgs, parseSummary } = testAffected;
 const { mainlineBase } = stopHook;
 
 describe('mainlineBase', () => {
@@ -72,20 +72,61 @@ describe('test-affected hook', () => {
   });
 });
 
+describe('listingArgs', () => {
+  const excludeOf = (args) => {
+    const flag = args.find((a) => a.startsWith('--exclude='));
+    return flag ? flag.slice('--exclude='.length).split(',') : [];
+  };
+
+  it('lists the affected projects with a test target since the base', () => {
+    const args = listingArgs('abc123');
+    assert.deepEqual(args.slice(0, 4), ['nx', 'show', 'projects', '--affected']);
+    assert.ok(args.includes('--base=abc123'));
+    assert.ok(args.includes('--withTarget=test'));
+    assert.ok(args.includes('--json'));
+  });
+
+  it('leaves out the examples, by tag and by directory', () => {
+    // The FUnit example projects carry no tag; only their directory gives them away.
+    const exclude = excludeOf(listingArgs('HEAD'));
+    assert.ok(exclude.includes('tag:scope:examples'));
+    assert.ok(exclude.includes('examples/**'));
+  });
+
+  it('leaves out the packaging suite and any project tagged hook:skip', () => {
+    const exclude = excludeOf(listingArgs('HEAD'));
+    assert.ok(exclude.includes('tag:scope:packaging'));
+    assert.ok(exclude.includes('tag:hook:skip'));
+  });
+});
+
 describe('testRuns', () => {
-  const LOGGER = ['--logger', 'console;verbosity=minimal'];
-  const hasLogger = (args) => args.some((a, i) => a === LOGGER[0] && args[i + 1] === LOGGER[1]);
+  const LOGGER = '--logger=console;verbosity=minimal';
+  const NO_DOCKER = '--filter=TestCategory!=RequiresDocker';
+  const hasLogger = (args) => args.includes(LOGGER);
   const projectsOf = (args) => args.find((a) => a.startsWith('--projects=')).slice('--projects='.length).split(',');
 
-  it('passes the dotnet logger only to .NET test targets', () => {
+  it('passes the dotnet test arguments only to .NET test targets', () => {
     // vitest (flowthru-vscode) rejects `--logger` with "Unknown option".
     const runs = testRuns(['Foo.Tests', 'flowthru-vscode', 'Bar.Tests', 'agent-hooks'], new Set(['Foo.Tests', 'Bar.Tests']));
     assert.equal(runs.length, 2);
     const [dotnet, other] = runs;
     assert.deepEqual(projectsOf(dotnet), ['Foo.Tests', 'Bar.Tests']);
     assert.ok(hasLogger(dotnet));
+    assert.ok(dotnet.includes(NO_DOCKER));
     assert.deepEqual(projectsOf(other), ['flowthru-vscode', 'agent-hooks']);
-    assert.ok(!other.includes('--logger'));
+    assert.ok(!other.some((a) => a.startsWith('--logger') || a.startsWith('--filter')));
+  });
+
+  it('gives each dotnet test argument as one --key=value, so nx quotes the value', () => {
+    // As `--logger`, `console;verbosity=minimal`, nx leaves the value bare and the
+    // shell ends the command at the `;`.
+    const [dotnet] = testRuns(['Foo.Tests'], new Set(['Foo.Tests']));
+    for (const arg of dotnet.filter((a) => a.startsWith('--logger') || a.startsWith('--filter'))) {
+      assert.match(arg, /^--[a-z]+=\S/);
+    }
+    assert.ok(!dotnet.includes('--logger'));
+    assert.ok(!dotnet.includes('--filter'));
   });
 
   it('runs every target in stream mode, so the summary parser sees each line', () => {
@@ -99,6 +140,31 @@ describe('testRuns', () => {
     assert.equal(testRuns(['flowthru-vscode'], new Set(['Foo.Tests'])).length, 1);
     assert.equal(testRuns(['Foo.Tests'], new Set(['Foo.Tests'])).length, 1);
     assert.ok(hasLogger(testRuns(['Foo.Tests'], new Set(['Foo.Tests']))[0]));
+  });
+});
+
+describe('parseSummary', () => {
+  const counts = { status: 'passed', failed: 0, passed: 123, skipped: 0, total: 123 };
+
+  it('reads a cached summary, naming the project after its dll', () => {
+    const line = 'Passed!  - Failed:     0, Passed:   123, Skipped:     0, Total:   123, Duration: 574 ms - Foo.Tests.dll (net10.0)';
+    assert.deepEqual(parseSummary(line), { project: 'Foo.Tests', ...counts });
+  });
+
+  it('reads a live summary, which nx prefixes and dotnet wraps before the dll name', () => {
+    const line = 'Foo.Tests: Passed!  - Failed:     0, Passed:   123, Skipped:     0, Total:   123, Duration: 10 s';
+    assert.deepEqual(parseSummary(line), { project: 'Foo.Tests', ...counts });
+    assert.equal(parseSummary('Foo.Tests:  - Foo.Tests.dll (net10.0)'), null);
+  });
+
+  it('reads a failure', () => {
+    const line = 'Foo.Tests: Failed!  - Failed:     3, Passed:   120, Skipped:     0, Total:   123, Duration: 621 ms';
+    assert.deepEqual(parseSummary(line), { project: 'Foo.Tests', status: 'failed', failed: 3, passed: 120, skipped: 0, total: 123 });
+  });
+
+  it('ignores other lines', () => {
+    assert.equal(parseSummary('Foo.Tests:   Failed Some_Test [14 ms]'), null);
+    assert.equal(parseSummary('> nx run Foo.Tests:test'), null);
   });
 });
 

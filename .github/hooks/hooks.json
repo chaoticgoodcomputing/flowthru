@@ -36,9 +36,9 @@
       },
       {
         "type": "command",
-        "command": "HOOK_TIMEOUT_SEC=300 node scripts/agents/hooks/on-stop/test-affected.js",
+        "command": "HOOK_TIMEOUT_SEC=180 node scripts/agents/hooks/on-stop/test-affected.js",
         "cwd": ".",
-        "timeout": 300
+        "timeout": 180
       }
     ]
   }

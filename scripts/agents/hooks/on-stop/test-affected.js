@@ -6,9 +6,16 @@
  * - Base: HEAD's parent, so the HEAD commit counts, plus uncommitted and
  *   untracked changes (nx compares the base to the working tree). Earlier
  *   branch commits don't, which keeps the run short; CI tests the whole branch.
+ * - Leaves out what CI already covers and the loop can't afford: the examples
+ *   (tag `scope:examples` and every project under examples/), the packaging
+ *   suite (tag `scope:packaging`: it packs first, which forces a Release build
+ *   of the whole solution), and any project tagged `hook:skip`. Add `hook:skip`
+ *   to a project.json's `tags` to take that project out of the hook.
  * - .NET test projects run with a minimal console logger, which the summary
- *   parsing below relies on. Other test targets (vitest, node:test) run without
- *   it, since they reject `--logger`.
+ *   parsing below relies on, and without tests in the `RequiresDocker`
+ *   category. Other test targets (vitest, node:test) run without either, since
+ *   they reject `--logger`.
+ * - No coverage is collected.
  * - nx can't list projects: says the check could not run, without blocking.
  * - No affected projects: skips entirely.
  * - All tests pass: a one-line systemMessage with the totals.
@@ -158,15 +165,25 @@ function buildResult(run) {
 // ---------------------------------------------------------------------------
 
 /**
- * Projects with a `test` target affected since `base`. Returns `{ projects }`, or
- * `{ error }` when nx could not answer: a failed listing is not an empty one.
+ * nx project patterns the hook never tests. CI tests all of them.
+ */
+const EXCLUDED_PROJECTS = ['tag:scope:examples', 'examples/**', 'tag:scope:packaging', 'tag:hook:skip'];
+
+/** The nx arguments that list the projects to test since `base`. */
+function listingArgs(base) {
+  return [
+    'nx', 'show', 'projects', '--affected', `--base=${base}`, '--withTarget=test',
+    `--exclude=${EXCLUDED_PROJECTS.join(',')}`, '--json',
+  ];
+}
+
+/**
+ * Projects with a `test` target affected since `base`, less the excluded ones.
+ * Returns `{ projects }`, or `{ error }` when nx could not answer: a failed
+ * listing is not an empty one.
  */
 function listAffectedProjects(repoRoot, base) {
-  const r = spawnSync(
-    'pnpm',
-    ['nx', 'show', 'projects', '--affected', `--base=${base}`, '--withTarget=test', '--json'],
-    { cwd: repoRoot, encoding: 'utf-8', timeout: 30000 },
-  );
+  const r = spawnSync('pnpm', listingArgs(base), { cwd: repoRoot, encoding: 'utf-8', timeout: 30000 });
   const tail = (text) => (text || '').trim().split('\n').slice(-10).join('\n');
   if (r.error) return { error: r.error.message };
   if (r.status !== 0) return { error: `\`pnpm nx show projects\` exited ${r.status}\n${tail(r.stderr || r.stdout)}` };
@@ -195,11 +212,17 @@ function dotnetProjects(repoRoot) {
   );
 }
 
-const DOTNET_LOGGER = ['--logger', 'console;verbosity=minimal'];
+/**
+ * Passed through nx to `dotnet test`. nx joins forwarded arguments into one
+ * shell command; it quotes a `--key=value` whose value holds shell
+ * metacharacters, but not a bare value, so `--logger console;verbosity=minimal`
+ * as two arguments ends the command at the `;`. Hence the `=` form.
+ */
+const DOTNET_TEST_ARGS = ['--logger=console;verbosity=minimal', '--filter=TestCategory!=RequiresDocker'];
 
 /**
  * The nx invocations that test `affectedProjects`: .NET projects with the
- * minimal console logger, every other project without it.
+ * `dotnet test` arguments, every other project without them.
  */
 function testRuns(affectedProjects, dotnet) {
   const run = (projects, extra) =>
@@ -207,7 +230,7 @@ function testRuns(affectedProjects, dotnet) {
       ? []
       : [['nx', 'run-many', '-t', 'test', `--projects=${projects.join(',')}`, '--output-style=stream', ...extra]];
   return [
-    ...run(affectedProjects.filter((p) => dotnet.has(p)), DOTNET_LOGGER),
+    ...run(affectedProjects.filter((p) => dotnet.has(p)), DOTNET_TEST_ARGS),
     ...run(affectedProjects.filter((p) => !dotnet.has(p)), []),
   ];
 }
@@ -216,15 +239,40 @@ function testRuns(affectedProjects, dotnet) {
 // Main
 // ---------------------------------------------------------------------------
 
-// "> nx run ProjectName:test [--logger ...] [[existing outputs match the cache]]"
+// "> nx run ProjectName:test [--logger=... --filter=...] [[existing outputs match the cache]]"
 // Matches all :test task lines regardless of trailing flags or cache marker.
 const TASK_START_RE = /^>\s+nx run ([\w.-]+):test/;
 
-// "Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 39 ms - ProjectName.dll (net10.0)"
-// With --logger console;verbosity=minimal, NX strips the "ProjectName: " prefix from summary
-// lines (both live and cached). The project name is recoverable from the dll filename at the end.
+// The dotnet test summary comes in two shapes:
+//   cached: "Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 39 ms - Foo.Tests.dll (net10.0)"
+//   live:   "Foo.Tests: Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30, Duration: 39 ms"
+//           "Foo.Tests:  - Foo.Tests.dll (net10.0)"
+// nx prefixes live lines with the project name and the summary wraps before the
+// dll name, so the project is the dll name when it's on the line, else the prefix.
 const SUMMARY_RE =
-  /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+).*-\s+([\w.-]+)\.dll\b/;
+  /^(Passed!|Failed!)\s+-\s+Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)(?:.*-\s+([\w.-]+)\.dll\b)?/;
+const PROJECT_PREFIX_RE = /^([\w.-]+):\s+/;
+
+/**
+ * The project and counts in a dotnet test summary line, or `null` for any other
+ * line.
+ */
+function parseSummary(line) {
+  const prefix = PROJECT_PREFIX_RE.exec(line);
+  const summary = SUMMARY_RE.exec(prefix ? line.slice(prefix[0].length) : line);
+  if (!summary) return null;
+  const [, verdict, failed, passed, skipped, total, dllName] = summary;
+  const project = dllName || prefix?.[1];
+  if (!project) return null;
+  return {
+    project,
+    status: verdict === 'Passed!' ? 'passed' : 'failed',
+    failed: parseInt(failed, 10),
+    passed: parseInt(passed, 10),
+    skipped: parseInt(skipped, 10),
+    total: parseInt(total, 10),
+  };
+}
 
 /**
  * The commit nx compares the working tree against: HEAD's parent, so the HEAD
@@ -288,16 +336,10 @@ function main() {
       return;
     }
 
-    const summary = SUMMARY_RE.exec(line);
+    const summary = parseSummary(line);
     if (summary) {
-      const [, verdict, failed, passed, skipped, total, dllName] = summary;
-      run.projectsCompleted.set(dllName, {
-        status: verdict === 'Passed!' ? 'passed' : 'failed',
-        failed: parseInt(failed, 10),
-        passed: parseInt(passed, 10),
-        skipped: parseInt(skipped, 10),
-        total: parseInt(total, 10),
-      });
+      const { project, ...counts } = summary;
+      run.projectsCompleted.set(project, counts);
     }
   }
 
@@ -305,9 +347,20 @@ function main() {
   let child = null;
   let exitCode = 0;
 
+  // Report at the deadline itself. Killing pnpm alone leaves nx and its test
+  // hosts running with the output pipes open, so waiting for `close` would
+  // outlast the host's timeout; each run gets its own process group instead,
+  // and the whole group goes.
   const deadlineTimer = setTimeout(() => {
     run.timedOut = true;
-    if (child) child.kill('SIGTERM');
+    if (child) {
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch (_) {
+        // already gone
+      }
+    }
+    finish();
   }, budgetMs);
 
   const finish = () => {
@@ -320,7 +373,7 @@ function main() {
   const next = () => {
     const args = pending.shift();
     if (!args || run.timedOut) return finish();
-    child = spawn('pnpm', args, { cwd: repoRoot });
+    child = spawn('pnpm', args, { cwd: repoRoot, detached: true });
     readline.createInterface({ input: child.stdout }).on('line', processLine);
     readline.createInterface({ input: child.stderr }).on('line', processLine);
     child.on('error', (err) => {
@@ -337,4 +390,13 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { buildResult, extractFailureBlocks, testRuns, dotnetProjects, affectedBase };
+module.exports = {
+  buildResult,
+  extractFailureBlocks,
+  testRuns,
+  dotnetProjects,
+  affectedBase,
+  listingArgs,
+  parseSummary,
+  DOTNET_TEST_ARGS,
+};
