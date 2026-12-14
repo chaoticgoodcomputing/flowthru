@@ -6,23 +6,10 @@
       "options": {
         "restore": false
       }
-    }
+    },
+    "./scripts/nx/dotnet-solution-build.js"
   ],
   "targetDefaults": {
-    "build": {
-      "dependsOn": [ "^build", "flowthru:restore" ],
-      "outputs": [
-        "{workspaceRoot}/dist/{projectRoot}",
-        "{workspaceRoot}/dist/intermediates/{projectRoot}/obj"
-      ]
-    },
-    "build:release": {
-      "dependsOn": [ "^build:release", "flowthru:restore" ],
-      "outputs": [
-        "{workspaceRoot}/dist/{projectRoot}",
-        "{workspaceRoot}/dist/intermediates/{projectRoot}/obj"
-      ]
-    },
     "test": {
       "dependsOn": [ "build" ],
       "inputs": [ "default", "^production", "testConfig", "testEnvironment" ]

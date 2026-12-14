@@ -25,6 +25,28 @@
         "parallel": false
       }
     },
+    "build-solution": {
+      "//": "The one .NET build: every project's `build` target is a no-op that depends on this (scripts/nx/dotnet-solution-build.js), so `nx affected -t test` or `nx run X:test` builds the solution once instead of once per project. Examples are in the solution, so they build too. parallelism false runs it alone: Debug and Release share each project's obj/ (Directory.Build.props), so this and build-solution:release in one run would race; MSBuild uses every core anyway. Not cached: the outputs are the whole dist/ tree, and MSBuild's incremental build already makes an unchanged rebuild cheap, so nx can never restore stale binaries.",
+      "executor": "nx:run-commands",
+      "dependsOn": [ "restore" ],
+      "cache": false,
+      "parallelism": false,
+      "options": {
+        "command": "dotnet build Flowthru.slnx -c Debug --no-restore -nologo",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "build-solution:release": {
+      "//": "Release twin of build-solution, behind every project's `build:release` (and so `pack`, which packs with --no-build). Not cached and run alone, for the same reasons.",
+      "executor": "nx:run-commands",
+      "dependsOn": [ "restore" ],
+      "cache": false,
+      "parallelism": false,
+      "options": {
+        "command": "dotnet build Flowthru.slnx -c Release --no-restore -nologo",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "purge": {
       "//": "Purge distributable directory.",
       "executor": "nx:run-commands",

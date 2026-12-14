@@ -115,6 +115,8 @@ nx run affected -t test # IMPORTANT: Run all test projects affected by current c
 nx run Spaceflights # Run a specific Flowthru example Flow
 ```
 
+Every .NET project's `build` target defers to one `dotnet build Flowthru.slnx` (`nx run flowthru:build-solution`), so any of these builds the solution once, not once per project.
+
 `dotnet` can be used to run subsets of tests, or specific tests:
 
 ```bash
