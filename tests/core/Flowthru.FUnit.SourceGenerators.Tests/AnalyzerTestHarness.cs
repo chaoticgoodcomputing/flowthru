@@ -15,6 +15,18 @@ namespace FUnit.SourceGenerators.Tests;
 internal static class AnalyzerTestHarness
 {
   /// <summary>
+  /// Analyzers run concurrently, so <c>GetAllDiagnosticsAsync</c> returns
+  /// diagnostics in no fixed order. Sort them by where they point (file,
+  /// then position, then id) so a test can index them by source order.
+  /// </summary>
+  private static ImmutableArray<Diagnostic> InSourceOrder(ImmutableArray<Diagnostic> diagnostics) =>
+    diagnostics
+      .OrderBy(d => d.Location.SourceTree?.FilePath ?? string.Empty, StringComparer.Ordinal)
+      .ThenBy(d => d.Location.SourceSpan.Start)
+      .ThenBy(d => d.Id, StringComparer.Ordinal)
+      .ToImmutableArray();
+
+  /// <summary>
   /// Compile <paramref name="sources"/> against the standard reference
   /// set plus <paramref name="extraReferences"/>, attach the supplied
   /// analyzer, and return every diagnostic produced (analyzer +
@@ -29,7 +41,7 @@ internal static class AnalyzerTestHarness
   {
     var compilation = CreateCompilation(sources, extraReferences);
     var withAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer));
-    return await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false);
+    return InSourceOrder(await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false));
   }
 
   /// <summary>
@@ -45,7 +57,7 @@ internal static class AnalyzerTestHarness
   {
     var compilation = CreateCompilation(sources, System.Array.Empty<Assembly>(), references);
     var withAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer));
-    return await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false);
+    return InSourceOrder(await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false));
   }
 
   /// <summary>

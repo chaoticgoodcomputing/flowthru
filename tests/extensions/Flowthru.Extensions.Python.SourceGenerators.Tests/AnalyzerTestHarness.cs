@@ -19,6 +19,18 @@ namespace Flowthru.Extensions.Python.SourceGenerators.Tests;
 internal static class AnalyzerTestHarness
 {
   /// <summary>
+  /// Analyzers run concurrently, so <c>GetAllDiagnosticsAsync</c> returns
+  /// diagnostics in no fixed order. Sort them by where they point (file,
+  /// then position, then id) so a test can index them by source order.
+  /// </summary>
+  private static ImmutableArray<Diagnostic> InSourceOrder(ImmutableArray<Diagnostic> diagnostics) =>
+    diagnostics
+      .OrderBy(d => d.Location.SourceTree?.FilePath ?? string.Empty, StringComparer.Ordinal)
+      .ThenBy(d => d.Location.SourceSpan.Start)
+      .ThenBy(d => d.Id, StringComparer.Ordinal)
+      .ToImmutableArray();
+
+  /// <summary>
   /// Adapter that wraps a string as an <see cref="AdditionalText"/>.
   /// Reused so callers can feed the requirements analyzer synthetic
   /// uv.lock contents without spawning files on disk.
@@ -60,7 +72,7 @@ internal static class AnalyzerTestHarness
 
     var withAnalyzers = compilation.WithAnalyzers(ImmutableArray.Create(analyzer), options);
 
-    return await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false);
+    return InSourceOrder(await withAnalyzers.GetAllDiagnosticsAsync().ConfigureAwait(false));
   }
 
   private static CSharpCompilation CreateCompilation(
