@@ -689,6 +689,7 @@ public partial class Catalog
         Measured = type is "LibraryTest" or "IntegrationTest",
         DeclaredSkip = "",
         StagedMode = "single-run",
+        LibraryDependencies = 0,
         NoDataReason = "",
       };
 

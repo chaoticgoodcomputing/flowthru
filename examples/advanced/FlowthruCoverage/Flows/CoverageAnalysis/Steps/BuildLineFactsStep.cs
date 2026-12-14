@@ -299,6 +299,7 @@ public static class BuildLineFactsStep
         Measured = false,
         DeclaredSkip = "",
         StagedMode = "single-run",
+        LibraryDependencies = 0,
         NoDataReason = "",
       };
 

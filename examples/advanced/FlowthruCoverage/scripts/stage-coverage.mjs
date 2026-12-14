@@ -94,6 +94,7 @@ import {
   excludedBy,
   overlaySelection,
   judgeEntry,
+  libraryDependencies,
   linesDigest,
   ownerOf,
   pickCandidate,
@@ -594,6 +595,8 @@ function main() {
       NoDataReason: noData,
     };
   });
+  const dependencies = libraryDependencies(libraries, refsOf);
+  for (const row of projectRows) row.LibraryDependencies = dependencies.get(row.AssemblyName) ?? 0;
   const unknownSkips = Object.keys(skips).filter((name) => !typeOf.has(name)).sort();
 
   // ── Source inventory of the staged tree ──────────────────────────────────

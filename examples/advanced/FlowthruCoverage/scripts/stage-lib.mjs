@@ -286,6 +286,31 @@ export function stagedId({ mode, runId, stagedAt, tree }) {
 const SUBGROUPS = { core: 'Core', extensions: 'Extensions', misc: 'Misc' };
 
 /**
+ * How many distinct libraries each library depends on, transitively, through
+ * ProjectReference: the heatmap orders libraries by it, most dependencies
+ * first. A library that references nothing of the solution counts 0.
+ *
+ * @param libraries rows of projectManifest() whose ProjectType is Library
+ * @param refsOf    csproj repo path -> repo paths it references (projectReferences)
+ */
+export function libraryDependencies(libraries, refsOf) {
+  const isLibrary = new Set(libraries.map((l) => l.Csproj));
+  const counts = new Map();
+  for (const lib of libraries) {
+    const seen = new Set();
+    const queue = [...refsOf(lib.Csproj)];
+    while (queue.length > 0) {
+      const csproj = queue.shift();
+      if (seen.has(csproj) || csproj === lib.Csproj) continue;
+      seen.add(csproj);
+      queue.push(...refsOf(csproj));
+    }
+    counts.set(lib.AssemblyName, [...seen].filter((c) => isLibrary.has(c)).length);
+  }
+  return counts;
+}
+
+/**
  * The project manifest: every project in the solution, plus every example
  * executable (examples are discovered from disk the way the coverage runner
  * discovers them, so the two agree on what an example is).

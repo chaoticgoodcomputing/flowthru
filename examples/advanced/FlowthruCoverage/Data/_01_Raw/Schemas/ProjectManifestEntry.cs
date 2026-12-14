@@ -67,4 +67,11 @@ public partial record ProjectManifestEntry
   /// <em>no data</em>, never as 0%.
   /// </summary>
   public required string NoDataReason { get; init; }
+
+  /// <summary>
+  /// For a library, how many distinct libraries of the solution it depends on,
+  /// transitively, through ProjectReference (0 for any other project). The
+  /// heatmap orders libraries by it, most dependencies first.
+  /// </summary>
+  public required int LibraryDependencies { get; init; }
 }

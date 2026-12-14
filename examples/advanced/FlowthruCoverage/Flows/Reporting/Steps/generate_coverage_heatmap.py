@@ -4,9 +4,11 @@ Reads the PivotCoverageRow cells produced by the C# ClassifyCoverage step (one
 per entry × library, counted from the canonical fact table) and renders a
 static Plotly PNG heatmap:
   - X axis: entries, ordered Library Tests (Core → Extensions → Misc, each
-            column under the library it declares as its target) | Other Tests
-            | Examples
-  - Y axis: libraries, ordered Core → Extensions → Misc, alphabetically within
+            column under the library it declares as its target, in the Y
+            axis's order) | Other Tests | Examples
+  - Y axis: libraries, ordered Core → Extensions → Misc and, within each, by
+            how many libraries they depend on (most first), then by name; read
+            from the origin up, as the X axis reads from the origin right
   - Colour: share of the library's coverable lines the entry ran
 
 A blank (white) cell is an entry that ran none of the library's lines. Grey is
@@ -57,10 +59,11 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame, banner: dict) -> byt
     """Static PNG heatmap of the share of each library's lines each entry ran.
 
     Column (X axis) order is pre-sorted by C# ClassifyCoverageStep.
-    Row (Y axis) order is sorted by SrcSubgroup (manifest-authoritative) then name.
+    Row (Y axis) order is sorted by SrcSubgroup (manifest-authoritative), then
+    SrcDependencyCount descending, then name; the first row sits at the origin.
 
     Args:
-        pivot_coverage: Rows with columns Section, Subgroup, SrcSubgroup, TestProject,
+        pivot_coverage: Rows with columns Section, Subgroup, SrcSubgroup, SrcDependencyCount, TestProject,
                         Library, CoveredLines, TotalLines, CoveragePercent, IsGhost,
                         GhostReason, produced by ClassifyCoverageStep.
         banner: The run's ReportBanner (Lines, Warnings).
@@ -83,9 +86,10 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame, banner: dict) -> byt
     subgroup_of = dict(zip(pivot_coverage["TestProject"], pivot_coverage["Subgroup"]))
 
     src_subgroup_of = dict(zip(pivot_coverage["Library"], pivot_coverage["SrcSubgroup"]))
+    src_dependencies_of = dict(zip(pivot_coverage["Library"], pivot_coverage["SrcDependencyCount"]))
     ordered_rows = sorted(
         pivot_coverage["Library"].unique(),
-        key=lambda p: (_SUBGROUP_ORDER.get(src_subgroup_of.get(p, ""), 9), p),
+        key=lambda p: (_SUBGROUP_ORDER.get(src_subgroup_of.get(p, ""), 9), -int(src_dependencies_of.get(p, 0)), p),
     )
 
     # Ghost rows/columns: present only as ghost anchors, with the reason.

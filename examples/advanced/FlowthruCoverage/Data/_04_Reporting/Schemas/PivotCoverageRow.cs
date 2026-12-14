@@ -26,6 +26,13 @@ public partial record PivotCoverageRow
   /// <summary>The library's subgroup (Y axis): <c>Core</c>, <c>Extensions</c> or <c>Misc</c>.</summary>
   public required string SrcSubgroup { get; init; }
 
+  /// <summary>
+  /// How many distinct libraries the library depends on, transitively
+  /// (<see cref="Data._01_Raw.Schemas.ProjectManifestEntry.LibraryDependencies"/>):
+  /// the Y axis orders libraries by it within a subgroup, most first.
+  /// </summary>
+  public required int SrcDependencyCount { get; init; }
+
   /// <summary>The test project or example (X axis).</summary>
   public required string TestProject { get; init; }
 

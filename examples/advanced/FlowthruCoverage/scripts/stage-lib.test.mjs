@@ -18,6 +18,7 @@ import {
   excludedBy,
   fromCsv,
   judgeEntry,
+  libraryDependencies,
   linesDigest,
   overlaySelection,
   pickCandidate,
@@ -169,6 +170,18 @@ test('each entry takes the newest wholly fresh run, else the newest partly stale
   assert.equal(pick.run.manifest.run_id, 'partly');
   assert.deepEqual(pick.dropped, ['src/core/Pkg/A.cs']);
   assert.equal(pickCandidate([c('newest'), c('gone')], judge).run.manifest.run_id, 'newest');
+});
+
+test('a library counts the distinct libraries it depends on, transitively', () => {
+  const lib = (name) => ({ AssemblyName: name, Csproj: `src/${name}/${name}.csproj` });
+  const refs = {
+    'src/Ext/Ext.csproj': ['src/Core/Core.csproj', 'src/Gen/Gen.csproj'],
+    'src/Core/Core.csproj': ['src/Gen/Gen.csproj', 'tests/helpers/Kits/Kits.csproj'],
+    'src/Gen/Gen.csproj': [],
+    'src/Umbrella/Umbrella.csproj': ['src/Ext/Ext.csproj', 'src/Core/Core.csproj'],
+  };
+  const counts = libraryDependencies(['Ext', 'Core', 'Gen', 'Umbrella'].map(lib), (p) => refs[p] ?? []);
+  assert.deepEqual(Object.fromEntries(counts), { Ext: 2, Core: 1, Gen: 0, Umbrella: 3 });
 });
 
 test('project references resolve against the repo root and the csproj, without wildcards', () => {
