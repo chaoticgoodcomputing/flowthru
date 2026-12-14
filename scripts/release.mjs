@@ -4,7 +4,9 @@
  *
  * Replaces commit-and-tag-version. Responsibilities:
  *  1. Determine next version via NX Release conventional commits
- *  2. Sync new version to Directory.Build.props
+ *  2. Sync new version to Directory.Build.props and every starter template's
+ *     default Flowthru version, so the release commit carries both and packing
+ *     never rewrites a tracked file
  *  3. Generate CHANGELOG.md (commit, tag, and GitHub Release are made in CI)
  *
  * Commit/tag are NOT made here: the org requires verified commits on main, so CI
@@ -23,6 +25,7 @@ import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
+import { stampTemplateVersions } from './starter-template-version.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -117,6 +120,14 @@ if (updatedBuildProps === buildPropsContent) {
   console.log(`✓ Updated Directory.Build.props to ${workspaceVersion}`);
 } else {
   console.log(`[dry-run] Would update Directory.Build.props to ${workspaceVersion}`);
+}
+
+if (!DRY_RUN) {
+  const stamped = stampTemplateVersions(ROOT, workspaceVersion);
+  for (const p of stamped) execSync(`git add "${p}"`);
+  console.log(`✓ Starter templates default to ${workspaceVersion} (${stamped.length} updated)`);
+} else {
+  console.log(`[dry-run] Would set the starter templates' default Flowthru version to ${workspaceVersion}`);
 }
 
 // ── 3. Changelog only — no commit, tag, push, or GitHub Release ──────────────

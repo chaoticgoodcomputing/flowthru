@@ -18,11 +18,11 @@
         "{workspaceRoot}/dist/packages/**"
       ]
     },
-    "_inject_template_version": {
-      "//": "Stamps the current Directory.Build.props version into all starter template.json files",
+    "_check_template_version": {
+      "//": "Fails the pack when a starter template.json's default Flowthru version isn't Directory.Build.props' <Version>. The committed templates carry the version (scripts/release.mjs writes it into them with each release), so packing never rewrites a tracked file and a checkout stays clean for the coverage run. Fix drift with `node scripts/starter-template-version.mjs`.",
       "executor": "nx:run-commands",
       "options": {
-        "commands": [ "bash scripts/inject-template-version.sh" ],
+        "commands": [ "node scripts/starter-template-version.mjs --check" ],
         "cwd": "{workspaceRoot}",
         "parallel": false
       }

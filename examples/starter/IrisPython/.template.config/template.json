@@ -22,9 +22,9 @@
     "FlowthruVersion": {
       "type": "parameter",
       "dataType": "string",
-      "defaultValue": "0.30.0",
+      "defaultValue": "0.31.0",
       "replaces": "FlowthruVersion",
-      "description": "Flowthru package version (auto-injected at pack time)"
+      "description": "Flowthru package version (the release this template shipped with)"
     }
   },
   "primaryOutputs": [
