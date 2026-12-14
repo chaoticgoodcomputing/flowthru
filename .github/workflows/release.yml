@@ -73,14 +73,18 @@ jobs:
             --nxBail
 
       # The test step above collects no coverage. The coverage runner re-runs the
-      # affected test projects and examples, each against a private copy of its
-      # build output, and writes one manifest-described run to
-      # dist/coverage/last-run; the upload step consumes only that run. It runs
-      # before "Sync Codecov flags" because that step stages codecov.yml, and a
-      # run recorded against a dirty tree is refused by the upload. A failed
-      # collection (tests failing under instrumentation, a missing XML, zero hits
-      # on a project's own target) marks this step red and leaves a run the
-      # upload refuses, but does not block the release.
+      # affected test projects and examples under Microsoft Code Coverage
+      # (dynamic instrumentation, so the build output is never rewritten) and
+      # writes one manifest-described run to dist/coverage/last-run; the upload
+      # step consumes only that run. It runs before "Sync Codecov flags" because
+      # that step stages codecov.yml, and a run recorded against a dirty tree is
+      # refused by the upload. The collector's profiler is native code (glibc
+      # 2.27 or later; the ubuntu runner images have its dependencies) and
+      # reports nothing when one is missing, so the runner fails an entry whose
+      # profiler never attached. A failed collection (tests failing under the
+      # profiler, a missing report, nothing covered in a project's own target)
+      # marks this step red and leaves a run the upload refuses, but does not
+      # block the release.
       - name: Collect coverage
         continue-on-error: true
         env:

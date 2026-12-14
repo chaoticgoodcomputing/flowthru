@@ -24,9 +24,9 @@ namespace Flowthru.Extensions.Python.Build;
 /// </para>
 /// </remarks>
 // MSBuild task host — runs at build time in the MSBuild process, not in any test
-// assembly. Coverlet's IL rewriter targets test-assembly DLLs; methods on this
-// class will permanently report 0 hits. Annotating the type matches Phase 2 of the
-// Core coverage audit (Roslyn-only attribute classes).
+// process. The coverage profiler only sees code a test process runs, so methods on
+// this class would permanently report as uncovered. Annotating the type matches
+// Phase 2 of the Core coverage audit (Roslyn-only attribute classes).
 [ExcludeFromCodeCoverage]
 public class PythonSchemaExportTask : Microsoft.Build.Utilities.Task
 {

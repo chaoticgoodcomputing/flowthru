@@ -1,38 +1,45 @@
 {
-  "Schema": "flowthru.coverage-staged/v1",
-  "StagedAt": "2026-12-13T03:02:30.954Z",
-  "CommitSha": "5b936dd557d2bf9658de1749ed9f5952fa06359c",
+  "Schema": "flowthru.coverage-staged/v2",
+  "StagedAt": "2026-12-14T00:57:20.281Z",
+  "CommitSha": "785054b68e5714726b2bc84a950b2f34e74fb248",
   "Dirty": true,
-  "DiffSha256": "4a6d953712491266ce30575407c55dc593bb0226b0a975ee5e8e7969db9f1baa",
-  "TreeMode": "commit",
+  "DiffSha256": "65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab",
+  "TreeMode": "worktree",
   "ExamplesSource": "none",
   "LibraryRun": {
-    "RunId": "20261213T022549Z-5b936dd5-dirty-2728771",
+    "RunId": "20261214T005450Z-785054b6-dirty-192188",
     "Status": "passed",
-    "StartedAt": "2026-12-13T02:25:49.964Z",
-    "FinishedAt": "2026-12-13T02:43:57.445Z",
-    "CommitSha": "5b936dd557d2bf9658de1749ed9f5952fa06359c",
-    "Branch": "fix/coverage-fidelity",
+    "StartedAt": "2026-12-14T00:54:50.386Z",
+    "FinishedAt": "2026-12-14T00:57:15.222Z",
+    "CommitSha": "785054b68e5714726b2bc84a950b2f34e74fb248",
+    "Branch": "feat/mscc-coverage",
     "Dirty": true,
-    "DiffSha256": "4a6d953712491266ce30575407c55dc593bb0226b0a975ee5e8e7969db9f1baa",
+    "DiffSha256": "65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab",
     "Configuration": "Debug",
-    "Build": "performed",
-    "CoverletCollector": "6.0.2",
+    "Build": "skipped (--no-build)",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.13.0",
+    "Instrumentation": "dynamic",
+    "BuildId": "785054b68e5714726b2bc84a950b2f34e74fb248/65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab/Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
     "DotnetSdk": "10.0.405",
     "Filtered": false,
     "Filter": "",
     "ProjectSelection": "default",
-    "ExampleSelection": "all",
+    "ExampleSelection": "none",
     "CompleteLibrarySet": true,
     "ExpectedLibraryProjects": [
       "Flowthru.Extensions.Csv.Tests",
       "Flowthru.Extensions.Excel.Tests",
       "Flowthru.Extensions.Parquet.Tests",
-      "Flowthru.Core.Architecture.Tests"
+      "Flowthru.Core.Architecture.Tests",
+      "Flowthru.Tests"
     ],
     "UnselectedLibraryProjects": [],
     "SelectedExamples": [],
-    "RunSettingsSha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "EmptyReportsAccepted": [
+      "Flowthru.Tests"
+    ],
+    "RunSettingsSha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
     "GatedTiers": [
       {
         "Name": "postgres",
@@ -54,13 +61,35 @@
   },
   "ExamplesRun": null,
   "RunSettings": {
-    "Path": "coverlet.runsettings",
-    "Sha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
-    "Include": "[Flowthru*]*",
-    "Exclude": "[*.Tests]*,[*.Tests.*]*,[FlowthruCoverage]*,[xunit.*]*,[NUnit.*]*,[Microsoft.*]*,[System.*]*",
-    "ExcludeByAttribute": "Obsolete,GeneratedCodeAttribute,ExcludeFromCodeCoverageAttribute",
-    "ExcludeByFile": "**/Migrations/**/*.cs,**/obj/**/*.cs,**/bin/**/*.cs,**/*Designer.cs,**/*.g.cs,**/*.g.i.cs,**/src/**/Tests/**/*.cs",
-    "UseSourceLink": "false",
-    "SkipAutoProps": "true"
-  }
+    "Path": "coverage.runsettings",
+    "Sha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "ModuleInclude": [
+      ".*[\\\\/]Flowthru[^\\\\/]*\\.dll$"
+    ],
+    "ModuleExclude": [
+      ".*[\\\\/][^\\\\/]*\\.Tests\\.dll$",
+      ".*[\\\\/][^\\\\/]*\\.Tests\\.[^\\\\/]*\\.dll$",
+      ".*[\\\\/]FlowthruCoverage\\.dll$"
+    ],
+    "AttributeExclude": [
+      "^System\\.CodeDom\\.Compiler\\.GeneratedCodeAttribute$",
+      "^System\\.Diagnostics\\.CodeAnalysis\\.ExcludeFromCodeCoverageAttribute$",
+      "^System\\.ObsoleteAttribute$"
+    ],
+    "SourceExclude": [
+      ".*[\\\\/]Migrations[\\\\/].*\\.cs$",
+      ".*[\\\\/]obj[\\\\/].*\\.cs$",
+      ".*[\\\\/]bin[\\\\/].*\\.cs$",
+      ".*Designer\\.cs$",
+      ".*\\.g\\.cs$",
+      ".*\\.g\\.i\\.cs$",
+      ".*[\\\\/]src[\\\\/](.*[\\\\/])?Tests[\\\\/].*\\.cs$"
+    ],
+    "MergeDefaults": "module_paths=false; attributes=false; sources=false",
+    "SkipAutoProperties": true,
+    "DynamicManagedInstrumentation": true,
+    "StaticManagedInstrumentation": false,
+    "CollectFromChildProcesses": false
+  },
+  "UnknownDeclaredSkips": []
 }

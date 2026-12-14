@@ -80,9 +80,6 @@ public partial record ProvenanceIcicleNode
   /// <summary>Branches the best entry took on each line (a lower bound).</summary>
   public required int CombinedBranchesCovered { get; init; }
 
-  /// <summary>Line executions summed over lines and entries.</summary>
-  public required long LineHits { get; init; }
-
   /// <summary>Whether the library's unit coverage was measured (a unit entry declares it).</summary>
   public required bool UnitMeasured { get; init; }
 

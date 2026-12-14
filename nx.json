@@ -39,7 +39,7 @@
       "{workspaceRoot}/Directory.Build.targets"
     ],
     "testConfig": [
-      "{workspaceRoot}/coverlet.runsettings",
+      "{workspaceRoot}/coverage.runsettings",
       "{workspaceRoot}/Directory.Packages.props"
     ],
     "testEnvironment": [

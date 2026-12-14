@@ -8,8 +8,9 @@ namespace FlowthruCoverage.Data._02_Intermediate.Schemas;
 /// every row carries the run and commit it came from.
 /// </summary>
 /// <remarks>
-/// Within one entry and assembly coverlet reports each line under exactly one
-/// method. A file compiled into several assemblies (linked sources) has its
+/// Within one entry and assembly a report can list a line under more than one
+/// method (a method and a compiler-generated member it owns), so a line is the
+/// union of its rows. A file compiled into several assemblies (linked sources) has its
 /// lines once per assembly, so union lines by (<see cref="RepoPath"/>,
 /// <see cref="LineNumber"/>) and attribute them to <see cref="FileOwner"/>.
 /// Union only within one commit. Zero-hit assemblies that are not the entry's
@@ -33,7 +34,7 @@ public partial record LineCoverageRow
   /// <summary>The entry's declared target assembly (from the run manifest); empty for examples and unmirrored projects.</summary>
   public required string TargetAssembly { get; init; }
 
-  /// <summary>The assembly coverlet found the line in.</summary>
+  /// <summary>The assembly the report found the line in.</summary>
   public required string SrcPackage { get; init; }
 
   /// <summary>Whether <see cref="SrcPackage"/> is the entry's declared target.</summary>
@@ -57,8 +58,8 @@ public partial record LineCoverageRow
   /// <summary>The source line number.</summary>
   public required int LineNumber { get; init; }
 
-  /// <summary>Times the line ran in this entry; 0 = not covered.</summary>
-  public required int Hits { get; init; }
+  /// <summary>Whether the line ran in this entry. The collector records covered or not, never how often.</summary>
+  public required bool Covered { get; init; }
 
   /// <summary>Branches on the line that were taken (from <c>condition-coverage</c>); 0 without branches.</summary>
   public required int BranchesCovered { get; init; }

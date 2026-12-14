@@ -288,11 +288,6 @@ public class ExtensionNamespaceMirrorTests
       // or has internal-marker names — skip them.
       .Where(t => !string.IsNullOrEmpty(t.Namespace))
       .Where(t => !t.Name.StartsWith('<'))
-      // Tooling-injected types: Coverlet emits one
-      // Coverlet.Core.Instrumentation.Tracker.<asm>_<guid> per
-      // instrumented assembly at test-instrument time. These aren't
-      // source code; the namespace rule shouldn't apply.
-      .Where(t => !(t.Namespace ?? string.Empty).StartsWith("Coverlet.", StringComparison.Ordinal))
       .ToList();
 
     var offenders = internalTypes

@@ -95,8 +95,8 @@ public partial class Catalog
     );
 
   /// <summary>
-  /// The header every output carries: run, commit, collection time, coverlet
-  /// and runsettings, gated tiers, tests that did not run, the contract verdict
+  /// The header every output carries: run, commit, collection time, coverage
+  /// tool and settings, gated tiers, tests that did not run, the contract verdict
   /// and the warnings a reader must see first. The CSVs carry its run id; this
   /// file is their sidecar.
   /// </summary>

@@ -30,13 +30,13 @@ public static class ReportingFlow
         flow.AddStep<
           CoverageRunRecord,
           IEnumerable<CoverageEntryRow>,
-          IEnumerable<ContractFinding>,
+          IEnumerable<ProjectManifestEntry>,
           IEnumerable<DroppedCoverageRow>,
           ReportHeader
         >(
           label: "BuildReportHeader",
           transform: BuildReportHeaderStep.Create(),
-          inputs: (catalog.CoverageRun, catalog.CoverageEntries, catalog.CoverageContract, catalog.DroppedCoverage),
+          inputs: (catalog.CoverageRun, catalog.CoverageEntries, catalog.ProjectManifest, catalog.DroppedCoverage),
           outputs: catalog.ReportHeader
         );
 

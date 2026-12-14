@@ -9,6 +9,8 @@
 // the coverage input contract the way a real run does, so the examples
 // harness can run the flows end to end without a coverage run. Source
 // directories are rewritten under /repo so the fixture names no machine.
+// The fixture keeps the umbrella package's tests, whose target has no code,
+// so it carries the one empty report the runner accepts.
 //
 // Regenerate it when the staged layout or the contract changes; its numbers
 // mean nothing.
@@ -17,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fromCsv, toCsv } from './stage-lib.mjs';
+import { fromCsv, reportedMaxLines, toCsv } from './stage-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -33,7 +35,11 @@ const ENTRIES = [
   'Flowthru.Extensions.Excel.Tests',
   'Flowthru.Extensions.Parquet.Tests',
   'Flowthru.Core.Architecture.Tests',
+  'Flowthru.Tests',
 ];
+
+/** Libraries kept in the solution because a kept entry targets them, though they have no code. */
+const NO_CODE = ['Flowthru'];
 
 /**
  * A library kept in the solution and the inventory with no test project and no
@@ -43,6 +49,40 @@ const UNMEASURED = ['Flowthru.Extensions.Http'];
 
 /** Solution projects kept so the declared skips still name real projects. */
 const SKIPPED = ['Flowthru.Tests.Examples', 'Flowthru.Tests.Packaging'];
+
+/**
+ * A report's totals the way the coverage runner counts them: per package,
+ * unique (file, line) pairs from the class-level lines, a line covered and
+ * its branches taken as the best of its rows.
+ */
+function uniqueLineTotals(xml) {
+  let valid = 0, covered = 0, branchesValid = 0, branchesCovered = 0;
+  for (const pkg of xml.matchAll(/<package\b[^>]*>([\s\S]*?)<\/package>/g)) {
+    const lines = new Map();
+    for (const cls of pkg[1].matchAll(/<class\b([^>]*)>([\s\S]*?)<\/class>/g)) {
+      const file = cls[1].match(/\bfilename="([^"]*)"/)?.[1] ?? '';
+      const body = cls[2];
+      const own = body.includes('</methods>') ? body.slice(body.lastIndexOf('</methods>')) : body;
+      for (const l of own.matchAll(/<line\b([^>]*?)\/?>/g)) {
+        const number = l[1].match(/\bnumber="(\d+)"/)?.[1];
+        if (number === undefined) continue;
+        const hits = Number(l[1].match(/\bhits="(\d+)"/)?.[1] ?? 0);
+        const cc = l[1].match(/condition-coverage="[^"]*\((\d+)\/(\d+)\)"/);
+        const v = [hits, cc ? Number(cc[1]) : 0, cc ? Number(cc[2]) : 0];
+        const key = `${file}\0${number}`;
+        const o = lines.get(key);
+        lines.set(key, o ? o.map((x, i) => Math.max(x, v[i])) : v);
+      }
+    }
+    for (const [h, c, t] of lines.values()) {
+      valid += 1;
+      covered += h > 0 ? 1 : 0;
+      branchesCovered += c;
+      branchesValid += t;
+    }
+  }
+  return { valid, covered, branchesValid, branchesCovered };
+}
 
 function arg(name, fallback) {
   const i = process.argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -79,8 +119,10 @@ rmSync(dest, { recursive: true, force: true });
 mkdirSync(join(dest, 'coverage'), { recursive: true });
 
 const packages = fromCsv(packagesText).filter((p) => ENTRIES.includes(p.Entry) && keep.has(p.Package));
+const reported = new Map();
 
 for (const e of entries) {
+  if (e.EmptyReportAccepted === 'true') continue;
   let xml = read(join('coverage', e.XmlFile));
   // Keep only the fixture's libraries' packages.
   xml = xml.replace(/\s*<package\b[^>]*\bname="([^"]*)"[\s\S]*?<\/package>/g, (block, name) =>
@@ -89,15 +131,7 @@ for (const e of entries) {
   xml = xml.replace(/<source>[\s\S]*?<\/source>/, `<source>/repo/${e.SourceDir}</source>`);
 
   const mine = packages.filter((p) => p.Entry === e.Name);
-  const valid = mine.reduce((n, p) => n + Number(p.LinesValid), 0);
-  const covered = mine.reduce((n, p) => n + Number(p.LinesCovered), 0);
-  let branchesValid = 0;
-  let branchesCovered = 0;
-  for (const block of xml.matchAll(/<\/methods>([\s\S]*?)<\/class>/g))
-    for (const m of block[1].matchAll(/condition-coverage="[^"]*\((\d+)\/(\d+)\)"/g)) {
-      branchesCovered += Number(m[1]);
-      branchesValid += Number(m[2]);
-    }
+  const { valid, covered, branchesValid, branchesCovered } = uniqueLineTotals(xml);
   xml = xml.replace(/<coverage\b[^>]*>/, (root) =>
     root
       .replace(/lines-valid="\d+"/, `lines-valid="${valid}"`)
@@ -106,6 +140,10 @@ for (const e of entries) {
       .replace(/branches-covered="\d+"/, `branches-covered="${branchesCovered}"`)
   );
   writeFileSync(join(dest, 'coverage', e.XmlFile), xml);
+  for (const [file, line] of reportedMaxLines(xml)) {
+    const repoPath = e.SourceDir + file;
+    reported.set(repoPath, Math.max(reported.get(repoPath) ?? 0, line));
+  }
 
   const target = mine.find((p) => p.Package === e.TargetAssembly);
   Object.assign(e, {
@@ -119,16 +157,23 @@ for (const e of entries) {
   });
 }
 
-const projects = fromCsv(projectsText).filter(
-  (p) =>
-    keep.has(p.AssemblyName) ||
-    UNMEASURED.includes(p.AssemblyName) ||
-    ENTRIES.includes(p.AssemblyName) ||
-    SKIPPED.includes(p.AssemblyName)
-);
-const inventory = fromCsv(inventoryText).filter(
-  (i) => keep.has(i.AssemblyName) || UNMEASURED.includes(i.AssemblyName)
-);
+const projects = fromCsv(projectsText)
+  .filter(
+    (p) =>
+      keep.has(p.AssemblyName) ||
+      UNMEASURED.includes(p.AssemblyName) ||
+      NO_CODE.includes(p.AssemblyName) ||
+      ENTRIES.includes(p.AssemblyName) ||
+      SKIPPED.includes(p.AssemblyName)
+  )
+  .map((p) => ({
+    ...p,
+    CoverageExpected: p.CoverageExpected === 'true' && p.ProjectType !== 'Example',
+    Measured: ENTRIES.includes(p.AssemblyName),
+  }));
+const inventory = fromCsv(inventoryText)
+  .filter((i) => i.InSource === 'true' && (keep.has(i.AssemblyName) || UNMEASURED.includes(i.AssemblyName)))
+  .map((i) => ({ ...i, ReportedMaxLine: reported.get(i.RepoPath) ?? 0 }));
 
 writeFileSync(join(dest, 'entries.csv'), toCsv(entries, columns(entriesText)));
 writeFileSync(join(dest, 'packages.csv'), toCsv(packages, columns(packagesText)));
@@ -148,6 +193,7 @@ writeFileSync(
         ExpectedLibraryProjects: ENTRIES,
         UnselectedLibraryProjects: [],
         SelectedExamples: [],
+        EmptyReportsAccepted: entries.filter((e) => e.EmptyReportAccepted === 'true').map((e) => e.Name),
       },
     },
     null,

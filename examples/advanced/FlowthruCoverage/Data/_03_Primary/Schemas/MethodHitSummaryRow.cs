@@ -60,9 +60,6 @@ public partial record MethodHitSummaryRow
   /// <summary>Combined branch coverage; empty when the method has no branches.</summary>
   public required double? BranchPercent { get; init; }
 
-  /// <summary>Line executions summed over lines and entries: how hard it was exercised, not how much of it.</summary>
-  public required long LineHits { get; init; }
-
-  /// <summary>Entries that ran at least one line.</summary>
-  public required int ProjectHits { get; init; }
+  /// <summary>Entries that ran at least one of its lines.</summary>
+  public required int CoveringEntries { get; init; }
 }

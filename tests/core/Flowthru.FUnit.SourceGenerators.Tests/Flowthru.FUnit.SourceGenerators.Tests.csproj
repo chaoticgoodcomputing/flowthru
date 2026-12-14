@@ -9,7 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
@@ -24,7 +23,7 @@
   <ItemGroup>
     <!--
       ReferenceOutputAssembly=true so the analyzer + generator symbols
-      are resolvable in test code, and coverlet can instrument the
+      are resolvable in test code, and the coverage profiler can measure the
       FUnit.SourceGenerators assembly at test runtime.
     -->
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit.SourceGenerators/Flowthru.FUnit.SourceGenerators.csproj"

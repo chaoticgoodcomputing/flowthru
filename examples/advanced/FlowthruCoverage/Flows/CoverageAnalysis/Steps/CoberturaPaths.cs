@@ -46,7 +46,7 @@ public static partial class CoberturaPaths
     );
 
   /// <summary>
-  /// Branches taken and branches in total from coverlet's
+  /// Branches taken and branches in total from the report's
   /// <c>condition-coverage</c> (<c>50% (1/2)</c>); (0, 0) without branches.
   /// </summary>
   public static (int Covered, int Valid) Branches(string conditionCoverage)

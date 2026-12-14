@@ -10,7 +10,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// Builds the nested method coverage report (library → namespace → class →
 /// method) from the canonical <see cref="LineFact"/> table. A method's coverage
 /// is a count of its coverable lines (<see cref="CoverageDefinition"/>), never
-/// the hits of one line; compiler-generated bodies are already folded in.
+/// whether one line ran; compiler-generated bodies are already folded in.
 /// </summary>
 [FlowthruStep]
 public static class BuildMethodCoverageStep
@@ -71,7 +71,6 @@ public static class BuildMethodCoverageStep
       BranchesValid = c.BranchesValid,
       UnitBranchesCovered = c.UnitBranches,
       CombinedBranchesCovered = c.CombinedBranches,
-      LineHits = c.LineHits,
       TestProjects = lines
         .SelectMany(f => CoverageDefinition.Entries(f.CoveredBy))
         .GroupBy(e => e, StringComparer.Ordinal)
@@ -129,9 +128,9 @@ public static class BuildMethodCoverageStep
         CompilerGenerated = false,
         Assemblies = library,
         UnitEntry = library + ".Tests",
-        UnitHits = unit ? 3 : 0,
-        IntegrationHits = entries.Count(e => e.StartsWith("Ex", StringComparison.Ordinal)) * 2,
-        PeerHits = entries.Count(e => e != library + ".Tests" && !e.StartsWith("Ex", StringComparison.Ordinal)),
+        UnitCovered = unit,
+        IntegrationEntries = entries.Count(e => e.StartsWith("Ex", StringComparison.Ordinal)),
+        PeerEntries = entries.Count(e => e != library + ".Tests" && !e.StartsWith("Ex", StringComparison.Ordinal)),
         BranchesValid = branchesValid,
         UnitBranchesCovered = unitBranches,
         IntegrationBranchesCovered = 0,
@@ -161,7 +160,6 @@ public static class BuildMethodCoverageStep
       );
 
       Assert.That((m.LineCount, m.CoveredLines, m.UnitCoveredLines, m.IntegrationCoveredLines), Is.EqualTo((3, 2, 2, 1)));
-      Assert.That(m.LineHits, Is.EqualTo(3 + 3 + 2));
     }
 
     /// <summary>Each entry's row counts the method's lines it ran.</summary>

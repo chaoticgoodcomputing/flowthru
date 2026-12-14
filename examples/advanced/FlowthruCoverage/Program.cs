@@ -121,7 +121,7 @@ public class Program
       flowthru
         .RegisterFlow<Catalog>("Coverage", CoverageAnalysisFlow.Create)
         .WithDescription(
-          "Verifies a staged coverage run against the input contract and aggregates its Cobertura reports."
+          "Aggregates a staged coverage run's Cobertura reports; the raw items' checks enforce the coverage input contract first."
         );
 
       flowthru

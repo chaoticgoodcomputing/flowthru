@@ -73,8 +73,8 @@ public class TypedFrame<T> : IQueryable<T>, IOrderedQueryable<T>
   public IEnumerator<T> GetEnumerator() => _provider.Materialize<T>(_expression).GetEnumerator();
 
   /// <inheritdoc cref="GetEnumerator"/>
-  // Required-by-interface shim — Coverlet doesn't credit DIM-shaped explicit
-  // interface implementations. See Phase 2 of the Core coverage audit.
+  // Required-by-interface shim: a one-line forward to the generic enumerator, kept
+  // out of coverage so it never reads as a gap. See Phase 2 of the Core coverage audit.
   [ExcludeFromCodeCoverage]
   IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

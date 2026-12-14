@@ -1,5 +1,4 @@
 using Flowthru.Data.Catalog;
-using FlowthruCoverage.Flows.Coverage.Steps;
 using FlowthruCoverage.Flows.Reporting.Steps;
 
 namespace FlowthruCoverage.Data;
@@ -35,16 +34,5 @@ public partial class Catalog : CatalogAbstract
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:UnitCoverageReportOptions")
         )
-    );
-
-  /// <summary>
-  /// The coverage input contract's declared skips, sourced from
-  /// <c>Flowthru:Flows:Coverage:InputContract</c>: test projects in the
-  /// solution that no coverage run measures, each with its reason.
-  /// </summary>
-  public IItem<VerifyRunScopeStep.Options> CoverageInputContract =>
-    Declare(
-      Item.Of<VerifyRunScopeStep.Options>("CoverageInputContract")
-        .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:Coverage:InputContract"))
     );
 }

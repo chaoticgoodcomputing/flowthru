@@ -3,8 +3,8 @@
  * artifacts one `dotnet test` run leaves behind (TRX log, Cobertura XML,
  * .deps.json) and deciding whether that run is trustworthy.
  *
- * Both TRX and Cobertura here are machine-written by vstest and coverlet with a
- * fixed shape, so they are read with anchored regular expressions rather than a
+ * Both TRX and Cobertura here are machine-written (by vstest, and by the
+ * runner's rewrite of the coverage collector's report) with a fixed shape, so they are read with anchored regular expressions rather than a
  * general XML parser (the repo carries no XML dependency for Node). Anything the
  * patterns do not recognise surfaces as a missing value, which the verdict
  * functions treat as an error, never as zero.
@@ -127,9 +127,10 @@ export function parseTrx(text, { maxNotPassed = 500 } = {}) {
 }
 
 /**
- * Parse a coverlet Cobertura report.
+ * Parse a Cobertura report in the pipeline's shape (scripts/coverage-runner/mscc.mjs
+ * writes it from the collector's output).
  *
- * Root attributes are coverlet's own totals. Per package, lines are counted
+ * Root attributes are the report's totals over unique (file, line). Per package, lines are counted
  * from the class-level `<lines>` (method-level `<lines>` repeat them) and
  * de-duplicated by (file, line), so a line shared by a class and its nested
  * state machine counts once.
@@ -212,25 +213,6 @@ export function resolveSourcePaths(filenames, sources, repoRoot, fileExists = ex
   return { resolved, unresolved };
 }
 
-/**
- * Runtime assembly file names a test project's .deps.json says it loads.
- * Anything matching the coverage include filter that is NOT in this set is a
- * leftover from an earlier build (a removed ProjectReference leaves its DLL in
- * the incremental output) and must not be instrumented.
- */
-export function depsRuntimeAssemblies(depsJson) {
-  const names = new Set();
-  const targets = depsJson.targets ?? {};
-  for (const tfm of Object.keys(targets)) {
-    for (const lib of Object.values(targets[tfm])) {
-      for (const key of Object.keys(lib.runtime ?? {})) {
-        names.add(key.split('/').pop().toLowerCase());
-      }
-    }
-  }
-  return names;
-}
-
 /** Project paths listed in Flowthru.slnx (forward-slash, repo-relative). */
 export function slnxProjects(slnxText) {
   return [...slnxText.matchAll(/<Project\s+Path="([^"]+)"/g)].map((m) => m[1]);
@@ -291,19 +273,19 @@ export function judge({
   filter,
   target,
   unresolved,
-  snapshotInstrumented,
+  profilerFailure = null,
+  binariesChanged = [],
 }) {
   const errors = [];
   const warnings = [];
   const err = (code, message) => errors.push({ code, message });
   const warn = (code, message) => warnings.push({ code, message });
 
-  if (snapshotInstrumented.length > 0) {
-    err(
-      'snapshot-already-instrumented',
-      `copied output already carries coverlet instrumentation (another coverage run was ` +
-        `instrumenting the shared dist/ output in place): ${snapshotInstrumented.join(', ')}`
-    );
+  if (profilerFailure) {
+    err('profiler-not-initialized', `the coverage profiler never attached, so the report is empty whatever ran: ${profilerFailure}`);
+  }
+  if (binariesChanged.length > 0) {
+    err('binaries-changed', `assemblies under test changed on disk during the run: ${binariesChanged.join(', ')}`);
   }
   if (timedOut) err('timeout', 'dotnet test exceeded the per-project timeout and was killed');
 
@@ -330,12 +312,22 @@ export function judge({
   }
 
   if (coverageFiles === 0) {
-    err('coverage-xml-missing', 'no coverage.cobertura.xml was produced (collector missing, crashed, or killed)');
+    err('coverage-xml-missing', 'no Cobertura report was produced (collector missing, crashed, or killed)');
   } else if (coverageFiles > 1) {
     err('coverage-xml-ambiguous', `${coverageFiles} distinct coverage XMLs were produced for one run`);
   }
   if (coverage) {
-    if (!coverage.linesValid) err('lines-valid-zero', 'coverage XML has lines-valid=0');
+    // The profiler reports only the assemblies the tests load. A project whose
+    // target has no code (the umbrella package's tests) may load none, so an
+    // empty report is its honest result. That is the ONE accepted empty
+    // report, and only when the profiler demonstrably ran; anywhere else an
+    // empty report means collection failed.
+    if (!coverage.linesValid && target && !target.hasCode && !profilerFailure) {
+      warn(
+        'empty-report-accepted',
+        `the report is empty: the tests loaded no measured assembly, which is expected because target ${target.assembly} has no code`
+      );
+    } else if (!coverage.linesValid) err('lines-valid-zero', 'coverage XML has lines-valid=0');
     if (kind === 'example' && !coverage.linesCovered) {
       err('zero-hits', 'the example covered no Flowthru lines at all');
     } else if (coverage.linesValid && !coverage.linesCovered) {

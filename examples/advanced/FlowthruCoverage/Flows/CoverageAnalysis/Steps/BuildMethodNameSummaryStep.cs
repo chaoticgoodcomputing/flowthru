@@ -52,8 +52,7 @@ public static class BuildMethodNameSummaryStep
               BranchesValid = branches,
               CombinedBranchesCovered = branchesCovered,
               BranchPercent = CoverageDefinition.Percent(branchesCovered, branches),
-              LineHits = rows.Sum(r => r.LineHits),
-              ProjectHits = g.SelectMany(m => m.Entries).Distinct(StringComparer.Ordinal).Count(),
+              CoveringEntries = g.SelectMany(m => m.Entries).Distinct(StringComparer.Ordinal).Count(),
             };
           })
       );
@@ -90,7 +89,7 @@ public static class BuildMethodNameSummaryStep
         .Single();
 
       Assert.That(row.Id, Is.EqualTo("Ns.Foo.Bar"));
-      Assert.That((row.Overloads, row.UncoveredOverloads, row.LineCount, row.CoveredLines, row.ProjectHits), Is.EqualTo((3, 1, 4, 3, 2)));
+      Assert.That((row.Overloads, row.UncoveredOverloads, row.LineCount, row.CoveredLines, row.CoveringEntries), Is.EqualTo((3, 1, 4, 3, 2)));
       Assert.That(row.CoveredPercent, Is.EqualTo(75.0));
     }
 

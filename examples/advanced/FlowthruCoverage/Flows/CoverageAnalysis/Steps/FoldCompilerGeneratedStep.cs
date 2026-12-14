@@ -24,9 +24,9 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// form their own method row rather than guessing an overload.
 /// </para>
 /// <para>
-/// Coverlet reports each line of an assembly under one method, so folding
-/// doesn't normally put two rows on one line. If it does, they become one line
-/// with the higher hit count.
+/// A report lists each line of an assembly under one method, so folding
+/// doesn't normally put two rows on one line. If it does, they become one
+/// line, covered when any of them is.
 /// </para>
 /// </remarks>
 [FlowthruStep]
@@ -77,7 +77,7 @@ public static class FoldCompilerGeneratedStep
         )
         .Select(g =>
         {
-          var first = g.OrderByDescending(x => x.Row.Hits).First();
+          var first = g.OrderByDescending(x => x.Row.Covered).First();
           var r = first.Row;
           return new MethodLineRow
           {
@@ -97,7 +97,7 @@ public static class FoldCompilerGeneratedStep
             FoldedFromClass = r.ClassName,
             FoldedFromMethod = r.MethodName,
             LineNumber = r.LineNumber,
-            Hits = g.Max(x => x.Row.Hits),
+            Covered = g.Any(x => x.Row.Covered),
             BranchesCovered = g.Max(x => x.Row.BranchesCovered),
             BranchesValid = g.Max(x => x.Row.BranchesValid),
           };
@@ -126,7 +126,7 @@ public static class FoldCompilerGeneratedStep
         MethodName = method,
         MethodSignature = sig,
         LineNumber = line,
-        Hits = hits,
+        Covered = hits > 0,
         BranchesCovered = 0,
         BranchesValid = 0,
       };
@@ -145,7 +145,7 @@ public static class FoldCompilerGeneratedStep
       Assert.That(result.Select(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature)).Distinct(),
         Is.EqualTo(new[] { ("Ns.Cli", "CleanAsync", "") }));
       Assert.That(result.All(r => r.IsCompilerGenerated));
-      Assert.That(result.Count(r => r.Hits > 0), Is.EqualTo(1));
+      Assert.That(result.Count(r => r.Covered), Is.EqualTo(1));
     }
 
     [FUnitStepTest(typeof(FoldCompilerGeneratedStep))]
@@ -153,7 +153,7 @@ public static class FoldCompilerGeneratedStep
     {
       var result = Fold(
         Row("Ns.A", "Run", "(System.Int32)", 5, 0),
-        Row("Ns.A", "Run", "(System.Int32)", 6, 1),
+        Row("Ns.A", "Run", "(System.Int32)", 6, 0),
         Row("Ns.A/<>c", "<Run>b__3_0", "(System.String)", 6, 4),
         Row("Ns.A/<>c", "<Run>b__3_0", "(System.String)", 7, 2)
       );
@@ -161,7 +161,7 @@ public static class FoldCompilerGeneratedStep
       Assert.That(result.Select(r => (r.OwnerMethod, r.OwnerSignature)).Distinct(),
         Is.EqualTo(new[] { ("Run", "(System.Int32)") }));
       Assert.That(result.Select(r => r.LineNumber), Is.EquivalentTo(new[] { 5, 6, 7 }));
-      Assert.That(result.Single(r => r.LineNumber == 6).Hits, Is.EqualTo(4));
+      Assert.That(result.Single(r => r.LineNumber == 6).Covered, Is.True);
       Assert.That(result.Single(r => r.LineNumber == 6).IsCompilerGenerated, Is.False);
     }
 

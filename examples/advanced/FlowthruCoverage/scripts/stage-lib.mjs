@@ -7,17 +7,21 @@
 
 import { basename, dirname } from 'node:path';
 
-export const RUN_SCHEMA = 'flowthru.coverage-run/v1';
-export const STAGED_SCHEMA = 'flowthru.coverage-staged/v1';
+export const RUN_SCHEMA = 'flowthru.coverage-run/v2';
+export const STAGED_SCHEMA = 'flowthru.coverage-staged/v2';
 
-/** The runsettings fields that change what coverlet measures. */
+/** The settings fields (as the run manifest records them) that change what is measured. */
 export const EFFECTIVE_RUNSETTINGS = [
-  'include',
-  'exclude',
-  'exclude_by_attribute',
-  'exclude_by_file',
-  'use_source_link',
-  'skip_auto_props',
+  'module_include',
+  'module_exclude',
+  'attribute_exclude',
+  'source_exclude',
+  'merge_defaults',
+  'skip_auto_properties',
+  'dynamic_managed_instrumentation',
+  'static_managed_instrumentation',
+  'collect_from_child_processes',
+  'include_test_assembly',
 ];
 
 /**
@@ -71,7 +75,7 @@ export function libraryRunProblems(manifest) {
 /**
  * Why an examples run can't be paired with a library run. Pairing needs the
  * same commit and the same working-tree state (so the same source was built),
- * the same build configuration and collector, and the same effective
+ * the same build configuration and coverage tool, and the same effective
  * coverage settings. Nothing is waived: a mismatch means re-running.
  */
 export function pairingProblems(lib, ex) {
@@ -90,13 +94,15 @@ export function pairingProblems(lib, ex) {
   if (lib.invocation?.configuration !== ex.invocation?.configuration) {
     p.push(`build configuration differs: ${ex.invocation?.configuration} (examples) vs ${lib.invocation?.configuration} (library)`);
   }
-  const lc = JSON.stringify(lib.toolchain?.coverlet_collector);
-  const ec = JSON.stringify(ex.toolchain?.coverlet_collector);
-  if (lc !== ec) p.push(`coverlet collector differs: ${ec} (examples) vs ${lc} (library)`);
+  const tool = (m) => {
+    const t = m.toolchain?.coverage_tool ?? {};
+    return JSON.stringify([t.name ?? null, t.version ?? null, t.instrumentation ?? null]);
+  };
+  if (tool(lib) !== tool(ex)) p.push(`coverage tool differs: ${tool(ex)} (examples) vs ${tool(lib)} (library)`);
   for (const k of EFFECTIVE_RUNSETTINGS) {
-    const a = lib.runsettings?.[k] ?? null;
-    const b = ex.runsettings?.[k] ?? null;
-    if (a !== b) p.push(`runsettings ${k} differs: ${JSON.stringify(b)} (examples) vs ${JSON.stringify(a)} (library)`);
+    const a = JSON.stringify(lib.runsettings?.[k] ?? null);
+    const b = JSON.stringify(ex.runsettings?.[k] ?? null);
+    if (a !== b) p.push(`runsettings ${k} differs: ${b} (examples) vs ${a} (library)`);
   }
   if ((lib.runsettings?.sha256 ?? null) !== (ex.runsettings?.sha256 ?? null)) {
     p.push(`runsettings file differs: sha256 ${ex.runsettings?.sha256} (examples) vs ${lib.runsettings?.sha256} (library)`);
@@ -193,48 +199,97 @@ export function ownerOf(repoPath, libraries) {
 }
 
 /**
- * A coverlet ExcludeByFile glob as a RegExp over repo-relative paths. `**`
- * spans directories, `*` stays within one; a leading double-star segment also
- * matches at the root.
+ * The settings' Sources/Exclude patterns as RegExps. They are .NET regular
+ * expressions over absolute paths; the ones a runsettings file uses
+ * (character classes, groups, anchors) read the same in JavaScript. The
+ * collector matches them without regard to case.
  */
-export function globToRegExp(glob) {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*' && glob[i + 1] === '*') {
-      if (glob[i + 2] === '/') {
-        re += '(?:.*/)?';
-        i += 2;
-      } else {
-        re += '.*';
-        i += 1;
-      }
-    } else if (c === '*') {
-      re += '[^/]*';
-    } else if (c === '?') {
-      re += '[^/]';
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${re}$`);
+export function sourcePatterns(patterns) {
+  return (patterns ?? []).map((pattern) => ({ pattern, re: new RegExp(pattern, 'i') }));
 }
 
-/** The first ExcludeByFile glob that matches `repoPath`, or "". */
-export function excludedBy(repoPath, globs) {
-  for (const g of globs) if (g.re.test(repoPath)) return g.glob;
+/** The first Sources/Exclude pattern that matches the absolute `path`, or "". */
+export function excludedBy(path, patterns) {
+  for (const p of patterns) if (p.re.test(path)) return p.pattern;
   return '';
 }
 
 /**
- * The attribute names of a runsettings ExcludeByAttribute list, as source
- * writes them: `Obsolete,GeneratedCodeAttribute` -> ["Obsolete", "GeneratedCode"].
+ * The attribute names an Attributes/Exclude list names, as source writes
+ * them: `^System\.ObsoleteAttribute$` -> "Obsolete". Each pattern must name
+ * one type (anchored, escaped dots); anything looser can't be matched against
+ * source text and is refused.
  */
-export function attributeNames(excludeByAttribute) {
-  return String(excludeByAttribute ?? '')
-    .split(',')
-    .map((a) => a.trim().split('.').pop().replace(/Attribute$/, ''))
-    .filter(Boolean);
+export function attributeNames(patterns) {
+  return (patterns ?? []).map((pattern) => {
+    const m = String(pattern).match(/^\^((?:[A-Za-z_]\w*\\\.)*[A-Za-z_]\w*)\$$/);
+    if (!m) throw new Error(`Attributes/Exclude pattern ${JSON.stringify(pattern)} does not name one type (^Namespace\\.TypeAttribute$)`);
+    return m[1].split('\\.').pop().replace(/Attribute$/, '');
+  });
+}
+
+/**
+ * The highest line number each source file has in a Cobertura report, keyed
+ * by the class `filename` attribute as written (relative to the report's one
+ * `<source>`, or a URL or absolute path when the report is broken). A text
+ * scan: classes hold their method and class lines, so the last class opened
+ * owns every `<line>` until the next.
+ */
+export function reportedMaxLines(xml) {
+  const max = new Map();
+  let file = null;
+  const re = /<class\b[^>]*?\bfilename="([^"]*)"|<line\b[^>]*?\bnumber="(\d+)"/g;
+  for (const m of String(xml).matchAll(re)) {
+    if (m[1] !== undefined) {
+      file = decodeXml(m[1]);
+      if (!max.has(file)) max.set(file, 0);
+    } else if (file !== null) {
+      const n = Number(m[2]);
+      if (n > max.get(file)) max.set(file, n);
+    }
+  }
+  return max;
+}
+
+/** A Cobertura report's root totals, from the `<coverage>` element's attributes. */
+export function reportTotals(xml) {
+  const root = String(xml).match(/<coverage\b[^>]*>/)?.[0] ?? '';
+  const attr = (name) => {
+    const v = root.match(new RegExp(`\\b${name}="(\\d+)"`))?.[1];
+    return v === undefined ? null : Number(v);
+  };
+  return {
+    lines_valid: attr('lines-valid'),
+    lines_covered: attr('lines-covered'),
+    branches_valid: attr('branches-valid'),
+    branches_covered: attr('branches-covered'),
+  };
+}
+
+function decodeXml(s) {
+  return s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (_, e) => {
+    const named = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[e.toLowerCase()];
+    if (named) return named;
+    return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
+  });
+}
+
+/**
+ * Identity of what a run measured: commit, working-tree digest, build
+ * configuration, coverage tool and version, and settings hash. Two runs with
+ * the same id built and measured the same thing.
+ */
+export function buildId(manifest) {
+  const tool = manifest.toolchain?.coverage_tool ?? {};
+  const version = [tool.version ?? []].flat().join(',');
+  return [
+    manifest.repo?.commit ?? '',
+    manifest.repo?.dirty ? manifest.repo?.diff_sha256 ?? 'dirty' : 'clean',
+    manifest.invocation?.configuration ?? '',
+    `${tool.name ?? ''} ${version}`.trim(),
+    tool.instrumentation ?? '',
+    manifest.runsettings?.sha256 ?? '',
+  ].join('/');
 }
 
 /**

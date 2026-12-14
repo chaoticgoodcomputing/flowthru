@@ -11,7 +11,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// <remarks>
 /// <list type="bullet">
 ///   <item><b>Coverable line</b>: a (file, line) of a library-owned file that
-///   coverlet instrumented in at least one measured entry. One row of
+///   the coverage tool instrumented in at least one measured entry. One row of
 ///   <see cref="LineFact"/>.</item>
 ///   <item><b>Unit-covered</b>: the library's declared unit-test entry ran it, in
 ///   the library's own assembly.</item>
@@ -25,18 +25,20 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 ///   not which ones, so branch coverage can't be unioned across entries. Unit
 ///   branch coverage is exact (one entry); integration, peer and combined take
 ///   the entry that took the most branches on each line, a lower bound.</item>
+///   <item><b>No execution counts</b>: the collector records whether each
+///   entry ran a line, not how often, so nothing here counts executions.</item>
 /// </list>
 /// </remarks>
 public static class CoverageDefinition
 {
   /// <summary>Whether the library's unit entry ran the line.</summary>
-  public static bool IsUnit(LineFact f) => f.UnitHits > 0;
+  public static bool IsUnit(LineFact f) => f.UnitCovered;
 
   /// <summary>Whether an example ran the line.</summary>
-  public static bool IsIntegration(LineFact f) => f.IntegrationHits > 0;
+  public static bool IsIntegration(LineFact f) => f.IntegrationEntries > 0;
 
   /// <summary>Whether another test project ran the line.</summary>
-  public static bool IsPeer(LineFact f) => f.PeerHits > 0;
+  public static bool IsPeer(LineFact f) => f.PeerEntries > 0;
 
   /// <summary>Whether anything ran the line.</summary>
   public static bool IsCombined(LineFact f) => IsUnit(f) || IsIntegration(f) || IsPeer(f);
@@ -88,8 +90,7 @@ public readonly record struct CoverageCounts(
   int UnitBranches,
   int IntegrationBranches,
   int CombinedBranches,
-  int GeneratedLines,
-  long LineHits
+  int GeneratedLines
 )
 {
   /// <summary>Adds one line.</summary>
@@ -104,8 +105,7 @@ public readonly record struct CoverageCounts(
       UnitBranches + f.UnitBranchesCovered,
       IntegrationBranches + f.IntegrationBranchesCovered,
       CombinedBranches + CoverageDefinition.CombinedBranches(f),
-      GeneratedLines + (f.CompilerGenerated ? 1 : 0),
-      LineHits + f.UnitHits + f.IntegrationHits + f.PeerHits
+      GeneratedLines + (f.CompilerGenerated ? 1 : 0)
     );
 
   /// <summary>Adds another set (disjoint lines).</summary>
@@ -120,15 +120,14 @@ public readonly record struct CoverageCounts(
       UnitBranches + o.UnitBranches,
       IntegrationBranches + o.IntegrationBranches,
       CombinedBranches + o.CombinedBranches,
-      GeneratedLines + o.GeneratedLines,
-      LineHits + o.LineHits
+      GeneratedLines + o.GeneratedLines
     );
 }
 
 /// <summary>The states a library, file or kind of coverage can be in.</summary>
 public static class CoverageStates
 {
-  /// <summary>Coverlet instrumented it: it has coverable lines and a percent.</summary>
+  /// <summary>The coverage tool instrumented it: it has coverable lines and a percent.</summary>
   public const string Measured = "measured";
 
   /// <summary>No report instrumented it, so nothing is known: never shown as 0%.</summary>
@@ -137,18 +136,18 @@ public static class CoverageStates
   /// <summary>A library with no C# source.</summary>
   public const string NoCode = "no-code";
 
-  /// <summary>A file a runsettings <c>ExcludeByFile</c> glob removes.</summary>
+  /// <summary>A file a settings <c>Sources/Exclude</c> pattern removes.</summary>
   public const string ExcludedByFile = "excluded-by-file";
 
-  /// <summary>A file with no instrumented lines whose source declares an <c>ExcludeByAttribute</c> attribute.</summary>
+  /// <summary>A file with no instrumented lines whose source declares an <c>Attributes/Exclude</c> attribute.</summary>
   public const string ExcludedByAttribute = "excluded-by-attribute";
 
-  /// <summary>A file of a measured library that coverlet found nothing to instrument in (declarations only, auto-properties).</summary>
+  /// <summary>A file of a measured library that the coverage tool found nothing to instrument in (declarations only, auto-properties).</summary>
   public const string NoCoverableLines = "no-coverable-lines";
 
   /// <summary>
   /// The state of an inventory file: measured if it has coverable lines; else
-  /// excluded by a file glob; else unmeasured if its library was not measured;
+  /// excluded by a source pattern; else unmeasured if its library was not measured;
   /// else excluded by an attribute its source declares; else it has nothing to cover.
   /// </summary>
   public static string OfFile(bool hasLines, string excludedByFile, string excludeAttributes, bool libraryMeasured) =>

@@ -1,0 +1,13 @@
+[
+  {
+    "RunId": "lib",
+    "Entry": "Pkg.Tests",
+    "Package": "Pkg",
+    "IsTarget": true,
+    "ZeroHit": true,
+    "LinesValid": 10,
+    "LinesCovered": 0,
+    "Files": 1,
+    "Classes": 1
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "AssemblyName": "Pkg",
+    "RelativePath": "A.cs",
+    "TotalLines": 20,
+    "RepoPath": "src/core/Pkg/A.cs",
+    "ExcludedByFile": "",
+    "ExcludeAttributes": "",
+    "InSource": true,
+    "ReportedMaxLine": 21
+  },
+  {
+    "AssemblyName": "Pkg",
+    "RelativePath": "B.cs",
+    "TotalLines": 20,
+    "RepoPath": "src/core/Pkg/B.cs",
+    "ExcludedByFile": "",
+    "ExcludeAttributes": "",
+    "InSource": true,
+    "ReportedMaxLine": 0
+  },
+  {
+    "AssemblyName": "Pkg",
+    "RelativePath": "Obj.cs",
+    "TotalLines": 20,
+    "RepoPath": "src/core/Pkg/Obj.cs",
+    "ExcludedByFile": ".*[\\\\/]obj[\\\\/].*\\.cs$",
+    "ExcludeAttributes": "",
+    "InSource": true,
+    "ReportedMaxLine": 0
+  }
+]

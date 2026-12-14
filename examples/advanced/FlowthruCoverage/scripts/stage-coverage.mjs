@@ -23,16 +23,27 @@
  * A run is refused unless it passed, finished, was not filtered, and (for the
  * library run) measured the complete library test set. An examples run is
  * refused unless it shares the library run's commit, working-tree state,
- * configuration, collector and coverage settings. The same rules are checked
- * again inside the flow, at pre-flight, on what was staged.
+ * configuration, coverage tool and coverage settings. A report is refused if
+ * it changed after the run or its totals disagree with the manifest. The flow
+ * checks the rules again, at pre-flight, on what was staged.
+ *
+ * Staging also writes, into each staged item, the facts the flow's checks
+ * need to judge that item alone: every entry carries its own commit and build
+ * id beside the staged run's; every project says whether the run had to
+ * measure it, whether it did, and its declared skip (read from the example's
+ * appsettings.json); every source file carries the highest line any report
+ * instruments in it, and a reported path that is no source file gets a row
+ * of its own.
  *
  * What is staged (see the example's README):
- *   staged.json        the run record: run ids, commit, tree state, runsettings
+ *   staged.json        the run record: run ids, commit, tree state, coverage tool and settings
  *   entries.csv        one row per measured test project or example
  *   packages.csv       one row per (entry, instrumented assembly)
  *   projects.csv       the solution's projects, from Flowthru.slnx and csproj files
  *   src_inventory.csv  every src/**.cs file at the measured commit, with its owner
  *   coverage/<Name>.xml  each entry's Cobertura report, byte-identical to the run's
+ *                        (none for an accepted empty report: a test project
+ *                        whose target has no code)
  */
 
 import { createHash } from 'node:crypto';
@@ -55,14 +66,17 @@ import {
   STAGED_SCHEMA,
   attributeNames,
   attributeUses,
+  buildId,
   countLines,
   excludedBy,
-  globToRegExp,
   libraryRunProblems,
   ownerOf,
   pairingProblems,
   projectManifest,
+  reportTotals,
+  reportedMaxLines,
   runProblems,
+  sourcePatterns,
   toCsv,
   treeMode,
 } from './stage-lib.mjs';
@@ -71,6 +85,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const EXAMPLE_DIR = resolve(HERE, '..');
 const ROOT = resolve(EXAMPLE_DIR, '../../..');
 const DEFAULT_DEST = join(EXAMPLE_DIR, 'Data', '_01_Raw', 'Staged');
+const APPSETTINGS = join(EXAMPLE_DIR, 'appsettings.json');
+
+/** Test projects no coverage run measures, with their reasons, from the example's configuration. */
+function declaredSkips() {
+  const settings = JSON.parse(readFileSync(APPSETTINGS, 'utf8'));
+  return settings?.Flowthru?.Flows?.Coverage?.InputContract?.DeclaredSkips ?? {};
+}
 
 function die(lines) {
   const list = Array.isArray(lines) ? lines : [lines];
@@ -212,6 +233,7 @@ function sha256File(path) {
 }
 
 function runRecord(m) {
+  const tool = m.toolchain?.coverage_tool ?? {};
   return {
     RunId: m.run_id,
     Status: m.status,
@@ -223,7 +245,10 @@ function runRecord(m) {
     DiffSha256: m.repo.diff_sha256 ?? '',
     Configuration: m.invocation?.configuration ?? '',
     Build: m.invocation?.build ?? '',
-    CoverletCollector: [m.toolchain?.coverlet_collector ?? []].flat().join(','),
+    CoverageTool: tool.name ?? '',
+    CoverageToolVersion: [tool.version ?? []].flat().join(','),
+    Instrumentation: tool.instrumentation ?? '',
+    BuildId: buildId(m),
     DotnetSdk: m.toolchain?.dotnet_sdk ?? '',
     Filtered: !!m.invocation?.filtered,
     Filter: m.invocation?.filter ?? '',
@@ -233,6 +258,7 @@ function runRecord(m) {
     ExpectedLibraryProjects: m.scope?.expected_library_projects ?? [],
     UnselectedLibraryProjects: m.scope?.unselected_library_projects ?? [],
     SelectedExamples: m.scope?.selected_examples ?? [],
+    EmptyReportsAccepted: m.summary?.empty_reports_accepted ?? [],
     RunSettingsSha256: m.runsettings?.sha256 ?? '',
     GatedTiers: Object.entries(m.environment?.gated_tiers ?? {}).map(([name, t]) => ({
       Name: name,
@@ -241,7 +267,7 @@ function runRecord(m) {
   };
 }
 
-function entryRow(m, r, xmlFile) {
+function entryRow(m, r, xmlFile, staged) {
   const t = r.target;
   const c = r.coverage;
   const by = r.tests?.by_outcome ?? {};
@@ -251,9 +277,13 @@ function entryRow(m, r, xmlFile) {
   return {
     RunId: m.run_id,
     CommitSha: m.repo.commit,
+    StagedCommitSha: staged.commit,
+    BuildId: buildId(m),
+    StagedBuildId: staged.buildId,
     Kind: r.kind,
     Name: r.name,
     Csproj: r.csproj ?? '',
+    ProjectType: staged.projectType(r.name),
     Status: r.status,
     Errors: (r.errors ?? []).map((e) => e.code).join(';'),
     Warnings: (r.warnings ?? []).map((w) => w.code).join(';'),
@@ -264,6 +294,8 @@ function entryRow(m, r, xmlFile) {
     TargetLinesValid: t?.lines_valid ?? 0,
     TargetLinesCovered: t?.lines_covered ?? 0,
     TargetState: r.kind === 'example' ? 'example' : !t ? 'no-mirror-target' : !t.has_code ? 'target-has-no-code' : 'measured',
+    ProfilerInitialized: r.collector?.profiler_initialized === true,
+    EmptyReportAccepted: emptyAccepted(r),
     XmlFile: xmlFile,
     XmlSha256: c?.sha256 ?? '',
     LinesValid: c?.lines_valid ?? 0,
@@ -279,6 +311,11 @@ function entryRow(m, r, xmlFile) {
       .join(' | '),
     DurationS: r.duration_s ?? 0,
   };
+}
+
+/** Whether the runner accepted this entry's empty report (its target has no code). */
+function emptyAccepted(r) {
+  return (r.warnings ?? []).some((w) => w.code === 'empty-report-accepted');
 }
 
 function main() {
@@ -335,26 +372,6 @@ function main() {
   });
   const libraries = projects.filter((p) => p.ProjectType === 'Library');
 
-  // ── Source inventory at the measured tree ────────────────────────────────
-  const srcFiles = csFiles.filter((f) => f.startsWith('src/')).sort();
-  const scans = tree.scan(srcFiles, attributeNames(m.runsettings?.exclude_by_attribute));
-  const globs = String(m.runsettings?.exclude_by_file ?? '')
-    .split(',')
-    .map((g) => g.trim())
-    .filter(Boolean)
-    .map((glob) => ({ glob, re: globToRegExp(glob) }));
-  const inventory = srcFiles.map((repoPath) => {
-    const owner = ownerOf(repoPath, libraries);
-    return {
-      AssemblyName: owner?.AssemblyName ?? '',
-      RelativePath: owner ? repoPath.slice(owner.ProjectDir.length) : repoPath,
-      TotalLines: scans.get(repoPath).lines,
-      RepoPath: repoPath,
-      ExcludedByFile: excludedBy(repoPath, globs),
-      ExcludeAttributes: scans.get(repoPath).attributes,
-    };
-  });
-
   // ── Entries, packages and their XMLs ─────────────────────────────────────
   const stage = `${opts.dest}.tmp-${process.pid}`;
   rmSync(stage, { recursive: true, force: true });
@@ -364,12 +381,23 @@ function main() {
     ...m.results.filter((r) => r.kind === 'project').map((r) => ({ run: lib, r })),
     ...examples.results.map((r) => ({ run: examples.run, r })),
   ];
+  const typeOf = new Map(projects.map((p) => [p.AssemblyName, p.ProjectType]));
+  const staged = {
+    commit: m.repo.commit,
+    buildId: buildId(m),
+    projectType: (name) => typeOf.get(name) ?? '',
+  };
   const entries = [];
   const packages = [];
   const copyProblems = [];
+  const reported = new Map(); // repo path -> highest instrumented line in any report
   for (const { run, r } of chosen) {
+    if (emptyAccepted(r)) {
+      entries.push(entryRow(run.manifest, r, '', staged));
+      continue;
+    }
     const xmlFile = `${r.name}.xml`;
-    const from = join(run.dir, r.coverage.xml);
+    const from = join(run.dir, r.coverage?.xml ?? '<no report>');
     if (!existsSync(from)) {
       copyProblems.push(`${r.name}: ${from} is missing`);
       continue;
@@ -379,8 +407,19 @@ function main() {
       copyProblems.push(`${r.name}: ${from} changed after the run (sha256 ${sha}, manifest says ${r.coverage.sha256})`);
       continue;
     }
+    const xml = readFileSync(from, 'utf8');
+    const totals = reportTotals(xml);
+    for (const k of ['lines_valid', 'lines_covered', 'branches_valid', 'branches_covered']) {
+      if (totals[k] !== (r.coverage[k] ?? null))
+        copyProblems.push(`${r.name}: the report's ${k} is ${totals[k]}, the manifest says ${r.coverage[k]}`);
+    }
+    const source = r.coverage.sources_repo_relative?.length === 1 ? r.coverage.sources_repo_relative[0] : '';
+    for (const [file, line] of reportedMaxLines(xml)) {
+      const repoPath = source + file;
+      reported.set(repoPath, Math.max(reported.get(repoPath) ?? 0, line));
+    }
     copyFileSync(from, join(stage, 'coverage', xmlFile));
-    entries.push(entryRow(run.manifest, r, xmlFile));
+    entries.push(entryRow(run.manifest, r, xmlFile, staged));
     for (const p of r.coverage.packages ?? []) {
       packages.push({
         RunId: run.manifest.run_id,
@@ -400,7 +439,49 @@ function main() {
     die(copyProblems);
   }
 
+  // ── Projects: what the run had to measure, and did ────────────────────────
+  const skips = declaredSkips();
+  const measuredNames = new Set(entries.map((e) => e.Name));
+  const projectRows = projects.map((p) => ({
+    ...p,
+    CoverageExpected:
+      (p.InSolution && (p.ProjectType === 'LibraryTest' || p.ProjectType === 'IntegrationTest')) ||
+      (p.ProjectType === 'Example' && examples.source !== 'none'),
+    Measured: measuredNames.has(p.AssemblyName),
+    DeclaredSkip: skips[p.AssemblyName] ?? '',
+  }));
+  const unknownSkips = Object.keys(skips).filter((name) => !typeOf.has(name)).sort();
+
+  // ── Source inventory at the measured tree ────────────────────────────────
   const rs = m.runsettings ?? {};
+  const srcFiles = csFiles.filter((f) => f.startsWith('src/')).sort();
+  let attributes;
+  try {
+    attributes = attributeNames(rs.attribute_exclude);
+  } catch (e) {
+    rmSync(stage, { recursive: true, force: true });
+    die(e.message);
+  }
+  const scans = tree.scan(srcFiles, attributes);
+  const patterns = sourcePatterns(rs.source_exclude);
+  const inSource = new Set(srcFiles);
+  const fileRow = (repoPath, scan) => {
+    const owner = ownerOf(repoPath, libraries);
+    return {
+      AssemblyName: owner?.AssemblyName ?? '',
+      RelativePath: owner ? repoPath.slice(owner.ProjectDir.length) : repoPath,
+      TotalLines: scan?.lines ?? 0,
+      RepoPath: repoPath,
+      ExcludedByFile: excludedBy(join(ROOT, repoPath), patterns),
+      ExcludeAttributes: scan?.attributes ?? '',
+      InSource: !!scan,
+      ReportedMaxLine: reported.get(repoPath) ?? 0,
+    };
+  };
+  const inventory = [
+    ...srcFiles.map((repoPath) => fileRow(repoPath, scans.get(repoPath))),
+    ...[...reported.keys()].filter((p) => !inSource.has(p)).sort().map((p) => fileRow(p, null)),
+  ];
   const record = {
     Schema: STAGED_SCHEMA,
     StagedAt: new Date().toISOString(),
@@ -414,19 +495,25 @@ function main() {
     RunSettings: {
       Path: rs.path ?? '',
       Sha256: rs.sha256 ?? '',
-      Include: rs.include ?? '',
-      Exclude: rs.exclude ?? '',
-      ExcludeByAttribute: rs.exclude_by_attribute ?? '',
-      ExcludeByFile: rs.exclude_by_file ?? '',
-      UseSourceLink: rs.use_source_link ?? '',
-      SkipAutoProps: rs.skip_auto_props ?? '',
+      ModuleInclude: rs.module_include ?? [],
+      ModuleExclude: rs.module_exclude ?? [],
+      AttributeExclude: rs.attribute_exclude ?? [],
+      SourceExclude: rs.source_exclude ?? [],
+      MergeDefaults: Object.entries(rs.merge_defaults ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join('; '),
+      SkipAutoProperties: rs.skip_auto_properties === true,
+      DynamicManagedInstrumentation: rs.dynamic_managed_instrumentation === true,
+      StaticManagedInstrumentation: rs.static_managed_instrumentation !== false,
+      CollectFromChildProcesses: rs.collect_from_child_processes !== false,
     },
+    UnknownDeclaredSkips: unknownSkips,
   };
 
   writeFileSync(join(stage, 'staged.json'), JSON.stringify(record, null, 2) + '\n');
   writeFileSync(join(stage, 'entries.csv'), toCsv(entries));
   writeFileSync(join(stage, 'packages.csv'), toCsv(packages));
-  writeFileSync(join(stage, 'projects.csv'), toCsv(projects));
+  writeFileSync(join(stage, 'projects.csv'), toCsv(projectRows));
   writeFileSync(join(stage, 'src_inventory.csv'), toCsv(inventory));
 
   // ── Swap the staged directory in whole ───────────────────────────────────
@@ -455,7 +542,8 @@ function main() {
       `  commit        ${m.repo.commit}${m.repo.dirty ? ` + uncommitted changes (diff ${m.repo.diff_sha256.slice(0, 12)})` : ''}`,
       `  source tree   ${tree.mode === 'commit' ? 'read from the commit' : 'read from the working tree (matches the run)'}`,
       `  projects      ${projects.length} (${libraries.length} libraries)`,
-      `  src files     ${inventory.length}`,
+      `  src files     ${srcFiles.length}`,
+      `  empty reports ${entries.filter((e) => e.EmptyReportAccepted).map((e) => e.Name).join(', ') || 'none'} (accepted: target has no code)`,
       '',
     ].join('\n')
   );

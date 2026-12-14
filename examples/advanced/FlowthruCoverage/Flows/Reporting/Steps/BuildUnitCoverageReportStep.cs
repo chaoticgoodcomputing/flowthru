@@ -198,15 +198,21 @@ public static class BuildUnitCoverageReportStep
         + " |"
     );
     sb.AppendLine($"| Collected | {h.CollectedFrom} → {h.CollectedTo} |");
-    sb.AppendLine($"| Coverlet | collector {h.CoverletCollector}; {h.Toolchain} |");
-    sb.AppendLine($"| Runsettings | `{h.RunSettings.Path}` sha256 `{h.RunSettings.Sha256}` (rules in the appendix) |");
+    sb.AppendLine($"| Coverage tool | {h.CoverageTool}; {h.Toolchain} |");
+    sb.AppendLine($"| Settings | `{h.RunSettings.Path}` sha256 `{h.RunSettings.Sha256}` (rules in the appendix) |");
     sb.AppendLine(
       $"| Gated test tiers | ran: {(tiersOn.Count > 0 ? string.Join(", ", tiersOn) : "none")}; "
         + $"not configured: {(tiersOff.Count > 0 ? string.Join(", ", tiersOff) : "none")} |"
     );
     sb.AppendLine($"| Tests not run | {notRun} |");
     sb.AppendLine(
-      $"| Input contract | **{h.ContractVerdict}**: {h.ContractHeld} findings hold, {h.ContractBroken} do not |"
+      $"| Input contract | **{h.ContractVerdict}**: every contract check on the staged inputs passed |"
+    );
+    sb.AppendLine(
+      $"| Declared skips | {(h.DeclaredSkips.Count > 0 ? Cell(string.Join("; ", h.DeclaredSkips)) : "none")} |"
+    );
+    sb.AppendLine(
+      $"| Empty reports accepted | {(h.EmptyReportsAccepted.Count > 0 ? string.Join(", ", h.EmptyReportsAccepted) + " (target has no code, so its tests load nothing measured)" : "none")} |"
     );
 
     if (h.SkippedTests.Count > 0)
@@ -420,25 +426,30 @@ public static class BuildUnitCoverageReportStep
   {
     var sb = new StringBuilder();
     var rs = h.RunSettings;
-    sb.AppendLine("### Coverlet settings");
+    sb.AppendLine("### Coverage settings");
+    sb.AppendLine();
+    sb.AppendLine($"Measured by {h.CoverageTool}. Every pattern is a regular expression; module and source patterns match absolute paths.");
     sb.AppendLine();
     sb.AppendLine("| Setting | Value |");
     sb.AppendLine("|---|---|");
     sb.AppendLine($"| File | `{rs.Path}` |");
     sb.AppendLine($"| sha256 | `{rs.Sha256}` |");
-    sb.AppendLine($"| Include | `{Cell(rs.Include)}` |");
-    sb.AppendLine($"| Exclude | `{Cell(rs.Exclude)}` |");
-    sb.AppendLine($"| ExcludeByAttribute | `{Cell(rs.ExcludeByAttribute)}` |");
-    sb.AppendLine($"| ExcludeByFile | `{Cell(rs.ExcludeByFile)}` |");
-    sb.AppendLine($"| SkipAutoProps | `{rs.SkipAutoProps}` |");
-    sb.AppendLine($"| UseSourceLink | `{rs.UseSourceLink}` |");
+    sb.AppendLine($"| ModulePaths include | {Patterns(rs.ModuleInclude)} |");
+    sb.AppendLine($"| ModulePaths exclude | {Patterns(rs.ModuleExclude)} |");
+    sb.AppendLine($"| Attributes exclude | {Patterns(rs.AttributeExclude)} |");
+    sb.AppendLine($"| Sources exclude | {Patterns(rs.SourceExclude)} |");
+    sb.AppendLine($"| Built-in exclusion lists merged | `{rs.MergeDefaults}` |");
+    sb.AppendLine($"| SkipAutoProperties | `{rs.SkipAutoProperties}` |");
+    sb.AppendLine(
+      $"| Instrumentation | dynamic `{rs.DynamicManagedInstrumentation}`, static `{rs.StaticManagedInstrumentation}`, child processes `{rs.CollectFromChildProcesses}` |"
+    );
     sb.AppendLine();
 
     sb.AppendLine("### What each rule removed");
     sb.AppendLine();
     var uninstrumented = libraries.Where(l => l.State == CoverageStates.Unmeasured).Select(l => l.Library).ToList();
     sb.AppendLine(
-      "- **Include / Exclude** (assemblies): test assemblies, the coverage example and third-party assemblies are not instrumented by design. "
+      "- **ModulePaths** (assemblies): test assemblies, the coverage example and third-party assemblies are not instrumented by design. "
         + (uninstrumented.Count == 0
           ? "Every library with code was instrumented by at least one report."
           : $"Libraries no report instrumented: {string.Join(", ", uninstrumented)}.")
@@ -447,9 +458,9 @@ public static class BuildUnitCoverageReportStep
     var files = nodes.Where(n => n.Level == "File").ToList();
     var byGlob = files.Where(f => f.State == CoverageStates.ExcludedByFile).GroupBy(f => f.ExcludedBy).ToList();
     sb.AppendLine(
-      "- **ExcludeByFile**: "
+      "- **Sources exclude**: "
         + (byGlob.Count == 0
-          ? "no `src/` file at the measured commit matches any glob."
+          ? "no `src/` file at the measured commit matches any pattern."
           : string.Join("; ", byGlob.Select(g => $"`{g.Key}` removed {g.Count()} file(s): {string.Join(", ", g.Select(f => $"`{f.Id.Replace("::", "/")}`"))}")))
     );
 
@@ -457,15 +468,15 @@ public static class BuildUnitCoverageReportStep
     var whole = attributed.Where(f => f.State == CoverageStates.ExcludedByAttribute).ToList();
     var partial = attributed.Where(f => f.State == CoverageStates.Measured).ToList();
     sb.AppendLine(
-      $"- **ExcludeByAttribute**: {attributed.Count} file(s) apply an excluded attribute (found by a text match on the source). "
+      $"- **Attributes exclude**: {attributed.Count} file(s) apply an excluded attribute (found by a text match on the source). "
         + $"{whole.Count} have no coverable lines left and are reported as excluded, not uncovered; "
         + $"{partial.Count} keep other measured members (only the marked members are gone)."
     );
     foreach (var f in attributed.OrderBy(f => f.Id, StringComparer.Ordinal))
       sb.AppendLine($"  - `{f.Id.Replace("::", "/")}`: {f.ExcludedBy.Replace(";", ", ")} ({(f.State == CoverageStates.Measured ? $"partly; {Lines(f.TotalLines)} lines still measured" : "wholly excluded")})");
     sb.AppendLine(
-      $"- **SkipAutoProps = {rs.SkipAutoProps}**: auto-property accessors are not instrumented, so they are neither covered nor uncovered. "
-        + "Coverlet does not report which; files left with nothing else are counted as having no coverable lines."
+      $"- **SkipAutoProperties = {rs.SkipAutoProperties}**: auto-property accessors are not instrumented, so they are neither covered nor uncovered. "
+        + "The report does not say which; files left with nothing else are counted as having no coverable lines."
     );
     sb.AppendLine();
 
@@ -476,9 +487,9 @@ public static class BuildUnitCoverageReportStep
     else
     {
       sb.AppendLine(
-        $"An entry's report lists every Flowthru assembly in its output directory. One it loaded but never ran (zero hits, not its target) says nothing about any test, "
+        $"An entry's report lists every measured assembly its test process loaded. One it loaded but never ran (no covered line, not its target) says nothing about any test, "
           + $"so it is dropped ({h.Dropped.Where(d => d.Reason == FlattenCoberturaStep.ZeroHitNonTarget).Sum(d => d.Entries)} (entry, assembly) pairs); "
-          + "an entry whose target has no code measures nothing. Every drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`."
+          + "an entry whose target has no code measures nothing (its empty report is accepted and disclosed in the header). Every drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`."
       );
       sb.AppendLine();
       sb.AppendLine("| Assembly | Reason | Entries | Instrumented lines (per report) |");
@@ -512,7 +523,7 @@ public static class BuildUnitCoverageReportStep
     {
       sb.AppendLine(
         "A file compiled into several assemblies is counted once, under the library that owns it. Its lines leave the compiling library's count, "
-          + "and the compiling library's own tests' hits on them are peer coverage of the owner, so each library's lines and unit-covered lines are "
+          + "and the compiling library's own tests' runs of them are peer coverage of the owner, so each library's lines and unit-covered lines are "
           + "the runner's count of its target less these:"
       );
       sb.AppendLine();
@@ -523,8 +534,26 @@ public static class BuildUnitCoverageReportStep
           $"| {l.Library} | {Lines(l.LinkedInLines)} | {Lines(l.LinkedInCovered)} | {Lines(l.ManifestTargetCovered)} / {Lines(l.ManifestTargetLines)} | {Lines(l.UnitCovered)} / {Lines(l.Lines)} |"
         );
     }
+    sb.AppendLine();
+
+    sb.AppendLine("### Line and branch rules");
+    sb.AppendLine();
+    sb.AppendLine(
+      "- **Lines** are covered or not: the collector records whether each entry ran a line, never how often, so no figure here is an execution count. "
+        + "A line counts once per assembly, however many methods the report lists it under."
+    );
+    sb.AppendLine(
+      "- **Branches** are the collector's condition coverage per line (`condition-coverage`: taken of total), and its rules are not coverlet's, "
+        + "so branch percentages from runs before the switch to Microsoft Code Coverage are not comparable. It counts branches inside async lambdas, "
+        + "which coverlet lost, and the compiler-generated branches of async and iterator state machines, which coverlet filtered out; "
+        + "it does not count switch-expression dispatch or `await foreach` branches. Across all libraries the totals land close (75.5% against "
+        + "coverlet's 75.8% on the comparison run), but single libraries move both ways."
+    );
     return sb.ToString().TrimEnd();
   }
+
+  private static string Patterns(IReadOnlyList<string> patterns) =>
+    patterns.Count == 0 ? "none" : string.Join("<br>", patterns.Select(p => $"`{Cell(p)}`"));
 
 #if FUNIT_ENABLED
   /// <summary>FUnit tests for <see cref="BuildUnitCoverageReportStep"/>.</summary>

@@ -91,8 +91,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing.NUnit" Version="1.1.2" /> <!-- tracks current stable; revisit before publish -->
 
     <!-- Test infrastructure (NUnit + Test Sdk + coverage) -->
-    <PackageVersion Include="coverlet.collector" Version="6.0.2" /> <!-- tracks current stable; revisit before publish -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" /> <!-- tracks current stable; revisit before publish -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" /> <!-- also brings the coverage tool, Microsoft.CodeCoverage, at the same version (scripts/coverage-runner reads it from each restore graph). Keep it 18.x or later: 17.x's Linux coverage profiler needs libxml2.so.2 and silently reports nothing without it -->
     <PackageVersion Include="NUnit" Version="4.2.2" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="NUnit.Analyzers" Version="4.4.0" /> <!-- tracks current stable; revisit before publish -->
     <PackageVersion Include="NUnit3TestAdapter" Version="4.6.0" /> <!-- tracks current stable; revisit before publish -->

@@ -42,4 +42,20 @@ public partial record ProjectManifestEntry
 
   /// <summary>Whether its directory holds any C# source.</summary>
   public required bool HasCode { get; init; }
+
+  /// <summary>
+  /// Whether the staged run must measure it: every test project in the
+  /// solution (<c>LibraryTest</c>, <c>IntegrationTest</c>), and every
+  /// <c>Example</c> when examples are staged.
+  /// </summary>
+  public required bool CoverageExpected { get; init; }
+
+  /// <summary>Whether the staged run has an entry for it.</summary>
+  public required bool Measured { get; init; }
+
+  /// <summary>
+  /// Why no coverage run measures it, from <c>appsettings.json</c>
+  /// (<c>Flowthru:Flows:Coverage:InputContract:DeclaredSkips</c>); empty when not skipped.
+  /// </summary>
+  public required string DeclaredSkip { get; init; }
 }

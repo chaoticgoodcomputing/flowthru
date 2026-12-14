@@ -9,7 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing.NUnit" />
@@ -34,7 +33,7 @@
                       ReferenceOutputAssembly="true" />
     <!-- ReferenceOutputAssembly="true" so the codefix's symbols are resolvable
          in test code (e.g. CSharpCodeFixTest<FUnitDiagnosticAnalyzer, ...>) and
-         coverlet instruments it at test runtime. -->
+         the coverage profiler measures it at test runtime. -->
     <ProjectReference Include="$(RepoRoot)src/core/Flowthru.FUnit.SourceGenerators/Flowthru.FUnit.SourceGenerators.csproj"
                       ReferenceOutputAssembly="true" />
     <ProjectReference Include="$(RepoRoot)tests/helpers/Flowthru.Tests.Helpers/Flowthru.Tests.Helpers.csproj" />

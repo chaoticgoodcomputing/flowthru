@@ -8,7 +8,7 @@ TestResults/
 coverage/
 html/
 
-# Coverlet output formats
+# Coverage output formats
 coverage.cobertura.xml
 coverage.json
 coverage.info

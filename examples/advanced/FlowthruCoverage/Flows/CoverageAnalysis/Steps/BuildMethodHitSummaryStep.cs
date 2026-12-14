@@ -10,7 +10,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// <summary>
 /// Flattens the method coverage report into one <see cref="MethodHitSummaryRow"/>
 /// per method (one per overload). Coverage is the fraction of the method's
-/// coverable lines any entry ran; line hits are a secondary column. Rows are
+/// coverable lines any entry ran, with how many entries ran any of it. Rows are
 /// ordered by subgroup (Core → Extensions → Misc), then least covered first,
 /// then largest first.
 /// </summary>
@@ -61,8 +61,7 @@ public static class BuildMethodHitSummaryStep
         BranchesValid = m.BranchesValid,
         CombinedBranchesCovered = m.CombinedBranchesCovered,
         BranchPercent = CoverageDefinition.Percent(m.CombinedBranchesCovered, m.BranchesValid),
-        LineHits = m.LineHits,
-        ProjectHits = m.TestProjects.Count(p => p.CoveredLines > 0),
+        CoveringEntries = m.TestProjects.Count(p => p.CoveredLines > 0),
       };
       yield return (
         row,
@@ -117,6 +116,9 @@ public static class BuildMethodHitSummaryStep
         ProjectDir = "x/",
         InSolution = true,
         HasCode = true,
+        CoverageExpected = false,
+        Measured = false,
+        DeclaredSkip = "",
       };
 
     internal static List<PackageCoverageReport> Reports(params LineFact[] facts) =>
@@ -139,7 +141,7 @@ public static class BuildMethodHitSummaryStep
 
       Assert.That(row.Id, Is.EqualTo("Pkg.Ns.Foo.Bar()"));
       Assert.That((row.LineCount, row.CoveredLines, row.CoveredPercent, row.UnitCoveredLines, row.UnitPercent), Is.EqualTo((4, 2, (double?)50.0, 1, (double?)25.0)));
-      Assert.That((row.ProjectHits, row.Overloads, row.UncoveredOverloads, row.Subgroup), Is.EqualTo((2, 1, 0, "Core")));
+      Assert.That((row.CoveringEntries, row.Overloads, row.UncoveredOverloads, row.Subgroup), Is.EqualTo((2, 1, 0, "Core")));
       Assert.That(row.BranchPercent, Is.Null);
     }
 

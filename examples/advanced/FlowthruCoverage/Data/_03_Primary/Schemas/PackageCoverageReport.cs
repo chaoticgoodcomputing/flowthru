@@ -86,9 +86,6 @@ public partial record MethodCoverage
   /// <summary>Branches taken by the best entry on each line (a lower bound on the union).</summary>
   public required int CombinedBranchesCovered { get; init; }
 
-  /// <summary>Line executions, summed over lines and entries: volume, not coverage.</summary>
-  public required long LineHits { get; init; }
-
   /// <summary>Lines each entry ran.</summary>
   public required IReadOnlyList<TestProjectHits> TestProjects { get; init; }
 }

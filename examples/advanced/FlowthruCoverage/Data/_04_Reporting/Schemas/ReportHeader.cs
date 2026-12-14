@@ -5,7 +5,7 @@ namespace FlowthruCoverage.Data._04_Reporting.Schemas;
 
 /// <summary>
 /// What every report says about where its numbers came from: the run, the
-/// commit and tree, the coverlet settings, the test tiers that did not run, the
+/// commit and tree, the coverage tool and settings, the test tiers that did not run, the
 /// input contract's verdict, and what was dropped. The markdown report, the
 /// heatmap and the icicles print it; the CSVs carry <see cref="RunId"/> per row
 /// and sit beside it (<c>report_header.json</c>).
@@ -40,13 +40,13 @@ public partial record ReportHeader
   /// <summary>When collection finished.</summary>
   public required string CollectedTo { get; init; }
 
-  /// <summary>The coverlet collector version.</summary>
-  public required string CoverletCollector { get; init; }
+  /// <summary>The coverage tool, its version and how it instrumented: <c>Microsoft Code Coverage 18.13.0 (dynamic)</c>.</summary>
+  public required string CoverageTool { get; init; }
 
   /// <summary>The .NET SDK and build configuration.</summary>
   public required string Toolchain { get; init; }
 
-  /// <summary>The coverlet settings (hash and rules).</summary>
+  /// <summary>The coverage settings (hash and rules).</summary>
   public required CoverageRunSettings RunSettings { get; init; }
 
   /// <summary>Environment-gated test tiers and whether each could run.</summary>
@@ -55,14 +55,18 @@ public partial record ReportHeader
   /// <summary>Tests that did not run, by entry and reason.</summary>
   public required IReadOnlyList<SkippedTests> SkippedTests { get; init; }
 
-  /// <summary><c>passed</c>, <c>passed with warnings</c> or <c>failed</c>.</summary>
+  /// <summary>
+  /// <c>passed</c> or <c>passed with warnings</c>. A staged run that breaks
+  /// the contract stops the flow at the raw items' checks, so no report says
+  /// <c>failed</c>.
+  /// </summary>
   public required string ContractVerdict { get; init; }
 
-  /// <summary>Contract findings that hold.</summary>
-  public required int ContractHeld { get; init; }
+  /// <summary>Solution test projects no coverage run measures, as <c>name: reason</c>.</summary>
+  public required IReadOnlyList<string> DeclaredSkips { get; init; }
 
-  /// <summary>Contract findings that don't.</summary>
-  public required int ContractBroken { get; init; }
+  /// <summary>Entries whose empty report was accepted because their target has no code.</summary>
+  public required IReadOnlyList<string> EmptyReportsAccepted { get; init; }
 
   /// <summary>Everything a reader must know before trusting a number, most serious first.</summary>
   public required IReadOnlyList<string> Warnings { get; init; }
@@ -122,7 +126,7 @@ public partial record ReportBanner
   /// <summary>Whether the measured tree had uncommitted changes.</summary>
   public required bool Dirty { get; init; }
 
-  /// <summary><c>passed</c>, <c>passed with warnings</c> or <c>failed</c>.</summary>
+  /// <summary><c>passed</c> or <c>passed with warnings</c>.</summary>
   public required string ContractVerdict { get; init; }
 
   /// <summary><see cref="ReportHeader.Banner"/>.</summary>

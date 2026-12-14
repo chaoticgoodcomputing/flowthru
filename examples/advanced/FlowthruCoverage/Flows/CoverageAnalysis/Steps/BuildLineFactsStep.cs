@@ -10,7 +10,8 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
 /// Builds the canonical fact table: one <see cref="LineFact"/> per coverable line
-/// of each library, with its unit, integration and peer hits and the entries
+/// of each library, with whether its unit entry ran it, how many example and
+/// peer entries did, and the entries
 /// that ran it (see <see cref="CoverageDefinition"/>). Also writes, for each
 /// library's unit entry, the run manifest's count of its target assembly and
 /// the linked-source lines that count leaves to another library, so the report
@@ -21,7 +22,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// A library's unit entry is the measured test project whose declared target
 /// (from the run manifest) is the library; there is at most one. A line is
 /// unit-covered only when that entry ran it in the library's own assembly; its
-/// hits on another assembly's copy of a linked file are peer hits.
+/// runs of another assembly's copy of a linked file are peer coverage.
 /// </para>
 /// <para>
 /// Lines are keyed by (owner, repo path, line), so a linked source counts once,
@@ -33,6 +34,7 @@ public static class BuildLineFactsStep
 {
   public static Func<
     (
+      CoverageRunRecord,
       IEnumerable<MethodLineRow>,
       IEnumerable<CoverageEntryRow>,
       IEnumerable<ProjectManifestEntry>,
@@ -43,7 +45,7 @@ public static class BuildLineFactsStep
   {
     return inputs =>
     {
-      var (input, entryRows, manifest, inventory) = inputs;
+      var (run, input, entryRows, manifest, inventory) = inputs;
       var rows = input.ToList();
       var libraries = manifest
         .Where(p => p.ProjectType == "Library")
@@ -53,7 +55,7 @@ public static class BuildLineFactsStep
       var unitEntries = UnitEntries(entries, libraries);
       var unitOf = unitEntries.ToDictionary(kv => kv.Key, kv => kv.Value.Name, StringComparer.Ordinal);
       var relative = inventory.ToDictionary(i => i.RepoPath, i => i.RelativePath, StringComparer.Ordinal);
-      var runId = entries.FirstOrDefault(e => e.Kind == "project")?.RunId ?? entries.FirstOrDefault()?.RunId ?? "";
+      var runId = run.LibraryRun.RunId;
 
       var facts = rows.Where(r => libraries.Contains(r.FileOwner))
         .GroupBy(r => (r.FileOwner, r.RepoPath, r.LineNumber))
@@ -74,7 +76,7 @@ public static class BuildLineFactsStep
           g =>
           {
             var lines = g.GroupBy(r => (r.RepoPath, r.LineNumber)).ToList();
-            return (Lines: lines.Count, Covered: lines.Count(l => l.Any(r => r.Hits > 0)));
+            return (Lines: lines.Count, Covered: lines.Count(l => l.Any(r => r.Covered)));
           },
           StringComparer.Ordinal
         );
@@ -123,7 +125,9 @@ public static class BuildLineFactsStep
 
   private static LineFact Fact(string runId, string library, string relativePath, string unitEntry, List<MethodLineRow> rows)
   {
-    long unit = 0, integration = 0, peer = 0;
+    var unit = false;
+    var integration = new HashSet<string>(StringComparer.Ordinal);
+    var peer = new HashSet<string>(StringComparer.Ordinal);
     int branchesValid = 0, unitBranches = 0, integrationBranches = 0, peerBranches = 0;
     var assemblies = new SortedSet<string>(StringComparer.Ordinal);
     var coveredBy = new SortedSet<string>(StringComparer.Ordinal);
@@ -131,25 +135,27 @@ public static class BuildLineFactsStep
     {
       assemblies.Add(r.SrcPackage);
       branchesValid = Math.Max(branchesValid, r.BranchesValid);
-      if (r.Hits > 0)
+      if (r.Covered)
         coveredBy.Add(r.TestProject);
       if (r.EntryKind == "example")
       {
-        integration += r.Hits;
+        if (r.Covered)
+          integration.Add(r.TestProject);
         integrationBranches = Math.Max(integrationBranches, r.BranchesCovered);
       }
       else if (r.TestProject == unitEntry && r.SrcPackage == library)
       {
-        unit += r.Hits;
+        unit |= r.Covered;
         unitBranches = Math.Max(unitBranches, r.BranchesCovered);
       }
       else
       {
-        peer += r.Hits;
+        if (r.Covered)
+          peer.Add(r.TestProject);
         peerBranches = Math.Max(peerBranches, r.BranchesCovered);
       }
     }
-    // Coverlet reports each line under one method; order makes the pick deterministic if it ever doesn't.
+    // A report lists each line under one method; order makes the pick deterministic if it ever doesn't.
     var owner = rows.MinBy(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature), OwnerOrder.Instance)!;
     return new LineFact
     {
@@ -164,9 +170,9 @@ public static class BuildLineFactsStep
       CompilerGenerated = rows.Any(r => r.IsCompilerGenerated),
       Assemblies = string.Join('|', assemblies),
       UnitEntry = unitEntry,
-      UnitHits = unit,
-      IntegrationHits = integration,
-      PeerHits = peer,
+      UnitCovered = unit,
+      IntegrationEntries = integration.Count,
+      PeerEntries = peer.Count,
       BranchesValid = branchesValid,
       UnitBranchesCovered = unitBranches,
       IntegrationBranchesCovered = integrationBranches,
@@ -197,7 +203,7 @@ public static class BuildLineFactsStep
       string entry,
       string assembly,
       int line,
-      long hits,
+      int hits,
       string owner = "Pkg",
       string file = "src/core/Pkg/A.cs",
       int branchesValid = 0,
@@ -223,7 +229,7 @@ public static class BuildLineFactsStep
         FoldedFromClass = owner + ".A",
         FoldedFromMethod = method,
         LineNumber = line,
-        Hits = (int)hits,
+        Covered = hits > 0,
         BranchesCovered = branchesCovered,
         BranchesValid = branchesValid,
       };
@@ -233,9 +239,13 @@ public static class BuildLineFactsStep
       {
         RunId = "lib",
         CommitSha = "c",
+        StagedCommitSha = "c",
+        BuildId = "b",
+        StagedBuildId = "b",
         Kind = name.StartsWith("Ex", StringComparison.Ordinal) ? "example" : "project",
         Name = name,
         Csproj = "",
+        ProjectType = name.StartsWith("Ex", StringComparison.Ordinal) ? "Example" : "LibraryTest",
         Status = "ok",
         Errors = "",
         Warnings = "",
@@ -248,6 +258,8 @@ public static class BuildLineFactsStep
         TargetState = name.StartsWith("Ex", StringComparison.Ordinal) ? "example"
           : name.EndsWith(".Tests", StringComparison.Ordinal) ? "measured"
           : "no-mirror-target",
+        ProfilerInitialized = true,
+        EmptyReportAccepted = false,
         XmlFile = name + ".xml",
         XmlSha256 = "",
         LinesValid = 1,
@@ -272,6 +284,9 @@ public static class BuildLineFactsStep
         ProjectDir = $"src/core/{name}/",
         InSolution = true,
         HasCode = hasCode,
+        CoverageExpected = false,
+        Measured = false,
+        DeclaredSkip = "",
       };
 
     internal static SrcInventoryEntry File(string owner, string relative, int lines = 50, string excludedByFile = "", string attributes = "") =>
@@ -283,6 +298,8 @@ public static class BuildLineFactsStep
         RepoPath = $"src/core/{owner}/{relative}",
         ExcludedByFile = excludedByFile,
         ExcludeAttributes = attributes,
+        InSource = true,
+        ReportedMaxLine = 0,
       };
 
     private (List<LineFact> Facts, List<UnitReconciliationRow> Reconciliation) Build(
@@ -293,7 +310,13 @@ public static class BuildLineFactsStep
     {
       var (facts, reconciliation) = Invoke(
         BuildLineFactsStep.Create(),
-        (rows, entries, libraries.Select(l => Library(l)).ToArray(), new[] { File("Pkg", "A.cs"), File("Peer", "B.cs") })
+        (
+          Data.Catalog.Fixtures.Record(),
+          rows,
+          entries,
+          libraries.Select(l => Library(l)).ToArray(),
+          new[] { File("Pkg", "A.cs"), File("Peer", "B.cs") }
+        )
       );
       return (facts.ToList(), reconciliation.ToList());
     }
@@ -309,8 +332,8 @@ public static class BuildLineFactsStep
       );
 
       Assert.That(
-        facts.Select(f => (f.LineNumber, f.UnitHits, f.IntegrationHits, f.PeerHits, f.CoveredBy)),
-        Is.EqualTo(new[] { (1, 2L, 0L, 0L, "Pkg.Tests"), (2, 0L, 3L, 0L, "Ex"), (3, 0L, 0L, 4L, "Peer.Tests"), (4, 0L, 0L, 0L, "") })
+        facts.Select(f => (f.LineNumber, f.UnitCovered, f.IntegrationEntries, f.PeerEntries, f.CoveredBy)),
+        Is.EqualTo(new[] { (1, true, 0, 0, "Pkg.Tests"), (2, false, 1, 0, "Ex"), (3, false, 0, 1, "Peer.Tests"), (4, false, 0, 0, "") })
       );
       Assert.That(facts.All(f => f.UnitEntry == "Pkg.Tests"));
     }
@@ -327,7 +350,7 @@ public static class BuildLineFactsStep
       );
 
       var linked = facts.Single(f => f.Library == "Pkg");
-      Assert.That((linked.Assemblies, linked.UnitHits, linked.PeerHits), Is.EqualTo(("Peer|Pkg", 0L, 5L)));
+      Assert.That((linked.Assemblies, linked.UnitCovered, linked.PeerEntries), Is.EqualTo(("Peer|Pkg", false, 1)));
       var peer = reconciliation.Single(r => r.Library == "Peer");
       Assert.That((peer.LinkedInLines, peer.LinkedInCovered), Is.EqualTo((1, 1)));
       Assert.That(reconciliation.Single(r => r.Library == "Pkg").LinkedInLines, Is.EqualTo(0));

@@ -16,6 +16,15 @@ public partial record CoverageEntryRow
   /// <summary>The commit that run measured.</summary>
   public required string CommitSha { get; init; }
 
+  /// <summary>The commit of the staged run record; every entry's <see cref="CommitSha"/> must equal it.</summary>
+  public required string StagedCommitSha { get; init; }
+
+  /// <summary>The <see cref="CoverageRunInfo.BuildId"/> of the run the entry came from.</summary>
+  public required string BuildId { get; init; }
+
+  /// <summary>The library run's build id; every entry's <see cref="BuildId"/> must equal it.</summary>
+  public required string StagedBuildId { get; init; }
+
   /// <summary><c>project</c> (a test project) or <c>example</c> (an example shard).</summary>
   public required string Kind { get; init; }
 
@@ -24,6 +33,12 @@ public partial record CoverageEntryRow
 
   /// <summary>Repo-relative csproj of the test project; empty for examples.</summary>
   public required string Csproj { get; init; }
+
+  /// <summary>
+  /// The project type of the entry's project in the solution (<c>LibraryTest</c>,
+  /// <c>IntegrationTest</c>, <c>Example</c>), or empty when no project of that name exists.
+  /// </summary>
+  public required string ProjectType { get; init; }
 
   /// <summary>The runner's verdict: <c>ok</c> or <c>error</c>. Only <c>ok</c> entries are measurements.</summary>
   public required string Status { get; init; }
@@ -59,22 +74,32 @@ public partial record CoverageEntryRow
   /// </summary>
   public required string TargetState { get; init; }
 
-  /// <summary>The entry's staged XML, relative to the staged <c>coverage/</c> directory.</summary>
+  /// <summary>Whether the coverage profiler attached to the test process (the runner found no failure message).</summary>
+  public required bool ProfilerInitialized { get; init; }
+
+  /// <summary>
+  /// Whether the runner accepted an empty report for this entry: only for a
+  /// test project whose target has no code, which may load no measured
+  /// assembly. Such an entry has no staged XML.
+  /// </summary>
+  public required bool EmptyReportAccepted { get; init; }
+
+  /// <summary>The entry's staged XML, relative to the staged <c>coverage/</c> directory; empty for an accepted empty report.</summary>
   public required string XmlFile { get; init; }
 
   /// <summary>sha256 of the XML as the run wrote it; staging verified the copy against it.</summary>
   public required string XmlSha256 { get; init; }
 
-  /// <summary>Coverlet's root <c>lines-valid</c>.</summary>
+  /// <summary>The report's root <c>lines-valid</c> (unique file and line pairs, per assembly, summed).</summary>
   public required int LinesValid { get; init; }
 
-  /// <summary>Coverlet's root <c>lines-covered</c>.</summary>
+  /// <summary>The report's root <c>lines-covered</c>.</summary>
   public required int LinesCovered { get; init; }
 
-  /// <summary>Coverlet's root <c>branches-valid</c>.</summary>
+  /// <summary>The report's root <c>branches-valid</c>.</summary>
   public required int BranchesValid { get; init; }
 
-  /// <summary>Coverlet's root <c>branches-covered</c>.</summary>
+  /// <summary>The report's root <c>branches-covered</c>.</summary>
   public required int BranchesCovered { get; init; }
 
   /// <summary>The XML's <c>&lt;source&gt;</c>, repo-relative; class filenames are relative to it.</summary>

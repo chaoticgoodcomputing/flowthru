@@ -1,0 +1,35 @@
+[
+  {
+    "RunId": "lib",
+    "Entry": "Pkg.Tests",
+    "Package": "Pkg",
+    "IsTarget": true,
+    "ZeroHit": false,
+    "LinesValid": 10,
+    "LinesCovered": 8,
+    "Files": 1,
+    "Classes": 1
+  },
+  {
+    "RunId": "lib",
+    "Entry": "Pkg.Tests",
+    "Package": "Core",
+    "IsTarget": false,
+    "ZeroHit": false,
+    "LinesValid": 10,
+    "LinesCovered": 8,
+    "Files": 1,
+    "Classes": 1
+  },
+  {
+    "RunId": "lib",
+    "Entry": "Ex",
+    "Package": "Pkg",
+    "IsTarget": false,
+    "ZeroHit": false,
+    "LinesValid": 10,
+    "LinesCovered": 8,
+    "Files": 1,
+    "Classes": 1
+  }
+]

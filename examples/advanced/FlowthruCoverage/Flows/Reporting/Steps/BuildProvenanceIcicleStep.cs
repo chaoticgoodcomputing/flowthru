@@ -66,7 +66,6 @@ public static class BuildProvenanceIcicleStep
             BranchesValid = c.BranchesValid,
             UnitBranchesCovered = c.UnitBranches,
             CombinedBranchesCovered = c.CombinedBranches,
-            LineHits = c.LineHits,
             UnitMeasured = library.UnitState == CoverageStates.Measured,
             IntegrationMeasured = library.IntegrationState == CoverageStates.Measured,
           };
@@ -184,8 +183,7 @@ public static class BuildProvenanceIcicleStep
             n.UnitBranchesCovered,
             0,
             n.CombinedBranchesCovered,
-            0,
-            n.LineHits
+            0
           )
         )
     );

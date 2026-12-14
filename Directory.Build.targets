@@ -44,11 +44,13 @@
     Coverage is NOT wired into test projects here. A plain `dotnet test` or
     `nx test` runs tests only. Coverage comes from one place, the coverage
     runner (scripts/coverage-runner/run.mjs, `nx run tests:test:coverage`), which
-    runs each test project against a private copy of its output with
-    coverlet.runsettings passed explicitly. A default RunSettingsFilePath used
-    to make every test run instrument the shared dist/ output in place, so two
-    concurrent runs (any session, any tool) corrupted each other's coverage
-    and left unlabelled XMLs to accumulate under TestResults/.
+    runs each test project under Microsoft Code Coverage with
+    coverage.runsettings passed explicitly. That file pins dynamic
+    instrumentation (in memory, as the test process loads each assembly), so
+    the shared dist/ output is never rewritten and a coverage run can't
+    corrupt a concurrent test run. A default RunSettingsFilePath used to make
+    every test run collect coverage, leaving unlabelled XMLs to accumulate
+    under TestResults/.
   -->
 
 </Project>

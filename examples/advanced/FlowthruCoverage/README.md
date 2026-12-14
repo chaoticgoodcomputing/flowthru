@@ -8,7 +8,7 @@ Flowthru is the analytical workload analyzing itself here. This pipeline reads t
 This project:
 
 - Reads one declared run of the repo's [coverage runner](../../../scripts/coverage-runner/run.mjs), staged by [`stage-coverage.mjs`](./scripts/stage-coverage.mjs): the run's Cobertura reports, its manifest, the solution's projects and the `src/` inventory at the measured commit.
-- Runs a `Coverage` Flow (C# Steps) that first verifies the staged run against a coverage input contract, then flattens Cobertura XML to row form keyed by repo-relative path, folds compiler-generated code into the methods it was written in, and builds the canonical line-level fact table (`line_facts.csv`) that every figure downstream counts, plus method-level summaries.
+- Checks the staged run against a coverage input contract (checks on the raw catalog items, before any step), then runs a `Coverage` Flow (C# Steps) that flattens Cobertura XML to row form keyed by repo-relative path, folds compiler-generated code into the methods it was written in, and builds the canonical line-level fact table (`line_facts.csv`) that every figure downstream counts, plus method-level summaries.
 - Runs a `Reporting` Flow (mixed C# + Python) that builds the run header and the per-library coverage table, lays out the heatmap by each test project's declared target, renders a Plotly heatmap (Python) and per-library provenance icicle SVGs (Python), produces two forms of uncovered-method audit, and templates a Markdown work-queue from a checked-in `.md` template.
 - Runs on demand via `nx run FlowthruCoverage:run`, not gated into CI — the artifacts surface the *state* of coverage for the team to act on, not pass/fail.
 
@@ -24,7 +24,7 @@ node scripts/coverage-runner/run.mjs --projects default --examples all  # one co
 nx run FlowthruCoverage:run                                            # stage that run, then run the analysis
 ```
 
-`nx run FlowthruCoverage:run:with-tests` does the last two in one go. A full run takes a while (every test project and every example, each under coverlet); the analysis then takes about a minute.
+`nx run FlowthruCoverage:run:with-tests` does the last two in one go. A full run takes a while (every test project and every example, each under Microsoft Code Coverage); the analysis then takes about a minute.
 
 No coverage is committed. The reports always describe one run, at one commit, and say which (see [Input selection](#input-selection) below).
 
@@ -38,18 +38,18 @@ node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run <run-id
 node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run <lib-run> --examples-run <examples-run>
 ```
 
-It reads the run's `manifest.json` and refuses, listing every reason, a run that failed, didn't finish, was filtered, or didn't measure every library test project. Examples come from the same run when it measured them. A separate examples run is accepted only if it measured the same commit and the same working tree, with the same configuration, collector and runsettings; anything else is refused rather than mixed. With no examples, integration coverage is reported as not measured, never as zero.
+It reads the run's `manifest.json` and refuses, listing every reason, a run that failed, didn't finish, was filtered, or didn't measure every library test project. Examples come from the same run when it measured them. A separate examples run is accepted only if it measured the same commit and the same working tree, with the same configuration, coverage tool and settings; anything else is refused rather than mixed. A report that changed after the run, or whose totals differ from the manifest's, is refused too. With no examples, integration coverage is reported as not measured, never as zero.
 
 It stages:
 
 | File | What |
 | --- | --- |
-| `staged.json` | which run(s), commit, tree state, runsettings (hash, include/exclude filters), gated test tiers |
-| `entries.csv` | one row per test project or example: status, declared target, totals, tests that did not run and why |
-| `packages.csv` | one row per (entry, instrumented assembly): lines, hits, whether it is the entry's target |
-| `coverage/<Entry>.xml` | each entry's Cobertura report, verified against the manifest's sha256 |
-| `projects.csv` | the solution's projects (from `Flowthru.slnx` and the csproj files at the commit) |
-| `src_inventory.csv` | every `.cs` under `src/` at the commit, with its owning project, exact line count and any `ExcludeByFile` glob that matches it |
+| `staged.json` | which run(s), commit, tree state, coverage tool and version, settings (hash and every rule), gated test tiers, accepted empty reports, declared skips that name no project |
+| `entries.csv` | one row per test project or example: status, commit and build id beside the staged run's, project type, declared target, whether the profiler attached, totals, tests that did not run and why |
+| `packages.csv` | one row per (entry, measured assembly): lines, lines covered, whether it is the entry's target |
+| `coverage/<Entry>.xml` | each entry's Cobertura report, verified against the manifest's sha256 and totals (none for an accepted empty report) |
+| `projects.csv` | the solution's projects (from `Flowthru.slnx` and the csproj files at the commit), whether the run had to measure each, whether it did, and its declared skip |
+| `src_inventory.csv` | every `.cs` under `src/` at the commit, with its owning project, exact line count, any `Sources/Exclude` pattern that matches it and the highest line any report instruments in it; plus a row for any reported path that is no source file |
 
 The project list and inventory are read from git at the measured commit, so they describe the code the run measured even if the working tree has moved on. A run that measured uncommitted changes to `src/` is staged only while the working tree still matches it.
 
@@ -57,21 +57,25 @@ To analyse a staged run kept elsewhere, point the flows at it: `FLOWTHRU_COVERAG
 
 ### The coverage input contract
 
-The flows refuse inputs that would make the numbers lie. Rules on a single input are checks on its catalog item, so they run at pre-flight, before any step; rules that compare inputs run in the `Coverage` flow's first two steps. Those write their findings (`run_scope_findings.csv`, `coverage_contract.csv` under `_02_Intermediate/Datasets/`), and the findings' checks fail the next step when it loads them, listing every violation in the run log:
+The flows refuse inputs that would make the numbers lie. Every rule is a check on one raw catalog item ([`Catalog.Raw.cs`](./Data/_01_Raw/Catalog.Raw.cs)), so it runs at pre-flight and again before the first step reads the item: a staged run that breaks the contract stops before any analysis, and the run log names the rule (the bracketed point that opens each check's message) and the offending rows. Where a rule relates two inputs, staging writes the facts it needs into the item the rule is about: each entry row carries its commit and build id beside the staged run's, each project says whether the run had to measure it, whether it did and its declared skip, and each source file carries the highest line any report instruments in it.
 
-| Rule | Where |
-| --- | --- |
-| one commit: every entry measured the staged commit, from a staged run | `CoverageRun`, `CoverageEntries` checks; `VerifyRunScope` |
-| one build: runs paired by tree and settings; each assembly has the same instrumented lines in every report | `CoverageRun` check; `VerifyCoverageXml` |
-| complete set: every library test project measured, every example measured when examples are staged, every solution test project measured or declared skipped, no entry outside the solution | `CoverageRun` checks; `VerifyRunScope` |
-| run status: runs passed, finished, unfiltered; every expected entry ok | `CoverageRun`, `CoverageEntries` checks; `VerifyRunScope` |
-| paths: no URL or absolute filenames; every covered file exists under `src/` at the commit, is owned by a library, and no line is past its end | `CoverageXmlFiles` checks; `VerifyCoverageXml` |
-| exclusions disclosed: the runsettings hash and filters are recorded and shared by every run | `CoverageRun` check; `VerifyRunScope` |
-| collection sanity: every report instruments something and hits its target (an example, anything); reports match the manifest's totals | `CoverageEntries`, `CoverageXmlFiles` checks; `VerifyCoverageXml` |
+| Point | Checked on | What it refuses |
+| --- | --- | --- |
+| `single-sha` | `CoverageRun`, `CoverageEntries` | runs or entries that measured another commit than the staged one |
+| `same-build` | `CoverageRun`, `CoverageEntries`, `CoverageXmlFiles` | runs or entries from another build (commit, tree, configuration, coverage tool and version, settings hash), or an assembly instrumented differently in two reports |
+| `complete-set` | `CoverageRun`, `ProjectManifest`, `CoverageEntries` | a run that skipped library test projects or examples, a solution test project neither measured nor declared skipped, an entry that is no test project or example of the solution |
+| `run-status` | `CoverageRun`, `CoverageEntries` | a run that failed, didn't finish or was filtered; an entry that didn't pass or was filtered |
+| `paths` | `CoverageXmlFiles`, `SrcInventory` | URL or absolute filenames, a report with more than one source directory, a reported file that is not under `src/` at the commit, is owned by no library, or has a line past its end |
+| `exclusions` | `CoverageRun` | settings or a coverage tool the run doesn't disclose; static instrumentation |
+| `xml-reconciles` | `CoverageXmlFiles` (and staging) | totals that don't count the report's own unique lines; staging also refuses a report whose sha256 or totals differ from the manifest's |
+| `collection` | `CoverageEntries`, `CoveragePackages`, `CoverageXmlFiles` | a profiler that never attached, a report with nothing instrumented (except the one accepted case below), a target with code its own tests never hit, an example that hit nothing |
+| `stale-skip` (warning) | `CoverageRun`, `ProjectManifest` | a declared skip that names no project, or a project the run measured |
 
-Declared skips live in `appsettings.json` under `Flowthru:Flows:Coverage:InputContract:DeclaredSkips`, each with its reason. A run from a dirty tree is accepted with a warning: staging verified what was measured, but no commit holds that code. Every judgement, holding or not, is written to `_02_Intermediate/Datasets/coverage_contract.csv`.
+The one empty report the contract accepts is a test project whose target has no code (the `Flowthru` umbrella package's tests): the profiler reports only assemblies a test loads, so its tests can honestly load none. The runner accepts it and says so (warning `empty-report-accepted`, `summary.empty_reports_accepted`), staging stages the entry without a report, and the report header lists it.
 
-Two kinds of coverage are read but not kept, and each drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`: assemblies an entry loaded but never ran (zero hits, not its target), and entries whose target has no code. A file compiled into several assemblies counts once, under the project that owns it.
+Declared skips live in `appsettings.json` under `Flowthru:Flows:Coverage:InputContract:DeclaredSkips`, each with its reason; staging reads them into `projects.csv`. A run from a dirty tree is accepted with a warning: staging verified what was measured, but no commit holds that code. Each check has an FUnit item test that breaks it, on a fixture under `Data/_01_Raw/Fixtures/contract/`.
+
+Two kinds of coverage are read but not kept, and each drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`: assemblies an entry loaded but never ran (no covered line, not its target), and entries whose target has no code. A file compiled into several assemblies counts once, under the project that owns it.
 
 The examples harness runs this example against a small committed fixture run (`Data/_01_Raw/Fixtures/staged-run/`, cut from a real run by [`make-fixture.mjs`](./scripts/make-fixture.mjs)) with its outputs under `.flowthru/fixture-run/`; set `FLOWTHRU_COVERAGE_INPUT=fixture` to do the same.
 
@@ -79,16 +83,18 @@ The examples harness runs this example against a small committed fixture run (`D
 
 Every percentage in every output is counted from one table, `_03_Primary/Datasets/line_facts.csv`, through one definition (`CoverageDefinition`):
 
-- A **coverable line** is a line of a library's source that coverlet instrumented in at least one entry. A file compiled into several assemblies counts once, under the library that owns it; the compiling library's own tests' hits on it count as peer coverage of the owner.
+- A **coverable line** is a line of a library's source that the coverage tool instrumented in at least one entry. A file compiled into several assemblies counts once, under the library that owns it; the compiling library's own tests' runs of it count as peer coverage of the owner.
+- A line is **covered or not**. Microsoft Code Coverage records whether an entry ran a line, never how often, so no output carries execution counts: line rows say `Covered`, line facts count the entries that ran a line, and method summaries count covering entries.
 - **Unit**: the library's unit entry — the test project the run manifest says targets it — ran the line in the library's own assembly. **Integration**: an example ran it. **Peer**: any other test project ran it. **Combined**: any of the three.
-- A percent is covered ÷ coverable lines, rounded to one decimal. Branch percents count coverlet's branches on those lines; unit branches are exact, combined branches take the best single entry per line (a lower bound).
-- Each library, file and kind of coverage is **measured** (with a percent), **excluded** by the runsettings (by file glob or by attribute; listed in the report's appendix), or **not measured** (no entry could have observed it). Not measured shows as `—` or grey, never as 0%.
+- A percent is covered ÷ coverable lines, rounded to one decimal. Branch percents count the tool's branches (its per-line `condition-coverage`) on those lines; unit branches are exact, combined branches take the best single entry per line (a lower bound).
+- **Branch rules changed with the coverage tool.** Microsoft Code Coverage counts branches inside async lambdas, which coverlet lost, and the compiler-generated branches of async and iterator state machines, which coverlet filtered out; it does not count switch-expression dispatch or `await foreach` branches. Across all libraries the totals land close (75.5% against coverlet's 75.8% on the comparison run), but single libraries move both ways, so branch percentages from before the switch are not comparable. The report's appendix says the same.
+- Each library, file and kind of coverage is **measured** (with a percent), **excluded** by the settings (by source pattern or by attribute; listed in the report's appendix), or **not measured** (no entry could have observed it). Not measured shows as `—` or grey, never as 0%.
 
 The `library_coverage.csv` catalog item checks that each library's unit figures equal the run manifest's count of the unit entry's target, less the linked-in lines, and that nothing unmeasured carries a percent.
 
 The headline outputs in [`Data/_04_Reporting/Datasets/`](./Data/_04_Reporting/Datasets/):
 
-- [`unit_coverage_report.md`](./Data/_04_Reporting/Datasets/unit_coverage_report.md) — the prescriptive work-queue. It opens with the run header (run id, commit and dirty flag, collection time, coverlet version, runsettings hash, gated test tiers and the tests that did not run, the contract verdict) and its warnings; then a scoreboard of line and branch coverage by unit, integration, peer and combined provenance; what was not measured; drill-downs for libraries below the unit threshold; cold spots and quick wins ranked by the fraction of each method's lines covered; and an appendix of the runsettings rules and what each removed, dropped assemblies, compiler-generated lines and linked sources.
+- [`unit_coverage_report.md`](./Data/_04_Reporting/Datasets/unit_coverage_report.md) — the prescriptive work-queue. It opens with the run header (run id, commit and dirty flag, collection time, coverage tool and version, settings hash, gated test tiers and the tests that did not run, the contract verdict, declared skips and accepted empty reports) and its warnings; then a scoreboard of line and branch coverage by unit, integration, peer and combined provenance; what was not measured; drill-downs for libraries below the unit threshold; cold spots and quick wins ranked by the fraction of each method's lines covered; and an appendix of the settings rules and what each removed, dropped assemblies, compiler-generated lines, linked sources, and the line and branch rules.
 - [`library_coverage.csv`](./Data/_04_Reporting/Datasets/library_coverage.csv) — one row per library: states, line and branch counts and percents by provenance, file states, and the manifest counts it reconciles with.
 - [`report_header.json`](./Data/_04_Reporting/Datasets/report_header.json) — the run header; the CSVs carry its run id per row.
 - [`coverage_heatmap.png`](./Data/_04_Reporting/Datasets/coverage_heatmap.png) — share of each library's coverable lines each test project or example ran; grey marks libraries no report instrumented and entries that measured nothing.
@@ -99,7 +105,7 @@ The headline outputs in [`Data/_04_Reporting/Datasets/`](./Data/_04_Reporting/Da
 
 > **Reminder:** the patterns below illustrate how a real analytical workload composes in Flowthru, **not** a template to clone. The XML schemas, project-naming conventions, RGB encoding scheme, and report layout are tuned to the Flowthru monorepo specifically.
 
-- **[Contract gates before analysis](./Flows/CoverageAnalysis/Steps/VerifyCoverageXmlStep.cs):** per-input rules are catalog item checks; cross-input rules are a gate Step that writes its findings, and the findings item carries `BeforeRead` checks, so a violation fails the next Step, the findings stay on disk to read, and nothing downstream runs. Each rule has an FUnit item test that breaks it.
+- **[A contract that is only catalog checks](./Data/_01_Raw/Catalog.Raw.cs):** every rule of the coverage input contract is a check on one raw item, run at pre-flight and before the item is read, so a bad staged run never reaches a Step. Rules that relate two inputs became checks on one because staging denormalizes the facts they compare into the item they judge (each entry carries the staged commit and build id). Each rule has an FUnit item test that breaks it with a JSON fixture.
 - **[Cobertura XML → flat row Schema](./Flows/CoverageAnalysis/Steps/FlattenCoberturaStep.cs):** the entire pipeline downstream of `FlattenCobertura` is Schema-to-Schema transformations over flat rows. The XML traversal happens exactly once, in one Step; every other Step composes by joining and projecting typed records. This is the analytical-pipeline reason to use Flowthru over an ad-hoc script — the XML never re-enters the picture.
 - **[Mixed C# + Python in one Reporting Flow](./Flows/Reporting/Steps/generate_coverage_heatmap.py):** the C# Steps build the data shape the visualizations need (`PivotCoverageRow`, `ProvenanceIcicleNode`); the Python Steps render the artifacts via Plotly. The seam is at the Catalog — C# writes a typed Item, Python reads it as a DataFrame via the same Arrow IPC bridge from [SpaceflightsPythonEFCore](../SpaceflightsPythonEFCore/).
 - **[Provenance icicle visualization with RGB encoding](./Flows/Reporting/Steps/BuildProvenanceIcicleStep.cs):** per library, render a hierarchical icicle (project → directory → file → method) where each tile's R/G/B channels independently encode unit-test coverage, integration coverage, and combined coverage, and tiles that were not measured are grey. This is the analytical shape ReportGenerator and CodeCov don't give you — it's why the dogfood exists.
@@ -120,7 +126,6 @@ flowchart TB
 
     %% External Data Inputs
     CoverageEntries[("CoverageEntries")]
-    CoverageInputContract{{"CoverageInputContract"}}
     CoveragePackages[("CoveragePackages")]
     CoverageRun[("CoverageRun")]
     CoverageXmlFiles[("CoverageXmlFiles")]
@@ -128,10 +133,6 @@ flowchart TB
     SrcInventory[("SrcInventory")]
 
     subgraph Coverage["Coverage"]
-        VerifyRunScope["VerifyRunScope"]
-        RunScopeFindings[("RunScopeFindings")]
-        VerifyCoverageXml["VerifyCoverageXml"]
-        CoverageContract[("CoverageContract")]
         FlattenCobertura["FlattenCobertura"]
         LineCoverage[("LineCoverage")]
         DroppedCoverage[("DroppedCoverage")]
@@ -160,26 +161,15 @@ flowchart TB
     end
 
     %% Edges
-    CoverageRun --> VerifyRunScope
-    CoverageEntries --> VerifyRunScope
-    ProjectManifest --> VerifyRunScope
-    CoverageInputContract --> VerifyRunScope
-    VerifyRunScope --> RunScopeFindings
-    CoverageXmlFiles --> VerifyCoverageXml
-    CoverageEntries --> VerifyCoverageXml
-    CoveragePackages --> VerifyCoverageXml
-    SrcInventory --> VerifyCoverageXml
-    RunScopeFindings --> VerifyCoverageXml
-    VerifyCoverageXml --> CoverageContract
     CoverageXmlFiles --> FlattenCobertura
     CoverageEntries --> FlattenCobertura
     CoveragePackages --> FlattenCobertura
     SrcInventory --> FlattenCobertura
-    CoverageContract --> FlattenCobertura
     FlattenCobertura --> LineCoverage
     FlattenCobertura --> DroppedCoverage
     LineCoverage --> FoldCompilerGenerated
     FoldCompilerGenerated --> MethodLineCoverage
+    CoverageRun --> BuildLineFacts
     MethodLineCoverage --> BuildLineFacts
     CoverageEntries --> BuildLineFacts
     ProjectManifest --> BuildLineFacts
@@ -199,7 +189,6 @@ flowchart TB
     LineFacts --> BuildLibraryCoverage
     UnitReconciliation --> BuildLibraryCoverage
     LineFacts --> BuildProvenanceIcicleCoverage
-    CoverageContract --> BuildReportHeader
     DroppedCoverage --> BuildReportHeader
     PackageCoverage --> ClassifyCoverage
     MethodHitSummary --> FilterUncoveredMethodHits
@@ -223,7 +212,6 @@ flowchart TB
     UnitCoverageReportTemplate[("UnitCoverageReportTemplate")]
 
     subgraph Coverage_us["Coverage"]
-        CoverageContract[("CoverageContract")]
         DroppedCoverage[("DroppedCoverage")]
         LineFacts[("LineFacts")]
         MethodHitSummary[("MethodHitSummary")]
@@ -266,7 +254,7 @@ flowchart TB
     %% Edges
     CoverageRun --> BuildReportHeader
     CoverageEntries --> BuildReportHeader
-    CoverageContract --> BuildReportHeader
+    ProjectManifest --> BuildReportHeader
     DroppedCoverage --> BuildReportHeader
     BuildReportHeader --> ReportHeader
     ReportHeader --> BuildReportBanner
@@ -316,6 +304,59 @@ FlowthruCoverage/
 ├── Data/
 │   ├── _01_Raw/
 │   │   ├── Fixtures/
+│   │   │   ├── contract/
+│   │   │   │   ├── coverage_entries/
+│   │   │   │   │   ├── duplicate_name.json
+│   │   │   │   │   ├── empty_report_target_with_code.json
+│   │   │   │   │   ├── errored_entry.json
+│   │   │   │   │   ├── example_hit_nothing.json
+│   │   │   │   │   ├── filtered_entry.json
+│   │   │   │   │   ├── lines_valid_zero.json
+│   │   │   │   │   ├── no_commit.json
+│   │   │   │   │   ├── none.json
+│   │   │   │   │   ├── other_build.json
+│   │   │   │   │   ├── other_commit.json
+│   │   │   │   │   ├── outside_solution.json
+│   │   │   │   │   ├── profiler_not_attached.json
+│   │   │   │   │   ├── target_not_hit.json
+│   │   │   │   │   ├── unknown_kind.json
+│   │   │   │   │   └── valid.json
+│   │   │   │   ├── coverage_packages/
+│   │   │   │   │   ├── listed_twice.json
+│   │   │   │   │   ├── valid.json
+│   │   │   │   │   └── zero_hit_target.json
+│   │   │   │   ├── coverage_run/
+│   │   │   │   │   ├── dirty_tree.json
+│   │   │   │   │   ├── examples_other_commit.json
+│   │   │   │   │   ├── examples_other_tool_version.json
+│   │   │   │   │   ├── examples_other_tree.json
+│   │   │   │   │   ├── failed_examples_run.json
+│   │   │   │   │   ├── failed_run.json
+│   │   │   │   │   ├── filtered_run.json
+│   │   │   │   │   ├── partial_examples_run.json
+│   │   │   │   │   ├── partial_library_set.json
+│   │   │   │   │   ├── record_other_commit.json
+│   │   │   │   │   ├── static_instrumentation.json
+│   │   │   │   │   ├── undisclosed_settings.json
+│   │   │   │   │   ├── unfinished_run.json
+│   │   │   │   │   ├── unknown_declared_skip.json
+│   │   │   │   │   ├── unknown_schema.json
+│   │   │   │   │   ├── unnamed_tool_version.json
+│   │   │   │   │   └── valid.json
+│   │   │   │   ├── project_manifest/
+│   │   │   │   │   ├── duplicate_assembly.json
+│   │   │   │   │   ├── skip_of_measured_project.json
+│   │   │   │   │   ├── unknown_type.json
+│   │   │   │   │   ├── unmeasured_example.json
+│   │   │   │   │   ├── unmeasured_test_project.json
+│   │   │   │   │   └── valid.json
+│   │   │   │   └── src_inventory/
+│   │   │   │       ├── duplicate_path.json
+│   │   │   │       ├── line_past_end.json
+│   │   │   │       ├── owned_by_no_library.json
+│   │   │   │       ├── reported_path_not_in_source.json
+│   │   │   │       ├── reported_url_as_staged.json
+│   │   │   │       └── valid.json
 │   │   │   └── staged-run/
 │   │   │       ├── entries.csv
 │   │   │       ├── packages.csv
@@ -366,7 +407,6 @@ FlowthruCoverage/
 │   │   │       ├── Flowthru.FUnit.Tests.xml
 │   │   │       ├── Flowthru.Misc.DataFrames.SourceGenerators.Tests.xml
 │   │   │       ├── Flowthru.Misc.DataFrames.Tests.xml
-│   │   │       ├── Flowthru.Tests.xml
 │   │   │       ├── FlowthruCoverage.xml
 │   │   │       ├── Iris.xml
 │   │   │       ├── IrisFUnit.xml
@@ -444,12 +484,9 @@ FlowthruCoverage/
 │   │       ├── BuildMethodNameSummaryStep.cs
 │   │       ├── CoberturaPaths.cs
 │   │       ├── CompilerGeneratedOwner.cs
-│   │       ├── ContractPoints.cs
 │   │       ├── CoverageDefinition.cs
 │   │       ├── FlattenCoberturaStep.cs
-│   │       ├── FoldCompilerGeneratedStep.cs
-│   │       ├── VerifyCoverageXmlStep.cs
-│   │       └── VerifyRunScopeStep.cs
+│   │       └── FoldCompilerGeneratedStep.cs
 │   └── Reporting/
 │       ├── __init__.py
 │       ├── __pycache__/

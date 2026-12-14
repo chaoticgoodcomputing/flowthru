@@ -5,13 +5,13 @@ namespace FlowthruCoverage.Data._01_Raw.Schemas;
 /// <summary>
 /// The staged run record (<c>staged.json</c>): which coverage run (and which
 /// examples run, if any) the staged data came from, the commit and tree state
-/// they measured, and the coverlet settings that decided what was measured.
+/// they measured, the coverage tool, and the settings that decided what was measured.
 /// Written by <c>scripts/stage-coverage.mjs</c> from the runs' manifests.
 /// </summary>
 [FlowthruSchema]
 public partial record CoverageRunRecord
 {
-  /// <summary>Staged-data schema version: <c>flowthru.coverage-staged/v1</c>.</summary>
+  /// <summary>Staged-data schema version: <c>flowthru.coverage-staged/v2</c>.</summary>
   public required string Schema { get; init; }
 
   /// <summary>When the data was staged (ISO-8601 UTC).</summary>
@@ -35,7 +35,7 @@ public partial record CoverageRunRecord
 
   /// <summary>
   /// Where the example entries came from: <c>same-run</c>, <c>separate-run</c>
-  /// (paired by commit, tree, configuration, collector and settings) or
+  /// (paired by commit, tree, configuration, coverage tool and settings) or
   /// <c>none</c> (integration coverage was not measured).
   /// </summary>
   public required string ExamplesSource { get; init; }
@@ -46,8 +46,14 @@ public partial record CoverageRunRecord
   /// <summary>The examples run, or <c>null</c> when <see cref="ExamplesSource"/> is <c>none</c>.</summary>
   public CoverageRunInfo? ExamplesRun { get; init; }
 
-  /// <summary>The coverlet settings both runs used; the source of the exclusions disclosure.</summary>
+  /// <summary>The coverage settings both runs used; the source of the exclusions disclosure.</summary>
   public required CoverageRunSettings RunSettings { get; init; }
+
+  /// <summary>
+  /// Declared skips (<c>appsettings.json</c>, <c>Flowthru:Flows:Coverage:InputContract:DeclaredSkips</c>)
+  /// that name no project of the solution: stale configuration, reported as a warning.
+  /// </summary>
+  public required IReadOnlyList<string> UnknownDeclaredSkips { get; init; }
 }
 
 /// <summary>One coverage run, as its manifest describes it.</summary>
@@ -84,8 +90,21 @@ public partial record CoverageRunInfo
   /// <summary>Whether the runner built the tree itself.</summary>
   public required string Build { get; init; }
 
-  /// <summary>The coverlet collector version (comma-separated if projects disagree).</summary>
-  public required string CoverletCollector { get; init; }
+  /// <summary>The coverage tool: <c>Microsoft Code Coverage</c>.</summary>
+  public required string CoverageTool { get; init; }
+
+  /// <summary>Its version, from every entry's restore graph (comma-separated if projects disagree).</summary>
+  public required string CoverageToolVersion { get; init; }
+
+  /// <summary>How the tool instrumented the assemblies: <c>dynamic</c> (in memory, as the test process loads them).</summary>
+  public required string Instrumentation { get; init; }
+
+  /// <summary>
+  /// What makes two runs' reports comparable, in one string: commit, tree
+  /// digest, configuration, tool version and settings hash. Every entry carries
+  /// its own run's, so "one build" is a check on each item alone.
+  /// </summary>
+  public required string BuildId { get; init; }
 
   /// <summary>The .NET SDK version.</summary>
   public required string DotnetSdk { get; init; }
@@ -114,6 +133,12 @@ public partial record CoverageRunInfo
   /// <summary>The examples this run measured.</summary>
   public required IReadOnlyList<string> SelectedExamples { get; init; }
 
+  /// <summary>
+  /// Entries whose empty report the runner accepted: test projects whose target
+  /// has no code, so loading no measured assembly is their honest result.
+  /// </summary>
+  public required IReadOnlyList<string> EmptyReportsAccepted { get; init; }
+
   /// <summary>sha256 of the runsettings file the run used.</summary>
   public required string RunSettingsSha256 { get; init; }
 
@@ -132,31 +157,44 @@ public partial record GatedTierState
   public required bool Active { get; init; }
 }
 
-/// <summary>The coverlet settings a run used, verbatim from its manifest.</summary>
+/// <summary>
+/// The coverage settings a run used (<c>coverage.runsettings</c>), as its manifest
+/// records them. Every pattern is a regular expression; module and source
+/// patterns match absolute paths.
+/// </summary>
 [FlowthruSchema]
 public partial record CoverageRunSettings
 {
-  /// <summary>Repo-relative path of the runsettings file.</summary>
+  /// <summary>Repo-relative path of the settings file.</summary>
   public required string Path { get; init; }
 
   /// <summary>sha256 of the file.</summary>
   public required string Sha256 { get; init; }
 
-  /// <summary>Coverlet <c>Include</c> filter.</summary>
-  public required string Include { get; init; }
+  /// <summary>Assembly files measured (<c>ModulePaths/Include</c>).</summary>
+  public required IReadOnlyList<string> ModuleInclude { get; init; }
 
-  /// <summary>Coverlet <c>Exclude</c> filter (assemblies and types).</summary>
-  public required string Exclude { get; init; }
+  /// <summary>Assembly files not measured though included (<c>ModulePaths/Exclude</c>).</summary>
+  public required IReadOnlyList<string> ModuleExclude { get; init; }
 
-  /// <summary>Attributes whose members coverlet excludes.</summary>
-  public required string ExcludeByAttribute { get; init; }
+  /// <summary>Attributes whose members are not measured, by full type name (<c>Attributes/Exclude</c>).</summary>
+  public required IReadOnlyList<string> AttributeExclude { get; init; }
 
-  /// <summary>File globs coverlet excludes.</summary>
-  public required string ExcludeByFile { get; init; }
+  /// <summary>Source files not measured, by absolute path (<c>Sources/Exclude</c>).</summary>
+  public required IReadOnlyList<string> SourceExclude { get; init; }
 
-  /// <summary>Whether source paths were SourceLink URLs (must be <c>false</c>).</summary>
-  public required string UseSourceLink { get; init; }
+  /// <summary>Whether the collector's built-in exclusion lists were merged in, per list.</summary>
+  public required string MergeDefaults { get; init; }
 
   /// <summary>Whether auto-property accessors were skipped.</summary>
-  public required string SkipAutoProps { get; init; }
+  public required bool SkipAutoProperties { get; init; }
+
+  /// <summary>Dynamic (in-memory) instrumentation; must be <c>true</c>.</summary>
+  public required bool DynamicManagedInstrumentation { get; init; }
+
+  /// <summary>Static (on-disk) instrumentation; must be <c>false</c>.</summary>
+  public required bool StaticManagedInstrumentation { get; init; }
+
+  /// <summary>Whether child processes of the test host were measured.</summary>
+  public required bool CollectFromChildProcesses { get; init; }
 }

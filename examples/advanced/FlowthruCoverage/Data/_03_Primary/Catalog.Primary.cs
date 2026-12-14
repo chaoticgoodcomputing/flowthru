@@ -19,8 +19,8 @@ public partial class Catalog
           label: "each source line should be one fact"
         )
         .CheckEach(
-          condition: f => f.UnitHits == 0 || f.UnitEntry.Length > 0,
-          label: "unit hits should come from a declared unit entry"
+          condition: f => !f.UnitCovered || f.UnitEntry.Length > 0,
+          label: "unit coverage should come from a declared unit entry"
         )
         .CheckEach(
           condition: f => f.BranchesValid >= Math.Max(f.UnitBranchesCovered, Math.Max(f.IntegrationBranchesCovered, f.PeerBranchesCovered)),

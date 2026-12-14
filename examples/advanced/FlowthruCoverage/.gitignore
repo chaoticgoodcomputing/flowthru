@@ -18,6 +18,10 @@ Data/**
 !Data/_01_Raw/Fixtures/
 !Data/_01_Raw/Fixtures/staged-run/
 !Data/_01_Raw/Fixtures/staged-run/**
+# Hand-built fixtures for the raw catalog's FUnit item tests, one folder per
+# item; regenerate with scripts/make-contract-fixtures.mjs.
+!Data/_01_Raw/Fixtures/contract/
+!Data/_01_Raw/Fixtures/contract/**
 
 # Allow raw input template files
 !Data/_01_Raw/Templates/

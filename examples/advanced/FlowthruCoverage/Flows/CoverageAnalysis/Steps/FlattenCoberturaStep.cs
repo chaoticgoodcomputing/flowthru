@@ -12,12 +12,9 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// Flattens the staged reports into one row per instrumented method line per
 /// entry, keyed by repo-relative path and carrying run, commit and declared
 /// target. Assemblies a test loaded but never ran (zero-hit, not its target)
-/// are dropped and recorded in <c>DroppedCoverage</c>.
+/// are dropped and recorded in <c>DroppedCoverage</c>, and so is the target of
+/// an entry whose target has no code (its accepted empty report has no XML).
 /// </summary>
-/// <remarks>
-/// It reads the verified contract only to run after it: a report that breaks
-/// the contract never reaches this step.
-/// </remarks>
 [FlowthruStep]
 public static class FlattenCoberturaStep
 {
@@ -32,15 +29,14 @@ public static class FlattenCoberturaStep
       DirectoryOf<CoberturaReport>,
       IEnumerable<CoverageEntryRow>,
       IEnumerable<CoveragePackageRow>,
-      IEnumerable<SrcInventoryEntry>,
-      IEnumerable<ContractFinding>
+      IEnumerable<SrcInventoryEntry>
     ),
     (IEnumerable<LineCoverageRow>, IEnumerable<DroppedCoverageRow>)
   > Create()
   {
     return inputs =>
     {
-      var (reports, entryRows, packageRows, inventoryRows, _) = inputs;
+      var (reports, entryRows, packageRows, inventoryRows) = inputs;
       var owners = inventoryRows.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
       var dropped = packageRows
         .Where(p => !p.IsTarget && p.ZeroHit)
@@ -50,7 +46,7 @@ public static class FlattenCoberturaStep
       var entries = entryRows.Where(e => e.Status == "ok").ToList();
 
       var rows = new List<LineCoverageRow>();
-      foreach (var entry in entries)
+      foreach (var entry in entries.Where(e => e.XmlFile.Length > 0))
       {
         var report = byFile[entry.XmlFile];
         foreach (var pkg in report.Packages.Where(p => !dropped.Contains((entry.Name, p.Name))))
@@ -78,7 +74,7 @@ public static class FlattenCoberturaStep
                 MethodName = method.Name,
                 MethodSignature = method.Signature,
                 LineNumber = line.Number,
-                Hits = line.Hits,
+                Covered = line.Hits > 0,
                 BranchesCovered = branchesCovered,
                 BranchesValid = branchesValid,
               }
@@ -166,6 +162,8 @@ public static class FlattenCoberturaStep
         RepoPath = "src/core/Pkg/A.cs",
         ExcludedByFile = "",
         ExcludeAttributes = "",
+        InSource = true,
+        ReportedMaxLine = 5,
       },
       new()
       {
@@ -175,6 +173,8 @@ public static class FlattenCoberturaStep
         RepoPath = "src/core/Peer/B.cs",
         ExcludedByFile = "",
         ExcludeAttributes = "",
+        InSource = true,
+        ReportedMaxLine = 5,
       },
     ];
 
@@ -192,8 +192,7 @@ public static class FlattenCoberturaStep
           ),
           (IEnumerable<CoverageEntryRow>)[entry],
           (IEnumerable<CoveragePackageRow>)packages,
-          (IEnumerable<SrcInventoryEntry>)Inventory,
-          Enumerable.Empty<ContractFinding>()
+          (IEnumerable<SrcInventoryEntry>)Inventory
         )
       );
       return (rows.ToList(), drops.ToList());

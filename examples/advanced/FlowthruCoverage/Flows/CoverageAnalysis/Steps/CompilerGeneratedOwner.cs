@@ -9,7 +9,7 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// Names the user-written method a compiler-generated Cobertura class/method
 /// belongs to. The C# compiler moves the bodies of async and iterator methods
 /// into state machines, and lambdas, closures and local functions into
-/// synthesized members; coverlet reports their lines under those names. The
+/// synthesized members; the report lists their lines under those names. The
 /// lines are the user's source lines, so they belong to the method they were
 /// written in.
 /// </summary>

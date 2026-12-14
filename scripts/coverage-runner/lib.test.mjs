@@ -4,7 +4,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  depsRuntimeAssemblies,
   judge,
   parseCobertura,
   parseTrx,
@@ -117,19 +116,6 @@ test('resolveSourcePaths yields repo-relative paths and reports the rest', () =>
   assert.deepEqual(outside.unresolved, ['/elsewhere/X.cs']);
 });
 
-test('depsRuntimeAssemblies lists runtime asset file names', () => {
-  const deps = {
-    targets: {
-      '.NETCoreApp,Version=v10.0': {
-        'Flowthru.Core/1.0.0': { runtime: { 'Flowthru.Core.dll': {} } },
-        'CsvHelper/33.0.0': { runtime: { 'lib/net8.0/CsvHelper.dll': {} } },
-        'Some.Native/1.0.0': {},
-      },
-    },
-  };
-  assert.deepEqual([...depsRuntimeAssemblies(deps)].sort(), ['csvhelper.dll', 'flowthru.core.dll']);
-});
-
 test('slnxProjects reads project paths', () => {
   assert.deepEqual(slnxProjects('<Solution><Project Path="tests/a/A.Tests.csproj" /></Solution>'), [
     'tests/a/A.Tests.csproj',
@@ -146,7 +132,8 @@ const okInputs = () => ({
   filter: null,
   target: { assembly: 'Flowthru.Lib', hasCode: true },
   unresolved: [],
-  snapshotInstrumented: [],
+  profilerFailure: null,
+  binariesChanged: [],
 });
 const codes = (v) => v.errors.map((e) => e.code);
 
@@ -180,13 +167,38 @@ test('judge: zero hits on the target, or target absent, fails closed', () => {
   assert.ok(noCode.warnings.some((w) => w.code === 'target-has-no-code'));
 });
 
-test('judge: failing tests, timeouts, instrumented snapshots and unresolved paths fail closed', () => {
+test('judge: failing tests, timeouts, changed binaries and unresolved paths fail closed', () => {
   assert.ok(codes(judge({ ...okInputs(), trx: parseTrx(TRX), exitCode: 1 })).includes('tests-failed'));
   assert.ok(codes(judge({ ...okInputs(), timedOut: true, exitCode: 137 })).includes('timeout'));
   assert.ok(codes(judge({ ...okInputs(), trx: null })).includes('trx-missing'));
-  assert.ok(codes(judge({ ...okInputs(), snapshotInstrumented: ['Flowthru.Lib.dll'] })).includes('snapshot-already-instrumented'));
+  assert.ok(codes(judge({ ...okInputs(), binariesChanged: ['Flowthru.Lib.dll'] })).includes('binaries-changed'));
   assert.ok(codes(judge({ ...okInputs(), unresolved: ['x.cs'] })).includes('source-path-unresolvable'));
   assert.ok(codes(judge({ ...okInputs(), coverageFiles: 2 })).includes('coverage-xml-ambiguous'));
+});
+
+const EMPTY = '<?xml version="1.0"?>\n<coverage line-rate="0" branch-rate="0" lines-covered="0" lines-valid="0" branches-covered="0" branches-valid="0">\n  <sources />\n  <packages />\n</coverage>';
+const PROFILER = 'No code coverage data available. Profiler was not initialized.';
+
+test('judge: a profiler that never attached fails closed, whatever the report says', () => {
+  const v = judge({ ...okInputs(), profilerFailure: PROFILER });
+  assert.equal(v.status, 'error');
+  assert.ok(codes(v).includes('profiler-not-initialized'));
+  const empty = judge({ ...okInputs(), coverage: parseCobertura(EMPTY), profilerFailure: PROFILER });
+  assert.deepEqual(codes(empty).sort(), ['lines-valid-zero', 'profiler-not-initialized', 'target-not-instrumented']);
+});
+
+test('judge: an empty report is accepted only for a target with no code, and says so', () => {
+  const empty = parseCobertura(EMPTY);
+  const umbrella = judge({ ...okInputs(), coverage: empty, target: { assembly: 'Flowthru', hasCode: false } });
+  assert.equal(umbrella.status, 'ok');
+  assert.deepEqual(umbrella.warnings.map((w) => w.code).sort(), ['empty-report-accepted', 'target-has-no-code', 'tests-not-run']);
+  // The same empty report anywhere else is a failed collection.
+  assert.ok(codes(judge({ ...okInputs(), coverage: empty })).includes('lines-valid-zero'));
+  assert.ok(codes(judge({ ...okInputs(), coverage: empty, kind: 'example', target: null })).includes('lines-valid-zero'));
+  assert.ok(codes(judge({ ...okInputs(), coverage: empty, target: null })).includes('lines-valid-zero'));
+  // ...and so is an empty report for a no-code target when the profiler failed.
+  const failed = judge({ ...okInputs(), coverage: empty, target: { assembly: 'Flowthru', hasCode: false }, profilerFailure: PROFILER });
+  assert.deepEqual(codes(failed).sort(), ['lines-valid-zero', 'profiler-not-initialized']);
 });
 
 test('judge: a filter that selects nothing fails closed; any filter is flagged', () => {

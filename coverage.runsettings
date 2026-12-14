@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  The ONE coverage configuration for the repo, read by Microsoft Code Coverage
+  (the "Code Coverage" data collector in the Microsoft.CodeCoverage package,
+  which Microsoft.NET.Test.Sdk brings in). The coverage runner
+  (scripts/coverage-runner/run.mjs, `nx run tests:test:coverage`) passes it
+  explicitly to every library test project and to every example shard of
+  Flowthru.Tests.Examples. Nothing else collects coverage: a plain
+  `dotnet test` or `nx test` runs tests only. Change a setting here and every
+  coverage number changes with it; the runner records this file's sha256 and
+  the settings it reads from it in each run manifest for that reason.
+
+  Every pattern below is a regular expression (ECMAScript syntax). Module and
+  source patterns match ABSOLUTE paths, so they accept either path separator
+  and never anchor at the repo root.
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="Code Coverage">
+        <Configuration>
+          <!-- Cobertura only. The runner, the FlowthruCoverage example and the
+               Codecov upload all read Cobertura. -->
+          <Format>cobertura</Format>
+
+          <CodeCoverage>
+            <!-- What to measure, by assembly file.
+                 Include: every first-party assembly is named Flowthru*:
+                 Flowthru, Flowthru.Core, Flowthru.Cli, Flowthru.FUnit (and
+                 its SourceGenerators/CodeFixes), Flowthru.Extensions.*,
+                 Flowthru.Misc.*. Nothing outside the include list is measured,
+                 so no third-party exclusion is needed.
+                 Exclude:
+                 - *.Tests.dll / *.Tests.*.dll: test projects and the test
+                   helper assemblies (Flowthru.Tests.Kits, Flowthru.Tests.Helpers).
+                 - FlowthruCoverage.dll: the coverage-analysis example; it
+                   matches Flowthru* but is an example, not a package.
+
+                 Roslyn analyzers, source generators and code fixes
+                 (*.SourceGenerators, *.CodeFixes) are deliberately INCLUDED.
+                 They are first-party code that ships inside the packages'
+                 analyzers/ folder, and their own test projects reference them
+                 with ReferenceOutputAssembly="true", so the analyzer runs inside
+                 the test process (the Microsoft.CodeAnalysis.*.Testing harness
+                 drives it through a synthetic compilation) and its lines are
+                 really hit.
+
+                 Instrumentation is dynamic (below), so an assembly is reported
+                 only if the test process LOADS it. Where a generator is only
+                 referenced as an analyzer (example projects, most library
+                 tests) it never loads and is absent from the report. A test
+                 project whose target library has no code (Flowthru.Tests,
+                 for the Flowthru umbrella package) can therefore produce an
+                 empty report; the runner accepts that one case and says so in
+                 the manifest. -->
+            <ModulePaths mergeDefaults="false">
+              <Include>
+                <ModulePath>.*[\\/]Flowthru[^\\/]*\.dll$</ModulePath>
+              </Include>
+              <Exclude>
+                <ModulePath>.*[\\/][^\\/]*\.Tests\.dll$</ModulePath>
+                <ModulePath>.*[\\/][^\\/]*\.Tests\.[^\\/]*\.dll$</ModulePath>
+                <ModulePath>.*[\\/]FlowthruCoverage\.dll$</ModulePath>
+              </Exclude>
+            </ModulePaths>
+
+            <!-- Attributes that mark code as out of scope, by full type name.
+                 - GeneratedCodeAttribute: what Flowthru's source generators (and
+                   Roslyn's own generators) stamp on emitted code.
+                 - ExcludeFromCodeCoverageAttribute: an explicit opt-out.
+                 - ObsoleteAttribute: code on its way out is not a coverage target.
+                 - CompilerGeneratedAttribute is deliberately NOT here. The C#
+                   compiler stamps it on async state machines (<M>d__N), iterator
+                   classes, lambda/closure classes (<>c, <>c__DisplayClass) and
+                   record members. Excluding it would remove every async and
+                   iterator method body from the report, hiding about a quarter
+                   of the instrumentable lines. Included, they appear in the
+                   Cobertura report under compiler-named classes and methods
+                   whose lines are the user's source lines. The runner rewrites
+                   the collector's names into one spelling
+                   (scripts/coverage-runner/mscc.mjs): a state machine is
+                   class `Outer/<Method>d__N`, a closure is class `Outer/<>c` or
+                   `Outer/<>c__DisplayClassN_M` with methods like
+                   `<Method>b__0_0`. A consumer that wants per-user-method numbers
+                   folds `/<Method>d__N` back into `Method`; per-line numbers need
+                   no folding.
+                 mergeDefaults="false" here and on <ModulePaths> and <Sources>:
+                 the collector's built-in exclusion lists are NOT merged in, so
+                 this file is the whole definition. (Measured on Core.Tests and
+                 Csv.Tests: the same lines and branches either way.) -->
+            <Attributes mergeDefaults="false">
+              <Exclude>
+                <Attribute>^System\.CodeDom\.Compiler\.GeneratedCodeAttribute$</Attribute>
+                <Attribute>^System\.Diagnostics\.CodeAnalysis\.ExcludeFromCodeCoverageAttribute$</Attribute>
+                <Attribute>^System\.ObsoleteAttribute$</Attribute>
+              </Exclude>
+            </Attributes>
+
+            <!-- Source files to skip, by absolute path: generated code, build
+                 outputs, designer files, and test-shaped code under src/
+                 (compilation harnesses like
+                 src/extensions/Flowthru.Extensions.EFCore/Tests/CompilationTest.cs). -->
+            <Sources mergeDefaults="false">
+              <Exclude>
+                <Source>.*[\\/]Migrations[\\/].*\.cs$</Source>
+                <Source>.*[\\/]obj[\\/].*\.cs$</Source>
+                <Source>.*[\\/]bin[\\/].*\.cs$</Source>
+                <Source>.*Designer\.cs$</Source>
+                <Source>.*\.g\.cs$</Source>
+                <Source>.*\.g\.i\.cs$</Source>
+                <Source>.*[\\/]src[\\/](.*[\\/])?Tests[\\/].*\.cs$</Source>
+              </Exclude>
+            </Sources>
+
+            <!-- Auto-property accessors carry no logic worth a coverage line. -->
+            <SkipAutoProperties>true</SkipAutoProperties>
+
+            <!-- Instrumentation mode. PINNED: dynamic (the profiler instruments
+                 each assembly in memory as the test process loads it) and never
+                 static. Static instrumentation rewrites the DLLs and PDBs on
+                 disk before the tests load them, then restores them afterwards;
+                 the repo's tests all run from the one shared dist/ output, so a
+                 static run would race every other build and test reading it.
+                 Static is the collector's default on Linux and macOS, so both
+                 settings stay explicit. With dynamic instrumentation nothing on
+                 disk changes, which is what lets the runner test straight from
+                 dist/. Native instrumentation stays off: there is no native
+                 first-party code. -->
+            <EnableDynamicManagedInstrumentation>true</EnableDynamicManagedInstrumentation>
+            <EnableStaticManagedInstrumentation>false</EnableStaticManagedInstrumentation>
+            <EnableDynamicNativeInstrumentation>false</EnableDynamicNativeInstrumentation>
+            <EnableStaticNativeInstrumentation>false</EnableStaticNativeInstrumentation>
+
+            <!-- Measure the test host only. With child-process collection on,
+                 the collector warns "Profiler was not initialized" whenever no
+                 child connects, which would hide the same message when the
+                 test host's own profiler fails (the runner treats that message
+                 as an error). No Flowthru test runs library code in a child
+                 .NET process. -->
+            <CollectFromChildProcesses>false</CollectFromChildProcesses>
+            <IncludeTestAssembly>false</IncludeTestAssembly>
+          </CodeCoverage>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

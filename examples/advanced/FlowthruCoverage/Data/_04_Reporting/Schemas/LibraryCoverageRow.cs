@@ -85,7 +85,7 @@ public partial record LibraryCoverageRow
   /// <summary>Combined branch coverage (lower bound); empty without branches.</summary>
   public required double? CombinedBranchPercent { get; init; }
 
-  /// <summary>Coverable lines coverlet reported under compiler-generated code, folded into their methods.</summary>
+  /// <summary>Coverable lines the report listed under compiler-generated code, folded into their methods.</summary>
   public required int GeneratedLines { get; init; }
 
   /// <summary>Source files the library owns at the measured commit.</summary>
@@ -94,7 +94,7 @@ public partial record LibraryCoverageRow
   /// <summary>Files with coverable lines.</summary>
   public required int MeasuredFiles { get; init; }
 
-  /// <summary>Files coverlet found nothing to instrument in (declarations, auto-properties).</summary>
+  /// <summary>Files the coverage tool found nothing to instrument in (declarations, auto-properties).</summary>
   public required int NoCoverableFiles { get; init; }
 
   /// <summary>Files excluded by a runsettings file glob or attribute.</summary>

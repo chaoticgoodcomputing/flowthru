@@ -306,26 +306,28 @@
       }
     },
     "_test:coverage-runner": {
-      "//": "node:test suites for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs: what counts as a missing XML, lines-valid=0, zero hits on a project's own target, a failed or filtered run) and for FlowthruCoverage's staging rules (examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs: which runs it refuses to stage, how a library run and an examples run pair). Private subtarget.",
+      "//": "node:test suites for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs: what counts as a missing XML, lines-valid=0, a profiler that never attached, zero hits on a project's own target, a failed or filtered run), its Microsoft Code Coverage handling (scripts/coverage-runner/mscc.mjs: the settings file it requires, the report rewrite) and for FlowthruCoverage's staging rules (examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs: which runs it refuses to stage, how a library run and an examples run pair). Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/scripts/coverage-runner/lib.mjs",
         "{workspaceRoot}/scripts/coverage-runner/lib.test.mjs",
+        "{workspaceRoot}/scripts/coverage-runner/mscc.mjs",
+        "{workspaceRoot}/scripts/coverage-runner/mscc.test.mjs",
         "{workspaceRoot}/examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs",
         "{workspaceRoot}/examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs"
       ],
       "outputs": [],
       "options": {
         "commands": [
-          "node --test scripts/coverage-runner/lib.test.mjs examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs"
+          "node --test scripts/coverage-runner/lib.test.mjs scripts/coverage-runner/mscc.test.mjs examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs"
         ],
         "cwd": "{workspaceRoot}",
         "parallel": false
       }
     },
     "test:coverage": {
-      "//": "The one way to collect coverage. scripts/coverage-runner/run.mjs builds, then runs every library test project (tests/core, tests/extensions, tests/misc in Flowthru.slnx) against a private copy of its build output with coverlet.runsettings, and writes a declared run to dist/coverage/runs/<run-id>/: manifest.json (commit, dirty flag, runsettings hash, coverlet version, gated tiers, per-project TRX counts, target assembly, XML path, verdict) plus one directory per project with its TRX and Cobertura XML. dist/coverage/last-run points at the newest run. Exits non-zero when any project failed tests or produced untrustworthy coverage. Forward options after --, e.g. `-- --examples all`, `-- --projects Flowthru.Core.Tests`, `-- --no-build`. Never cached: a replay is not a measurement.",
+      "//": "The one way to collect coverage. scripts/coverage-runner/run.mjs holds dist/coverage/.run.lock while it builds, then runs every library test project (tests/core, tests/extensions, tests/misc in Flowthru.slnx) against its build output in dist/ under Microsoft Code Coverage with coverage.runsettings (dynamic instrumentation only, so no assembly on disk is rewritten), and writes a declared run to dist/coverage/runs/<run-id>/: manifest.json (commit, dirty flag, settings and their hash, coverage tool and version, gated tiers, per-project TRX counts, target assembly, XML path, whether the profiler attached, the binaries' hashes, verdict) plus one directory per project with its TRX and Cobertura XML. dist/coverage/last-run points at the newest run. Exits non-zero when any project failed tests or produced untrustworthy coverage, including a profiler that never attached. Forward options after --, e.g. `-- --examples all`, `-- --projects Flowthru.Core.Tests`, `-- --no-build`. Never cached: a replay is not a measurement.",
       "executor": "nx:run-commands",
       "cache": false,
       "options": {

@@ -26,7 +26,7 @@ public partial record MethodLineRow
   /// <summary>The entry's declared target assembly; empty for examples and unmirrored projects.</summary>
   public required string TargetAssembly { get; init; }
 
-  /// <summary>The assembly coverlet found the line in.</summary>
+  /// <summary>The assembly the report found the line in.</summary>
   public required string SrcPackage { get; init; }
 
   /// <summary>Whether <see cref="SrcPackage"/> is the entry's declared target.</summary>
@@ -64,8 +64,8 @@ public partial record MethodLineRow
   /// <summary>The source line number.</summary>
   public required int LineNumber { get; init; }
 
-  /// <summary>Times the line ran in this entry (max over the rows folded into it).</summary>
-  public required int Hits { get; init; }
+  /// <summary>Whether the line ran in this entry (any of the rows folded into it).</summary>
+  public required bool Covered { get; init; }
 
   /// <summary>Branches taken on the line (max over folded rows).</summary>
   public required int BranchesCovered { get; init; }

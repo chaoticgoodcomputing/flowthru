@@ -28,7 +28,7 @@
     <!-- Source generator DLLs as REGULAR runtime dependencies (note ReferenceOutputAssembly=true).
          Tests.Helpers drives CSharpGeneratorDriver against the SGs in-process, so the SG
          assemblies must be loadable as normal libraries — not analyzer-only references —
-         and coverlet must be able to instrument them through this project's dependency chain
+         and the coverage profiler must see them load through this project's dependency chain
          to record hits. The Flowthru.Core.targets file (imported transitively by
          FlowthruInRepoSwap.props) adds these same projects as analyzer references; the
          analyzer and runtime references coexist for the same csproj. -->

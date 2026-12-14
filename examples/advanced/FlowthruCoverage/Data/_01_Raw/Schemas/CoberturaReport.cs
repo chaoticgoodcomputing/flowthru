@@ -48,8 +48,8 @@ public class CoberturaReport : IStructuredSerializable
   public int BranchesValid { get; set; }
 
   /// <summary>
-  /// The report's source directories, absolute. Coverlet writes one: the
-  /// common directory of the report's files. Class filenames are relative to it.
+  /// The report's source directories, absolute. The coverage runner writes one:
+  /// the common directory of the report's files. Class filenames are relative to it.
   /// </summary>
   [XmlArray("sources")]
   [XmlArrayItem("source")]
@@ -58,7 +58,7 @@ public class CoberturaReport : IStructuredSerializable
   /// <summary>
   /// Collection of packages (assemblies) included in this coverage report, each with its own line and branch coverage breakdowns.
   /// The <c>name</c> attribute of each package corresponds to the Cobertura-reported assembly name (e.g. "Flowthru.Core").
-  /// Each package contains its own collection of classes, which in turn contain methods and lines with hit counts.
+  /// Each package contains its own collection of classes, which in turn contain methods and lines marked covered or not.
   /// This hierarchical structure allows for detailed analysis of coverage at multiple levels of granularity.
   /// Note that Cobertura may report some packages as "not valid" (e.g. generated code), which are excluded from this collection.
   /// </summary>
@@ -91,7 +91,7 @@ public class CoberturaPackage
   /// <summary>
   /// Collection of classes within this package, each with its own line and branch coverage breakdowns.
   /// The <c>name</c> attribute of each class corresponds to the Cobertura-reported class name (e.g. "Flowthru.Core.SomeClass").
-  /// Each class contains its own collection of methods, which in turn contain lines with hit counts.
+  /// Each class contains its own collection of methods, which in turn contain lines marked covered or not.
   /// </summary>
   [XmlArray("classes")]
   [XmlArrayItem("class")]
@@ -172,7 +172,7 @@ public class CoberturaMethod
   public double BranchRate { get; set; }
 
   /// <summary>
-  /// Collection of lines within this method, each with its own hit count.
+  /// Collection of lines within this method, each marked covered or not.
   /// </summary>
   [XmlArray("lines")]
   [XmlArrayItem("line")]
@@ -189,7 +189,8 @@ public class CoberturaLine
   public int Number { get; set; }
 
   /// <summary>
-  /// The number of times this line was executed.
+  /// Whether the line ran: Microsoft Code Coverage writes 1 (covered) or 0,
+  /// never an execution count, so read it only as <c>Hits &gt; 0</c>.
   /// </summary>
   [XmlAttribute("hits")]
   public int Hits { get; set; }
@@ -198,7 +199,7 @@ public class CoberturaLine
   [XmlAttribute("branch")]
   public string Branch { get; set; } = string.Empty;
 
-  /// <summary>Coverlet's branch summary for the line, e.g. <c>50% (1/2)</c>; empty without branches.</summary>
+  /// <summary>The collector's branch summary for the line, e.g. <c>50% (1/2)</c>; empty without branches.</summary>
   [XmlAttribute("condition-coverage")]
   public string ConditionCoverage { get; set; } = string.Empty;
 }

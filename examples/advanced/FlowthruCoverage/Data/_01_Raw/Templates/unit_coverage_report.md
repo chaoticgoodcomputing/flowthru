@@ -8,8 +8,9 @@ Token names available (all substitute to literal markdown — the data blocks
 bring their own formatting; the counts are bare integer strings):
 
   report_header         — the run's warnings, then a table: run id, commit and
-                          dirty flag, collection time, coverlet and runsettings
-                          hash, gated tiers, tests not run, contract verdict
+                          dirty flag, collection time, coverage tool and
+                          settings hash, gated tiers, tests not run, contract
+                          verdict, declared skips, accepted empty reports
   threshold_pct         — coverage threshold percentage (integer)
   total_libraries       — measured libraries in the scoreboard
   failing_count         — measured libraries below the unit threshold, or with
@@ -22,7 +23,8 @@ bring their own formatting; the counts are bare integer strings):
   drilldown_sections    — H3 sections, one per library below the unit threshold
   cold_spots_sections   — H4 sections, one per library with cold spots
   quick_wins_sections   — H4 sections, one per library with quick wins
-  exclusions_appendix   — coverlet settings and what each rule removed
+  exclusions_appendix   — coverage settings, what each rule removed, and the
+                          line and branch rules
 
 Unknown tokens are left untouched in the rendered report. Token names not used
 in the template are silently dropped from substitution.
@@ -40,15 +42,17 @@ unit-coverage threshold: **{{cold_spots_count}}** methods are cold spots,
 
 ## What the numbers mean
 
-- A **coverable line** is a line of a library's source that coverlet
-  instrumented in at least one run. A file compiled into several assemblies
+- A **coverable line** is a line of a library's source that the coverage
+  tool instrumented in at least one run. A file compiled into several assemblies
   counts once, under the library that owns it.
 - **Unit**: the library's own test project (the one that declares the library
   as its target) ran the line. **Integration**: an example ran it. **Peer**:
   any other test project ran it. **Combined**: any of them did.
-- A percent is covered lines ÷ coverable lines, to one decimal. Branch
-  percents count the branches coverlet found on those lines; the combined
-  branch figure takes the best single run per line, so it is a lower bound.
+- A percent is covered lines ÷ coverable lines, to one decimal. A line is
+  covered or not; the tool does not count how often it ran. Branch percents
+  count the branches the tool found on those lines (its rules are in the
+  appendix); the combined branch figure takes the best single run per line,
+  so it is a lower bound.
 - **—** means *not measured*: no run could have observed it (no unit test
   project, no examples, or no report instrumented the library). It is never
   0%. Excluded files are listed in the appendix, not counted as uncovered.

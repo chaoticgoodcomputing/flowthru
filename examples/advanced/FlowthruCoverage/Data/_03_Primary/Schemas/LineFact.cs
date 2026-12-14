@@ -10,7 +10,7 @@ namespace FlowthruCoverage.Data._03_Primary.Schemas;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A line is coverable when coverlet instrumented it in at least one measured
+/// A line is coverable when the coverage tool instrumented it in at least one measured
 /// entry, in any assembly. It belongs to the library that owns its file (the
 /// source inventory's owner), so a file compiled into several assemblies (linked
 /// sources) is counted once.
@@ -50,7 +50,7 @@ public partial record LineFact
   /// <summary>The method's signature; empty for async and iterator methods; <c>#N</c> when overloads are ambiguous.</summary>
   public required string OwnerSignature { get; init; }
 
-  /// <summary>Whether coverlet reported the line under compiler-generated code (a state machine, lambda or local function) that was folded into its method.</summary>
+  /// <summary>Whether the report listed the line under compiler-generated code (a state machine, lambda or local function) that was folded into its method.</summary>
   public required bool CompilerGenerated { get; init; }
 
   /// <summary>The assemblies that compiled the line, <c>|</c>-separated; more than one for linked sources.</summary>
@@ -59,14 +59,17 @@ public partial record LineFact
   /// <summary>The library's declared unit-test entry; empty when no measured entry declares the library as its target.</summary>
   public required string UnitEntry { get; init; }
 
-  /// <summary>Times the unit entry ran the line in the library's own assembly.</summary>
-  public required long UnitHits { get; init; }
+  /// <summary>Whether the unit entry ran the line in the library's own assembly.</summary>
+  public required bool UnitCovered { get; init; }
 
-  /// <summary>Times example entries ran the line, summed.</summary>
-  public required long IntegrationHits { get; init; }
+  /// <summary>
+  /// How many example entries ran the line. A count of entries, not of
+  /// executions: the collector records only whether each entry ran a line.
+  /// </summary>
+  public required int IntegrationEntries { get; init; }
 
-  /// <summary>Times other test projects ran the line, summed.</summary>
-  public required long PeerHits { get; init; }
+  /// <summary>How many other test projects ran the line (entries, not executions).</summary>
+  public required int PeerEntries { get; init; }
 
   /// <summary>Branches on the line (0 without branches).</summary>
   public required int BranchesValid { get; init; }

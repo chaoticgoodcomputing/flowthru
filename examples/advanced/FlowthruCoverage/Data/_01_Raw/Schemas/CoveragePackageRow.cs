@@ -15,7 +15,7 @@ public partial record CoveragePackageRow
   /// <summary>The entry (test project or example) name.</summary>
   public required string Entry { get; init; }
 
-  /// <summary>The assembly coverlet instrumented.</summary>
+  /// <summary>The assembly the report measured (one the test process loaded).</summary>
   public required string Package { get; init; }
 
   /// <summary>Whether it is the entry's declared target.</summary>

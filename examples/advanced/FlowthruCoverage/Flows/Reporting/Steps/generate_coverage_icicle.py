@@ -287,8 +287,7 @@ def _render_one(project: str, project_node: pd.Series, sub: pd.DataFrame, banner
             f"Integration: {i} ({int(row.IntegrationCovered):,}/{tl:,})<br>"
             f"Peer: {_pct(row.PeerCovered, tl)} ({int(row.PeerCovered):,}/{tl:,})<br>"
             f"Branches: unit {_pct(row.UnitBranchesCovered, row.BranchesValid, unit_measured)}, "
-            f"combined {_pct(row.CombinedBranchesCovered, row.BranchesValid)} of {int(row.BranchesValid):,}<br>"
-            f"Line hits: {int(row.LineHits):,}"
+            f"combined {_pct(row.CombinedBranchesCovered, row.BranchesValid)} of {int(row.BranchesValid):,}"
             + (f"<br>Excludes: {row.ExcludedBy}" if isinstance(row.ExcludedBy, str) and row.ExcludedBy else "")
         )
 

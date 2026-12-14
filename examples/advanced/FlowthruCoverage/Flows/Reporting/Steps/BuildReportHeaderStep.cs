@@ -12,11 +12,12 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 
 /// <summary>
 /// Builds the <see cref="ReportHeader"/> every report prints: the run, commit
-/// and tree, collection time, coverlet version and settings hash, the gated
+/// and tree, collection time, coverage tool and settings hash, the gated
 /// test tiers that ran and the tests that didn't (with their reasons), the
-/// input contract's verdict, and the dropped assemblies. A dirty tree, tests
-/// that did not run and unmeasured integration coverage each become a warning
-/// at the top.
+/// input contract's verdict with its declared skips and accepted empty
+/// reports, and the dropped assemblies. A dirty tree, tests that did not run,
+/// unmeasured integration coverage and stale declared skips each become a
+/// warning at the top.
 /// </summary>
 [FlowthruStep]
 public static class BuildReportHeaderStep
@@ -25,7 +26,7 @@ public static class BuildReportHeaderStep
     (
       CoverageRunRecord,
       IEnumerable<CoverageEntryRow>,
-      IEnumerable<ContractFinding>,
+      IEnumerable<ProjectManifestEntry>,
       IEnumerable<DroppedCoverageRow>
     ),
     ReportHeader
@@ -33,12 +34,13 @@ public static class BuildReportHeaderStep
   {
     return inputs =>
     {
-      var (run, entries, findings, dropped) = inputs;
+      var (run, entries, projects, dropped) = inputs;
       var lib = run.LibraryRun;
-      var findingList = findings.ToList();
-      var broken = findingList.Where(f => !f.Holds).ToList();
-      var staleSkips = broken.Where(f => f.Point == ContractPoints.StaleSkip).ToList();
-      var errors = broken.Count - staleSkips.Count;
+      var declared = projects.Where(p => p.DeclaredSkip.Length > 0).OrderBy(p => p.AssemblyName, StringComparer.Ordinal).ToList();
+      var staleSkips = run.UnknownDeclaredSkips
+        .Select(s => $"{s}: names no project of the solution")
+        .Concat(declared.Where(p => p.Measured).Select(p => $"{p.AssemblyName}: declared skipped, but the run measured it"))
+        .ToList();
 
       var skipped = entries
         .Where(e => e.TestsNotRun > 0)
@@ -69,12 +71,11 @@ public static class BuildReportHeaderStep
         );
       if (run.ExamplesSource == "none")
         warnings.Add("INTEGRATION NOT MEASURED: no examples ran, so integration coverage is shown as —, never 0%.");
-      foreach (var f in staleSkips)
-        warnings.Add($"CONTRACT WARNING [{f.Point}] {f.Subject}: {f.Detail}");
-      if (errors > 0)
-        warnings.Insert(0, $"CONTRACT FAILED: {errors} finding(s) do not hold; these numbers must not be used.");
+      foreach (var s in staleSkips)
+        warnings.Add($"CONTRACT WARNING [stale-skip] {s}");
 
-      var verdict = errors > 0 ? "failed" : warnings.Count > 0 ? "passed with warnings" : "passed";
+      var verdict = warnings.Count > 0 ? "passed with warnings" : "passed";
+      var tool = $"{lib.CoverageTool} {lib.CoverageToolVersion} ({lib.Instrumentation})";
       var examplesRunId = run.ExamplesRun?.RunId ?? (run.ExamplesSource == "same-run" ? lib.RunId : "");
 
       return new ReportHeader
@@ -88,14 +89,14 @@ public static class BuildReportHeaderStep
         DiffSha256 = run.DiffSha256,
         CollectedFrom = lib.StartedAt,
         CollectedTo = run.ExamplesRun is { } ex && string.CompareOrdinal(ex.FinishedAt, lib.FinishedAt) > 0 ? ex.FinishedAt : lib.FinishedAt,
-        CoverletCollector = lib.CoverletCollector,
+        CoverageTool = tool,
         Toolchain = $".NET SDK {lib.DotnetSdk}, {lib.Configuration}",
         RunSettings = run.RunSettings,
         GatedTiers = lib.GatedTiers,
         SkippedTests = skipped,
         ContractVerdict = verdict,
-        ContractHeld = findingList.Count - broken.Count,
-        ContractBroken = broken.Count,
+        DeclaredSkips = declared.Select(p => $"{p.AssemblyName}: {p.DeclaredSkip}").ToList(),
+        EmptyReportsAccepted = lib.EmptyReportsAccepted,
         Warnings = warnings,
         Dropped = dropped
           .GroupBy(d => (d.SrcPackage, d.Reason))
@@ -113,7 +114,7 @@ public static class BuildReportHeaderStep
         Banner =
         [
           $"run {lib.RunId} · commit {Short(run.CommitSha)}{(run.Dirty ? " + uncommitted changes (DIRTY)" : "")} · collected {lib.StartedAt}",
-          $"coverlet {lib.CoverletCollector} · runsettings {Short(run.RunSettings.Sha256)} · examples {run.ExamplesSource}"
+          $"{tool} · settings {Short(run.RunSettings.Sha256)} · examples {run.ExamplesSource}"
             + $" · contract {verdict}"
             + (notRun > 0 ? $" · {notRun} tests not run (tiers off: {(inactive.Count > 0 ? string.Join(", ", inactive) : "none")})" : ""),
         ],
@@ -157,20 +158,18 @@ public static class BuildReportHeaderStep
     private static CoverageEntryRow Entry(string name, int notRun = 0, string reasons = "") =>
       BuildLineFactsStep.Tests.Entry(name, notRun: notRun) with { NotRunReasons = reasons };
 
-    private static ContractFinding Finding(string point, bool holds) =>
-      new() { Point = point, Subject = "S", Holds = holds, Detail = "d" };
-
-    private ReportHeader Run(CoverageRunRecord run, CoverageEntryRow[] entries, params ContractFinding[] findings) =>
-      Invoke(BuildReportHeaderStep.Create(), (run, entries, findings, Array.Empty<DroppedCoverageRow>()));
+    private ReportHeader Run(CoverageRunRecord run, CoverageEntryRow[] entries, params ProjectManifestEntry[] projects) =>
+      Invoke(BuildReportHeaderStep.Create(), (run, entries, projects, Array.Empty<DroppedCoverageRow>()));
 
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void CleanCompleteRun_PassesWithoutWarnings()
     {
       var run = Data.Catalog.Fixtures.Record(examples: Data.Catalog.Fixtures.Run("ex")) with { ExamplesSource = "separate-run" };
-      var header = Run(run, [Entry("Pkg.Tests")], Finding(ContractPoints.SingleSha, true));
+      var header = Run(run, [Entry("Pkg.Tests")], Data.Catalog.Fixtures.Project("Pkg.Tests"));
 
       Assert.That((header.ContractVerdict, header.Warnings.Count, header.ExamplesRunId), Is.EqualTo(("passed", 0, "ex")));
-      Assert.That(header.Banner[0], Does.StartWith("run lib · commit 5b936dd5 · collected"));
+      Assert.That(header.Banner[0], Does.StartWith("run lib · commit 785054b6 · collected"));
+      Assert.That(header.Banner[1], Does.StartWith("Microsoft Code Coverage 18.13.0 (dynamic) · settings 62a9eca9"));
     }
 
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
@@ -179,8 +178,7 @@ public static class BuildReportHeaderStep
       var run = Data.Catalog.Fixtures.Record() with { Dirty = true, DiffSha256 = new string('a', 64) };
       var header = Run(
         run,
-        [Entry("Pkg.Tests", 16, "NotExecuted: Set FLOWTHRU_PG_TEST_CONNSTRING to run. (x15) | NotExecuted: Benchmark (x1)")],
-        Finding(ContractPoints.SingleSha, true)
+        [Entry("Pkg.Tests", 16, "NotExecuted: Set FLOWTHRU_PG_TEST_CONNSTRING to run. (x15) | NotExecuted: Benchmark (x1)")]
       );
 
       Assert.That(header.ContractVerdict, Is.EqualTo("passed with warnings"));
@@ -195,12 +193,30 @@ public static class BuildReportHeaderStep
     }
 
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
-    public void BrokenFinding_FailsTheVerdict_StaleSkipOnlyWarns()
+    public void StaleSkips_Warn_AndSkipsAndEmptyReportsAreDisclosed()
     {
-      var run = Data.Catalog.Fixtures.Record();
-      Assert.That(Run(run, [], Finding(ContractPoints.Paths, false)).ContractVerdict, Is.EqualTo("failed"));
-      var stale = Run(run, [], Finding(ContractPoints.StaleSkip, false));
-      Assert.That((stale.ContractVerdict, stale.ContractBroken), Is.EqualTo(("passed with warnings", 1)));
+      var run = Data.Catalog.Fixtures.Record(Data.Catalog.Fixtures.Run() with { EmptyReportsAccepted = ["Umbrella.Tests"] }) with
+      {
+        UnknownDeclaredSkips = ["Gone.Tests"],
+      };
+      var header = Run(
+        run,
+        [],
+        Data.Catalog.Fixtures.Project("Packaging.Tests", "IntegrationTest") with { Measured = false, DeclaredSkip = "tests the nupkgs" },
+        Data.Catalog.Fixtures.Project("Pkg.Tests") with { DeclaredSkip = "stale" }
+      );
+
+      Assert.That(header.ContractVerdict, Is.EqualTo("passed with warnings"));
+      Assert.That(
+        header.Warnings.Where(w => w.StartsWith("CONTRACT WARNING", StringComparison.Ordinal)),
+        Is.EqualTo(new[]
+        {
+          "CONTRACT WARNING [stale-skip] Gone.Tests: names no project of the solution",
+          "CONTRACT WARNING [stale-skip] Pkg.Tests: declared skipped, but the run measured it",
+        })
+      );
+      Assert.That(header.DeclaredSkips, Is.EqualTo(new[] { "Packaging.Tests: tests the nupkgs", "Pkg.Tests: stale" }));
+      Assert.That(header.EmptyReportsAccepted, Is.EqualTo(new[] { "Umbrella.Tests" }));
     }
   }
 #endif

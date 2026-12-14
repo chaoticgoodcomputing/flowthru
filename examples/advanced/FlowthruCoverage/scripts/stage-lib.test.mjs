@@ -10,28 +10,36 @@ import {
   RUN_SCHEMA,
   attributeNames,
   attributeUses,
+  buildId,
   countLines,
   excludedBy,
   fromCsv,
-  globToRegExp,
   libraryRunProblems,
   ownerOf,
   pairingProblems,
   projectManifest,
+  reportTotals,
+  reportedMaxLines,
   runProblems,
+  sourcePatterns,
   toCsv,
   treeMode,
 } from './stage-lib.mjs';
 
 const settings = {
   sha256: 'a'.repeat(64),
-  include: '[Flowthru*]*',
-  exclude: '[*.Tests]*',
-  exclude_by_attribute: 'Obsolete',
-  exclude_by_file: '**/obj/**/*.cs',
-  use_source_link: 'false',
-  skip_auto_props: 'true',
+  module_include: [String.raw`.*[\\/]Flowthru[^\\/]*\.dll$`],
+  module_exclude: [String.raw`.*[\\/][^\\/]*\.Tests\.dll$`],
+  attribute_exclude: [String.raw`^System\.ObsoleteAttribute$`],
+  source_exclude: [String.raw`.*[\\/]obj[\\/].*\.cs$`],
+  merge_defaults: { module_paths: 'false', attributes: 'false', sources: 'false' },
+  skip_auto_properties: true,
+  dynamic_managed_instrumentation: true,
+  static_managed_instrumentation: false,
+  collect_from_child_processes: false,
+  include_test_assembly: false,
 };
+const tool = { name: 'Microsoft Code Coverage', package: 'Microsoft.CodeCoverage', version: '18.13.0', instrumentation: 'dynamic' };
 
 function run(overrides = {}) {
   return {
@@ -41,7 +49,7 @@ function run(overrides = {}) {
     finished_at: '2026-12-12T00:00:00Z',
     repo: { commit: 'c1', dirty: false, diff_sha256: null },
     invocation: { configuration: 'Debug', filtered: false, selection: { projects: 'default' } },
-    toolchain: { coverlet_collector: ['6.0.2'] },
+    toolchain: { coverage_tool: { ...tool } },
     runsettings: { ...settings },
     scope: { complete_library_set: true, unselected_library_projects: [] },
     results: [{ kind: 'project', name: 'Pkg.Tests', status: 'ok', errors: [] }],
@@ -111,18 +119,25 @@ test('runs of different working trees at one commit do not pair', () => {
   assert.match(p.join(), /measured different working trees/);
 });
 
-test('runs with different coverlet settings or collectors do not pair', () => {
+test('runs with different coverage settings or tool versions do not pair', () => {
   const p = pairingProblems(
     run(),
     run({
       run_id: 'r2',
-      toolchain: { coverlet_collector: ['6.0.4'] },
-      runsettings: { ...settings, sha256: 'b'.repeat(64), exclude_by_file: '' },
+      toolchain: { coverage_tool: { ...tool, version: '18.12.1' } },
+      runsettings: { ...settings, sha256: 'b'.repeat(64), source_exclude: [] },
     })
   );
-  assert.match(p.join('\n'), /coverlet collector differs/);
-  assert.match(p.join('\n'), /runsettings exclude_by_file differs/);
+  assert.match(p.join('\n'), /coverage tool differs/);
+  assert.match(p.join('\n'), /runsettings source_exclude differs/);
   assert.match(p.join('\n'), /runsettings file differs/);
+});
+
+test('a build id names commit, tree, configuration, tool and settings, so any difference shows', () => {
+  const id = buildId(run());
+  assert.equal(id, `c1/clean/Debug/Microsoft Code Coverage 18.13.0/dynamic/${'a'.repeat(64)}`);
+  assert.notEqual(buildId(run({ repo: { commit: 'c1', dirty: true, diff_sha256: 'd1' } })), id);
+  assert.notEqual(buildId(run({ toolchain: { coverage_tool: { ...tool, version: '18.12.1' } } })), id);
 });
 
 test('a clean run, or one dirty only outside src/, is read from the commit', () => {
@@ -173,17 +188,40 @@ test('a file belongs to the library with the longest matching directory', () => 
   assert.equal(ownerOf('src/misc/X/A.cs', libs), null);
 });
 
-test('ExcludeByFile globs match repo paths the way coverlet does', () => {
-  const globs = ['**/obj/**/*.cs', '**/*.g.cs', '**/src/**/Tests/**/*.cs'].map((g) => ({ glob: g, re: globToRegExp(g) }));
-  assert.equal(excludedBy('src/core/P/obj/Debug/A.cs', globs), '**/obj/**/*.cs');
-  assert.equal(excludedBy('src/core/P/Gen.g.cs', globs), '**/*.g.cs');
-  assert.equal(excludedBy('src/extensions/E/Tests/CompilationTest.cs', globs), '**/src/**/Tests/**/*.cs');
-  assert.equal(excludedBy('src/core/P/Objects/A.cs', globs), '');
+test('Sources/Exclude patterns match absolute paths, ignoring case', () => {
+  const patterns = sourcePatterns([
+    String.raw`.*[\\/]obj[\\/].*\.cs$`,
+    String.raw`.*\.g\.cs$`,
+    String.raw`.*[\\/]src[\\/](.*[\\/])?Tests[\\/].*\.cs$`,
+  ]);
+  assert.equal(excludedBy('/repo/src/core/P/obj/Debug/A.cs', patterns), patterns[0].pattern);
+  assert.equal(excludedBy('/repo/src/core/P/Gen.G.cs', patterns), patterns[1].pattern);
+  assert.equal(excludedBy('/repo/src/extensions/E/Tests/CompilationTest.cs', patterns), patterns[2].pattern);
+  assert.equal(excludedBy('/repo/src/core/P/Objects/A.cs', patterns), '');
+});
+
+test('a report yields each file\'s highest instrumented line and its root totals', () => {
+  const xml = [
+    '<coverage line-rate="0.5" lines-covered="2" lines-valid="4" branches-covered="0" branches-valid="0">',
+    '<sources><source>/repo/src/</source></sources><packages><package name="P"><classes>',
+    '<class name="P.A" filename="core/P/A.cs"><methods><method name="M"><lines><line number="3" hits="1"/></lines></method></methods>',
+    '<lines><line number="3" hits="1"/><line number="9" hits="0"/></lines></class>',
+    '<class name="P.B" filename="core/P/B&amp;C.cs"><methods/><lines><line number="12" hits="1"/></lines></class>',
+    '<class name="P.A/&lt;M&gt;d__1" filename="core/P/A.cs"><lines><line number="5" hits="0"/></lines></class>',
+    '</classes></package></packages></coverage>',
+  ].join('\n');
+  assert.deepEqual([...reportedMaxLines(xml)], [['core/P/A.cs', 9], ['core/P/B&C.cs', 12]]);
+  assert.deepEqual(reportTotals(xml), { lines_valid: 4, lines_covered: 2, branches_valid: 0, branches_covered: 0 });
 });
 
 test('exclusion attributes are named as source writes them and counted where applied', () => {
-  const names = attributeNames('Obsolete,GeneratedCodeAttribute,System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute');
+  const names = attributeNames([
+    String.raw`^System\.ObsoleteAttribute$`,
+    String.raw`^System\.CodeDom\.Compiler\.GeneratedCodeAttribute$`,
+    String.raw`^System\.Diagnostics\.CodeAnalysis\.ExcludeFromCodeCoverageAttribute$`,
+  ]);
   assert.deepEqual(names, ['Obsolete', 'GeneratedCode', 'ExcludeFromCodeCoverage']);
+  assert.throws(() => attributeNames(['.*Obsolete.*']), /does not name one type/);
   const source = [
     '[ExcludeFromCodeCoverage]',
     'public sealed class A {',
