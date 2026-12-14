@@ -17,7 +17,7 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every file the library owns at the measured commit gets a node, in one of the
+/// Every file the library owns in the staged tree gets a node, in one of the
 /// states of <see cref="CoverageStates"/>: <c>measured</c> files carry counts;
 /// a file no report measured is <c>unmeasured</c>; a file without coverable lines
 /// is excluded (by a runsettings glob, or by an exclusion attribute its source
@@ -247,7 +247,7 @@ public static class BuildProvenanceIcicleStep
             facts,
             unit ? [BuildLibraryCoverageStep.Tests.Unit(name, 0, 0)] : [],
             [BuildLineFactsStep.Tests.Library(name, hasCode: state != "no-code")],
-            Data.Catalog.Fixtures.Record(examples: examples ? Data.Catalog.Fixtures.Run("ex") : null),
+            Data.Catalog.Fixtures.Record(examples: examples),
             []
           )
         )

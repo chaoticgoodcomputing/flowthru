@@ -159,7 +159,7 @@ public partial class Catalog
             [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "Pkg.Tests"), BuildProvenanceIcicleStep.Tests.Fact("A.cs", 2, "")],
             [BuildLibraryCoverageStep.Tests.Unit("Pkg", 2, 1)],
             [BuildLineFactsStep.Tests.Library("Pkg")],
-            Fixtures.Record(examples: Fixtures.Run("ex")),
+            Fixtures.Record(examples: true),
             []
           )
         )
@@ -174,6 +174,11 @@ public partial class Catalog
       Assert.That(
         Evaluate([Row() with { ManifestTargetCovered = 2 }]).FailedOnly(label: "unit coverage should reconcile with the run manifest")
       );
+
+    /// <summary>A unit entry that lost changed files of its target counts less than the runner did, and is not held to its count.</summary>
+    [FUnitItemTest]
+    public void UnitEntryWithDroppedTargetFiles_IsNotReconciled() =>
+      Assert.That(Evaluate([Row() with { ManifestTargetCovered = 2, UnitDroppedFiles = 1 }]).Failures, Is.Empty);
 
     [FUnitItemTest]
     public void UnmeasuredUnitWithAPercent_Fails() =>

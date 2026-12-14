@@ -19,8 +19,9 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A library's unit entry is the measured test project whose declared target
-/// (from the run manifest) is the library; there is at most one. A line is
+/// A library's unit entry is the counted test project whose declared target
+/// (from the run manifest) is the library; there is at most one. A stale one
+/// is no unit entry: the library's unit coverage is then not measured. A line is
 /// unit-covered only when that entry ran it in the library's own assembly; its
 /// runs of another assembly's copy of a linked file are peer coverage.
 /// </para>
@@ -51,11 +52,12 @@ public static class BuildLineFactsStep
         .Where(p => p.ProjectType == "Library")
         .Select(p => p.AssemblyName)
         .ToHashSet(StringComparer.Ordinal);
-      var entries = entryRows.Where(e => e.Status == "ok").ToList();
+      var entries = entryRows.Where(CoverageDefinition.Counts).ToList();
       var unitEntries = UnitEntries(entries, libraries);
       var unitOf = unitEntries.ToDictionary(kv => kv.Key, kv => kv.Value.Name, StringComparer.Ordinal);
       var relative = inventory.ToDictionary(i => i.RepoPath, i => i.RelativePath, StringComparer.Ordinal);
-      var runId = run.LibraryRun.RunId;
+      var ownerOf = inventory.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
+      var runId = run.StagedId;
 
       var facts = rows.Where(r => libraries.Contains(r.FileOwner))
         .GroupBy(r => (r.FileOwner, r.RepoPath, r.LineNumber))
@@ -96,6 +98,9 @@ public static class BuildLineFactsStep
             LinkedInCovered = linked.Covered,
             TestsNotRun = kv.Value.TestsNotRun,
             NotRunReasons = kv.Value.NotRunReasons,
+            UnitDroppedFiles = kv.Value.DroppedPaths
+              .Split(';', StringSplitOptions.RemoveEmptyEntries)
+              .Count(p => ownerOf.GetValueOrDefault(p) == kv.Key),
           };
         })
         .ToList();
@@ -104,7 +109,7 @@ public static class BuildLineFactsStep
     };
   }
 
-  /// <summary>The unit entry of each library: the measured test project that declares it as its target.</summary>
+  /// <summary>The unit entry of each library: the counted test project that declares it as its target.</summary>
   private static Dictionary<string, CoverageEntryRow> UnitEntries(
     IEnumerable<CoverageEntryRow> entries,
     HashSet<string> libraries
@@ -238,8 +243,15 @@ public static class BuildLineFactsStep
       new()
       {
         RunId = "lib",
+        RunStartedAt = "2026-12-13T01:39:23Z",
+        RunScope = "full",
         CommitSha = "c",
-        StagedCommitSha = "c",
+        Tree = "t",
+        StagedTree = "t",
+        DroppedFiles = 0,
+        DroppedPaths = "",
+        Stale = false,
+        StaleReason = "",
         BuildId = "b",
         StagedBuildId = "b",
         Kind = name.StartsWith("Ex", StringComparison.Ordinal) ? "example" : "project",
@@ -250,6 +262,9 @@ public static class BuildLineFactsStep
         Errors = "",
         Warnings = "",
         Filtered = false,
+        Filter = "",
+        NewerFailureRunId = "",
+        NewerFailure = "",
         TargetAssembly = name.EndsWith(".Tests", StringComparison.Ordinal) ? name[..^6] : "",
         TargetProject = "",
         TargetHasCode = name.EndsWith(".Tests", StringComparison.Ordinal),
@@ -287,6 +302,8 @@ public static class BuildLineFactsStep
         CoverageExpected = false,
         Measured = false,
         DeclaredSkip = "",
+        StagedMode = "single-run",
+        NoDataReason = "",
       };
 
     internal static SrcInventoryEntry File(string owner, string relative, int lines = 50, string excludedByFile = "", string attributes = "") =>
@@ -381,6 +398,19 @@ public static class BuildLineFactsStep
 
       var r = reconciliation.Single();
       Assert.That((r.UnitEntry, r.ManifestLines, r.ManifestCovered, r.TestsNotRun), Is.EqualTo(("Pkg.Tests", 7, 5, 3)));
+    }
+
+    /// <summary>A stale unit entry is no unit entry, and its rows were never flattened.</summary>
+    [FUnitStepTest(typeof(BuildLineFactsStep))]
+    public void StaleUnitEntry_LeavesTheLibraryWithoutOne()
+    {
+      var (facts, reconciliation) = Build(
+        [Row("Peer.Tests", "Pkg", 1, 1)],
+        [Entry("Pkg.Tests", 7, 5) with { Stale = true, StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs" }, Entry("Peer.Tests")],
+        "Pkg"
+      );
+
+      Assert.That((facts.Single().UnitEntry, reconciliation.Count), Is.EqualTo(("", 0)));
     }
 
     [FUnitStepTest(typeof(BuildLineFactsStep))]

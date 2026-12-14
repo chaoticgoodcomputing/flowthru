@@ -1,6 +1,6 @@
 [
   {
-    "RunId": "lib",
+    "RunId": "full",
     "Entry": "Pkg.Tests",
     "Package": "Pkg",
     "IsTarget": true,
@@ -11,7 +11,7 @@
     "Classes": 1
   },
   {
-    "RunId": "lib",
+    "RunId": "full",
     "Entry": "Pkg.Tests",
     "Package": "Core",
     "IsTarget": false,
@@ -22,7 +22,7 @@
     "Classes": 1
   },
   {
-    "RunId": "lib",
+    "RunId": "full",
     "Entry": "Ex",
     "Package": "Pkg",
     "IsTarget": false,

@@ -29,6 +29,7 @@ public static class ReportingFlow
 
         flow.AddStep<
           CoverageRunRecord,
+          IEnumerable<CoverageRunInfo>,
           IEnumerable<CoverageEntryRow>,
           IEnumerable<ProjectManifestEntry>,
           IEnumerable<DroppedCoverageRow>,
@@ -36,7 +37,7 @@ public static class ReportingFlow
         >(
           label: "BuildReportHeader",
           transform: BuildReportHeaderStep.Create(),
-          inputs: (catalog.CoverageRun, catalog.CoverageEntries, catalog.ProjectManifest, catalog.DroppedCoverage),
+          inputs: (catalog.CoverageRun, catalog.CoverageRuns, catalog.CoverageEntries, catalog.ProjectManifest, catalog.DroppedCoverage),
           outputs: catalog.ReportHeader
         );
 
@@ -61,15 +62,18 @@ public static class ReportingFlow
           outputs: catalog.LibraryCoverage
         );
 
+        // Stale entries and entries with no data have no cells; they become
+        // grey columns with their reason.
         flow.AddStep<
           IEnumerable<PackageCoverageRow>,
           IEnumerable<CoverageEntryRow>,
+          IEnumerable<ProjectManifestEntry>,
           IEnumerable<LibraryCoverageRow>,
           IEnumerable<PivotCoverageRow>
         >(
           label: "ClassifyCoverage",
           transform: ClassifyCoverageStep.Create(),
-          inputs: (catalog.PackageCoverage, catalog.CoverageEntries, catalog.LibraryCoverage),
+          inputs: (catalog.PackageCoverage, catalog.CoverageEntries, catalog.ProjectManifest, catalog.LibraryCoverage),
           outputs: catalog.PivotCoverage
         );
 

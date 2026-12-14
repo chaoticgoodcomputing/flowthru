@@ -1,0 +1,96 @@
+[
+  {
+    "RunId": "hook",
+    "Status": "passed",
+    "StartedAt": "2026-12-13T09:12:00Z",
+    "FinishedAt": "2026-12-13T09:13:40Z",
+    "ScopeKind": "partial",
+    "Tree": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "CommitSha": "785054b6c7f1d2e3a4b5c6d7e8f90a1b2c3d4e5f",
+    "Branch": "main",
+    "Dirty": true,
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.13.0",
+    "Instrumentation": "dynamic",
+    "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "DotnetSdk": "10.0.405",
+    "Filtered": true,
+    "Filter": "TestCategory!=RequiresDocker",
+    "ProjectSelection": "affected",
+    "ExampleSelection": "affected",
+    "CompleteLibrarySet": false,
+    "CompleteExampleSet": false,
+    "ExpectedLibraryProjects": [
+      "Pkg.Tests",
+      "Umbrella.Tests"
+    ],
+    "UnselectedLibraryProjects": [
+      "Umbrella.Tests"
+    ],
+    "SelectedExamples": [],
+    "EmptyReportsAccepted": [],
+    "RunSettingsSha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ],
+    "Supplies": 1,
+    "StagedAlone": false
+  },
+  {
+    "RunId": "full",
+    "Status": "passed",
+    "StartedAt": "2026-12-13T01:39:23Z",
+    "FinishedAt": "2026-12-13T01:51:01Z",
+    "ScopeKind": "full",
+    "Tree": "9b2f3c1d4e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+    "CommitSha": "785054b6c7f1d2e3a4b5c6d7e8f90a1b2c3d4e5f",
+    "Branch": "main",
+    "Dirty": false,
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.13.0",
+    "Instrumentation": "dynamic",
+    "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "DotnetSdk": "10.0.405",
+    "Filtered": true,
+    "Filter": "TestCategory!=RequiresDocker",
+    "ProjectSelection": "default",
+    "ExampleSelection": "all",
+    "CompleteLibrarySet": true,
+    "CompleteExampleSet": true,
+    "ExpectedLibraryProjects": [
+      "Pkg.Tests",
+      "Umbrella.Tests"
+    ],
+    "UnselectedLibraryProjects": [],
+    "SelectedExamples": [
+      "Ex"
+    ],
+    "EmptyReportsAccepted": [
+      "Umbrella.Tests"
+    ],
+    "RunSettingsSha256": "62a9eca9754687a9c1e3f082f306ef2246b18849df1ba8da45de32df111378cd",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ],
+    "Supplies": 3,
+    "StagedAlone": false
+  }
+]

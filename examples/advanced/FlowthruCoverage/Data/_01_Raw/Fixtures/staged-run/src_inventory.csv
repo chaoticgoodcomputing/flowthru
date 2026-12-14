@@ -7,7 +7,7 @@ Flowthru.Extensions.Csv,Data/Storage/Csv/Internal/IScalarCsvConverter.cs,64,src/
 Flowthru.Extensions.Csv,Data/Storage/Csv/Internal/SerializedEnumCsvConverter.cs,96,src/extensions/Flowthru.Extensions.Csv/Data/Storage/Csv/Internal/SerializedEnumCsvConverter.cs,,,true,95
 Flowthru.Extensions.Csv,Data/Storage/Csv/Internal/SerializedLabelClassMap.cs,151,src/extensions/Flowthru.Extensions.Csv/Data/Storage/Csv/Internal/SerializedLabelClassMap.cs,,,true,150
 Flowthru.Extensions.Excel,Data/Catalog/ExcelExtensions.cs,20,src/extensions/Flowthru.Extensions.Excel/Data/Catalog/ExcelExtensions.cs,,,true,19
-Flowthru.Extensions.Excel,Data/Catalog/ExcelFixtureAttribute.cs,63,src/extensions/Flowthru.Extensions.Excel/Data/Catalog/ExcelFixtureAttribute.cs,,,true,62
+Flowthru.Extensions.Excel,Data/Catalog/ExcelFixtureAttribute.cs,63,src/extensions/Flowthru.Extensions.Excel/Data/Catalog/ExcelFixtureAttribute.cs,,,true,0
 Flowthru.Extensions.Excel,Data/Catalog/ExcelFormat.cs,122,src/extensions/Flowthru.Extensions.Excel/Data/Catalog/ExcelFormat.cs,,,true,121
 Flowthru.Extensions.Excel,Data/Storage/Excel/ExcelFormatSerializer.cs,280,src/extensions/Flowthru.Extensions.Excel/Data/Storage/Excel/ExcelFormatSerializer.cs,,,true,279
 Flowthru.Extensions.Http,Data/Catalog/HttpMedium.cs,207,src/extensions/Flowthru.Extensions.Http/Data/Catalog/HttpMedium.cs,,,true,0
@@ -20,9 +20,9 @@ Flowthru.Extensions.Http,Data/Storage/Http/Internal/HttpEndpointConflict.cs,28,s
 Flowthru.Extensions.Http,Hosting/HttpFlowthruBuilderExtensions.cs,86,src/extensions/Flowthru.Extensions.Http/Hosting/HttpFlowthruBuilderExtensions.cs,,,true,0
 Flowthru.Extensions.Http,Validation/Runtime/Http/HttpEndpointDependency.cs,40,src/extensions/Flowthru.Extensions.Http/Validation/Runtime/Http/HttpEndpointDependency.cs,,,true,0
 Flowthru.Extensions.Http,Validation/Runtime/Http/HttpEndpointProfileContributor.cs,22,src/extensions/Flowthru.Extensions.Http/Validation/Runtime/Http/HttpEndpointProfileContributor.cs,,,true,0
-Flowthru.Extensions.Parquet,Data/Catalog/ParquetExtensions.cs,19,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetExtensions.cs,,,true,18
-Flowthru.Extensions.Parquet,Data/Catalog/ParquetFixtureAttribute.cs,46,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetFixtureAttribute.cs,,,true,45
-Flowthru.Extensions.Parquet,Data/Catalog/ParquetFormat.cs,235,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetFormat.cs,,,true,234
-Flowthru.Extensions.Parquet,Data/Storage/Parquet/Internal/ParquetAdapter.cs,573,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/Internal/ParquetAdapter.cs,,,true,572
-Flowthru.Extensions.Parquet,Data/Storage/Parquet/ParquetFormatSerializer.cs,170,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/ParquetFormatSerializer.cs,,,true,169
-Flowthru.Extensions.Parquet,Data/Storage/Parquet/ParquetItemOptions.cs,126,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/ParquetItemOptions.cs,,,true,125
+Flowthru.Extensions.Parquet,Data/Catalog/ParquetExtensions.cs,19,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetExtensions.cs,,,true,0
+Flowthru.Extensions.Parquet,Data/Catalog/ParquetFixtureAttribute.cs,46,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetFixtureAttribute.cs,,,true,0
+Flowthru.Extensions.Parquet,Data/Catalog/ParquetFormat.cs,235,src/extensions/Flowthru.Extensions.Parquet/Data/Catalog/ParquetFormat.cs,,,true,0
+Flowthru.Extensions.Parquet,Data/Storage/Parquet/Internal/ParquetAdapter.cs,573,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/Internal/ParquetAdapter.cs,,,true,0
+Flowthru.Extensions.Parquet,Data/Storage/Parquet/ParquetFormatSerializer.cs,170,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/ParquetFormatSerializer.cs,,,true,0
+Flowthru.Extensions.Parquet,Data/Storage/Parquet/ParquetItemOptions.cs,126,src/extensions/Flowthru.Extensions.Parquet/Data/Storage/Parquet/ParquetItemOptions.cs,,,true,0

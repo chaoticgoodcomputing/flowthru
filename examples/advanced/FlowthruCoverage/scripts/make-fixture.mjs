@@ -10,7 +10,9 @@
 // harness can run the flows end to end without a coverage run. Source
 // directories are rewritten under /repo so the fixture names no machine.
 // The fixture keeps the umbrella package's tests, whose target has no code,
-// so it carries the one empty report the runner accepts.
+// so it carries the one empty report the runner accepts. Cut from an overlay,
+// it also keeps whatever the overlay says about its entries (stale, filtered,
+// latest attempt failed) and the test projects in NO_DATA, which have none.
 //
 // Regenerate it when the staged layout or the contract changes; its numbers
 // mean nothing.
@@ -46,6 +48,9 @@ const NO_CODE = ['Flowthru'];
  * reports, so the fixture exercises the unmeasured state (never shown as 0%).
  */
 const UNMEASURED = ['Flowthru.Extensions.Http'];
+
+/** Test projects kept with no data (overlay only), so the fixture exercises the no-data state. */
+const NO_DATA = ['Flowthru.Core.Tests'];
 
 /** Solution projects kept so the declared skips still name real projects. */
 const SKIPPED = ['Flowthru.Tests.Examples', 'Flowthru.Tests.Packaging'];
@@ -106,6 +111,9 @@ const entriesText = read('entries.csv');
 const packagesText = read('packages.csv');
 const projectsText = read('projects.csv');
 const inventoryText = read('src_inventory.csv');
+const entryFilesText = read('entry_files.csv');
+const allEntryFiles = fromCsv(entryFilesText);
+const keptEntryFiles = [];
 
 const stagedRecord = JSON.parse(read('staged.json'));
 const entries = fromCsv(entriesText).filter((e) => ENTRIES.includes(e.Name));
@@ -122,7 +130,7 @@ const packages = fromCsv(packagesText).filter((p) => ENTRIES.includes(p.Entry) &
 const reported = new Map();
 
 for (const e of entries) {
-  if (e.EmptyReportAccepted === 'true') continue;
+  if (e.EmptyReportAccepted === 'true' || e.XmlFile === '') continue;
   let xml = read(join('coverage', e.XmlFile));
   // Keep only the fixture's libraries' packages.
   xml = xml.replace(/\s*<package\b[^>]*\bname="([^"]*)"[\s\S]*?<\/package>/g, (block, name) =>
@@ -140,8 +148,14 @@ for (const e of entries) {
       .replace(/branches-covered="\d+"/, `branches-covered="${branchesCovered}"`)
   );
   writeFileSync(join(dest, 'coverage', e.XmlFile), xml);
+  // The entry's files in the trimmed report; a file dropped as changed since
+  // its run gives no line to the inventory.
+  const rows = new Map(allEntryFiles.filter((f) => f.Entry === e.Name).map((f) => [f.RepoPath, f]));
   for (const [file, line] of reportedMaxLines(xml)) {
     const repoPath = e.SourceDir + file;
+    const row = rows.get(repoPath);
+    if (row) keptEntryFiles.push(row);
+    if (row?.Dropped === 'true') continue;
     reported.set(repoPath, Math.max(reported.get(repoPath) ?? 0, line));
   }
 
@@ -155,6 +169,8 @@ for (const e of entries) {
     TargetLinesValid: target?.LinesValid ?? e.TargetLinesValid,
     TargetLinesCovered: target?.LinesCovered ?? e.TargetLinesCovered,
   });
+  const dropped = keptEntryFiles.filter((f) => f.Entry === e.Name && f.Dropped === 'true').map((f) => f.RepoPath);
+  Object.assign(e, { DroppedFiles: dropped.length, DroppedPaths: dropped.join(';') });
 }
 
 const projects = fromCsv(projectsText)
@@ -164,7 +180,8 @@ const projects = fromCsv(projectsText)
       UNMEASURED.includes(p.AssemblyName) ||
       NO_CODE.includes(p.AssemblyName) ||
       ENTRIES.includes(p.AssemblyName) ||
-      SKIPPED.includes(p.AssemblyName)
+      SKIPPED.includes(p.AssemblyName) ||
+      (NO_DATA.includes(p.AssemblyName) && p.NoDataReason)
   )
   .map((p) => ({
     ...p,
@@ -179,22 +196,30 @@ writeFileSync(join(dest, 'entries.csv'), toCsv(entries, columns(entriesText)));
 writeFileSync(join(dest, 'packages.csv'), toCsv(packages, columns(packagesText)));
 writeFileSync(join(dest, 'projects.csv'), toCsv(projects, columns(projectsText)));
 writeFileSync(join(dest, 'src_inventory.csv'), toCsv(inventory, columns(inventoryText)));
+writeFileSync(join(dest, 'entry_files.csv'), toCsv(keptEntryFiles, columns(entryFilesText)));
 
-const lib = stagedRecord.LibraryRun;
+const trim = (run, supplies) => ({
+  ...run,
+  ExpectedLibraryProjects: ENTRIES,
+  UnselectedLibraryProjects: [],
+  SelectedExamples: [],
+  EmptyReportsAccepted: entries.filter((e) => e.EmptyReportAccepted === 'true' && e.RunId === run.RunId).map((e) => e.Name),
+  Supplies: supplies,
+});
+const supplies = (id) => entries.filter((e) => e.RunId === id).length;
+const runs = JSON.parse(read('runs.json'))
+  .filter((r) => supplies(r.RunId) > 0)
+  .map((r) => trim(r, supplies(r.RunId)));
+writeFileSync(join(dest, 'runs.json'), JSON.stringify(runs, null, 2) + '\n');
 writeFileSync(
   join(dest, 'staged.json'),
   JSON.stringify(
     {
       ...stagedRecord,
-      ExamplesSource: 'none',
-      ExamplesRun: null,
-      LibraryRun: {
-        ...lib,
-        ExpectedLibraryProjects: ENTRIES,
-        UnselectedLibraryProjects: [],
-        SelectedExamples: [],
-        EmptyReportsAccepted: entries.filter((e) => e.EmptyReportAccepted === 'true').map((e) => e.Name),
-      },
+      ExamplesMeasured: false,
+      EmptyReportsAccepted: entries.filter((e) => e.EmptyReportAccepted === 'true').map((e) => e.Name),
+      ReferenceRun: trim(stagedRecord.ReferenceRun, supplies(stagedRecord.ReferenceRun.RunId)),
+      IgnoredRuns: [],
     },
     null,
     2

@@ -27,7 +27,7 @@ public partial record MethodHitSummaryRow
   /// <summary>The library's subgroup: <c>Core</c>, <c>Extensions</c> or <c>Misc</c>.</summary>
   public required string Subgroup { get; init; }
 
-  /// <summary>Repo-relative path of the method's file at the measured commit.</summary>
+  /// <summary>Repo-relative path of the method's file in the staged tree.</summary>
   public required string SourceFile { get; init; }
 
   /// <summary>Overloads in the row: 1 per signature; in the name summary, how many were merged.</summary>

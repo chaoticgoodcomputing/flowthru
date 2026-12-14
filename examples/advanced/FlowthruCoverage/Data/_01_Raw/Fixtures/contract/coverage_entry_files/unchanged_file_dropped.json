@@ -1,0 +1,46 @@
+[
+  {
+    "Entry": "Ex",
+    "RunId": "full",
+    "RepoPath": "src/core/Pkg/A.cs",
+    "EntryBlob": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "StagedBlob": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "Dropped": true,
+    "InstrumentedLines": 6,
+    "LinesDigest": "d-a",
+    "ReferenceLinesDigest": "d-a"
+  },
+  {
+    "Entry": "Ex",
+    "RunId": "full",
+    "RepoPath": "src/core/Pkg/B.cs",
+    "EntryBlob": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "StagedBlob": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "Dropped": false,
+    "InstrumentedLines": 6,
+    "LinesDigest": "d-b",
+    "ReferenceLinesDigest": "d-b"
+  },
+  {
+    "Entry": "Pkg.Tests",
+    "RunId": "hook",
+    "RepoPath": "src/core/Pkg/A.cs",
+    "EntryBlob": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "StagedBlob": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "Dropped": false,
+    "InstrumentedLines": 6,
+    "LinesDigest": "d-a",
+    "ReferenceLinesDigest": "d-a"
+  },
+  {
+    "Entry": "Pkg.Tests",
+    "RunId": "hook",
+    "RepoPath": "src/core/Pkg/B.cs",
+    "EntryBlob": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "StagedBlob": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "Dropped": false,
+    "InstrumentedLines": 6,
+    "LinesDigest": "d-b",
+    "ReferenceLinesDigest": "d-b"
+  }
+]

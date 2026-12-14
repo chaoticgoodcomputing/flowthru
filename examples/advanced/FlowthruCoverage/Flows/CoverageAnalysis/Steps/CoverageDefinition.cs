@@ -1,4 +1,5 @@
 using System.Globalization;
+using FlowthruCoverage.Data._01_Raw.Schemas;
 using FlowthruCoverage.Data._03_Primary.Schemas;
 
 namespace FlowthruCoverage.Flows.Coverage.Steps;
@@ -10,8 +11,11 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
+///   <item><b>Counted entry</b>: a staged entry that passed and is not stale
+///   (it measured the staged content of every file it depends on). Only
+///   counted entries reach the fact table; see <see cref="Counts"/>.</item>
 ///   <item><b>Coverable line</b>: a (file, line) of a library-owned file that
-///   the coverage tool instrumented in at least one measured entry. One row of
+///   the coverage tool instrumented in at least one counted entry. One row of
 ///   <see cref="LineFact"/>.</item>
 ///   <item><b>Unit-covered</b>: the library's declared unit-test entry ran it, in
 ///   the library's own assembly.</item>
@@ -31,6 +35,12 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 /// </remarks>
 public static class CoverageDefinition
 {
+  /// <summary>
+  /// Whether an entry counts: it passed and is not stale. A stale entry stays
+  /// visible in the reports, greyed, and is excluded from every total.
+  /// </summary>
+  public static bool Counts(CoverageEntryRow e) => e.Status == "ok" && !e.Stale;
+
   /// <summary>Whether the library's unit entry ran the line.</summary>
   public static bool IsUnit(LineFact f) => f.UnitCovered;
 

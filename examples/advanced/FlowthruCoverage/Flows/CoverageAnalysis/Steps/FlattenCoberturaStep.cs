@@ -10,10 +10,14 @@ namespace FlowthruCoverage.Flows.Coverage.Steps;
 
 /// <summary>
 /// Flattens the staged reports into one row per instrumented method line per
-/// entry, keyed by repo-relative path and carrying run, commit and declared
-/// target. Assemblies a test loaded but never ran (zero-hit, not its target)
-/// are dropped and recorded in <c>DroppedCoverage</c>, and so is the target of
-/// an entry whose target has no code (its accepted empty report has no XML).
+/// counted entry (passed, not stale; see <see cref="CoverageDefinition.Counts"/>),
+/// keyed by repo-relative path and carrying run, commit and declared target.
+/// Dropped and recorded in <c>DroppedCoverage</c>: assemblies a test loaded but
+/// never ran (zero-hit, not its target); the target of an entry whose target
+/// has no code (its accepted empty report has no XML); and an entry's facts
+/// for a file that changed since its run (<see cref="EntryFileRow.Dropped"/>),
+/// so every fact kept measured the staged content of its file. The reports
+/// stay byte-identical to the runs'; only their facts are dropped here.
 /// </summary>
 [FlowthruStep]
 public static class FlattenCoberturaStep
@@ -24,26 +28,32 @@ public static class FlattenCoberturaStep
   /// <summary>Why an entry measures nothing of its target.</summary>
   public const string TargetHasNoCode = "target-has-no-code";
 
+  /// <summary>Why an entry's facts for a file were not kept: the file changed since its run.</summary>
+  public const string ChangedSinceRun = "changed-since-run";
+
   public static Func<
     (
       DirectoryOf<CoberturaReport>,
       IEnumerable<CoverageEntryRow>,
       IEnumerable<CoveragePackageRow>,
-      IEnumerable<SrcInventoryEntry>
+      IEnumerable<SrcInventoryEntry>,
+      IEnumerable<EntryFileRow>
     ),
     (IEnumerable<LineCoverageRow>, IEnumerable<DroppedCoverageRow>)
   > Create()
   {
     return inputs =>
     {
-      var (reports, entryRows, packageRows, inventoryRows) = inputs;
+      var (reports, entryRows, packageRows, inventoryRows, entryFiles) = inputs;
+      var changed = entryFiles.Where(f => f.Dropped).Select(f => (f.Entry, f.RepoPath)).ToHashSet();
+      var changedDrops = new Dictionary<(string Entry, string RunId, string Package), (HashSet<string> Files, int Lines)>();
       var owners = inventoryRows.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
       var dropped = packageRows
         .Where(p => !p.IsTarget && p.ZeroHit)
         .Select(p => (p.Entry, p.Package))
         .ToHashSet();
       var byFile = reports.ToDictionary(kv => Path.GetFileName(kv.Key), kv => kv.Value, StringComparer.Ordinal);
-      var entries = entryRows.Where(e => e.Status == "ok").ToList();
+      var entries = entryRows.Where(CoverageDefinition.Counts).ToList();
 
       var rows = new List<LineCoverageRow>();
       foreach (var entry in entries.Where(e => e.XmlFile.Length > 0))
@@ -53,6 +63,14 @@ public static class FlattenCoberturaStep
         foreach (var cls in pkg.Classes)
         {
           var repoPath = CoberturaPaths.RepoPath(entry.SourceDir, cls.Filename)!;
+          if (changed.Contains((entry.Name, repoPath)))
+          {
+            var key = (entry.Name, entry.RunId, pkg.Name);
+            var (files, lines) = changedDrops.GetValueOrDefault(key, ([], 0));
+            files.Add(repoPath);
+            changedDrops[key] = (files, lines + cls.Methods.SelectMany(m => m.Lines).Select(l => l.Number).Distinct().Count());
+            continue;
+          }
           var owner = owners.GetValueOrDefault(repoPath, "");
           foreach (var method in cls.Methods)
           foreach (var line in method.Lines)
@@ -107,6 +125,17 @@ public static class FlattenCoberturaStep
               Lines = 0,
               Files = 0,
             })
+        )
+        .Concat(
+          changedDrops.Select(kv => new DroppedCoverageRow
+          {
+            RunId = kv.Key.RunId,
+            TestProject = kv.Key.Entry,
+            SrcPackage = kv.Key.Package,
+            Reason = ChangedSinceRun,
+            Lines = kv.Value.Lines,
+            Files = kv.Value.Files.Count,
+          })
         )
         .OrderBy(d => d.TestProject, StringComparer.Ordinal)
         .ThenBy(d => d.SrcPackage, StringComparer.Ordinal)
@@ -182,6 +211,13 @@ public static class FlattenCoberturaStep
       CoberturaReport report,
       CoverageEntryRow entry,
       params CoveragePackageRow[] packages
+    ) => Flatten(report, entry, [], packages);
+
+    private (List<LineCoverageRow> Rows, List<DroppedCoverageRow> Drops) Flatten(
+      CoberturaReport report,
+      CoverageEntryRow entry,
+      EntryFileRow[] files,
+      params CoveragePackageRow[] packages
     )
     {
       var (rows, drops) = Invoke(
@@ -192,7 +228,8 @@ public static class FlattenCoberturaStep
           ),
           (IEnumerable<CoverageEntryRow>)[entry],
           (IEnumerable<CoveragePackageRow>)packages,
-          (IEnumerable<SrcInventoryEntry>)Inventory
+          (IEnumerable<SrcInventoryEntry>)Inventory,
+          (IEnumerable<EntryFileRow>)files
         )
       );
       return (rows.ToList(), drops.ToList());
@@ -218,6 +255,69 @@ public static class FlattenCoberturaStep
       Assert.That(row.TargetAssembly, Is.EqualTo("Pkg"));
       Assert.That(row.IsTargetPackage, Is.True);
       Assert.That((row.BranchesCovered, row.BranchesValid), Is.EqualTo((1, 2)));
+    }
+
+    /// <summary>A stale entry is not read, even if a report under its name were staged.</summary>
+    [FUnitStepTest(typeof(FlattenCoberturaStep))]
+    public void StaleEntry_IsNotFlattened()
+    {
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))] }],
+      };
+
+      var (rows, drops) = Flatten(report, Entry with { Stale = true, StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs" }, Package("Pkg", target: true, zeroHit: false));
+
+      Assert.That((rows.Count, drops.Count), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>
+    /// A file that changed since the entry's run loses that entry's facts, and
+    /// the drop is recorded; its facts for every other file still count.
+    /// </summary>
+    [FUnitStepTest(typeof(FlattenCoberturaStep))]
+    public void ChangedFile_IsDroppedFromThatEntryOnly()
+    {
+      var report = new CoberturaReport
+      {
+        Sources = ["/repo/src/core/"],
+        Packages =
+        [
+          new CoberturaPackage
+          {
+            Name = "Pkg",
+            Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""), (4, 0, "")), Class("Pkg.C", "Pkg/C.cs", "N", (7, 1, ""))],
+          },
+        ],
+      };
+      EntryFileRow File(string path, bool dropped) =>
+        new()
+        {
+          Entry = Entry.Name,
+          RunId = Entry.RunId,
+          RepoPath = path,
+          EntryBlob = dropped ? "old" : "same",
+          StagedBlob = "same",
+          Dropped = dropped,
+          InstrumentedLines = 1,
+          LinesDigest = "d",
+          ReferenceLinesDigest = "d",
+        };
+
+      var (rows, drops) = Flatten(
+        report,
+        Entry with { DroppedFiles = 1, DroppedPaths = "src/core/Pkg/A.cs" },
+        [File("src/core/Pkg/A.cs", dropped: true), File("src/core/Pkg/C.cs", dropped: false)],
+        Package("Pkg", target: true, zeroHit: false)
+      );
+
+      Assert.That(rows.Select(r => r.RepoPath).Distinct(), Is.EqualTo(new[] { "src/core/Pkg/C.cs" }));
+      var drop = drops.Single();
+      Assert.That(
+        (drop.TestProject, drop.SrcPackage, drop.Reason, drop.Files, drop.Lines),
+        Is.EqualTo((Entry.Name, "Pkg", FlattenCoberturaStep.ChangedSinceRun, 1, 2))
+      );
     }
 
     [FUnitStepTest(typeof(FlattenCoberturaStep))]

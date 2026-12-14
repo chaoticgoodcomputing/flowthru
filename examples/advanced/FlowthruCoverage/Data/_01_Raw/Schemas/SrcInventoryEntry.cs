@@ -3,15 +3,15 @@ using Flowthru.Data.Schema;
 namespace FlowthruCoverage.Data._01_Raw.Schemas;
 
 /// <summary>
-/// One <c>.cs</c> file under <c>src/</c> at the measured commit
+/// One <c>.cs</c> file under <c>src/</c> in the staged tree
 /// (<c>src_inventory.csv</c>), with the Library project that owns it and the
-/// highest line any staged report instruments in it.
+/// highest line any staged (fresh) report instruments in it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The coverage contract's path rules are checks on this item: staging joins
 /// every report's files onto it, so a reported file must be a row here that
-/// exists at the commit (<see cref="InSource"/>), is owned by a library, and is
+/// exists in the staged tree (<see cref="InSource"/>), is owned by a library, and is
 /// at least <see cref="ReportedMaxLine"/> lines long. A reported path that is
 /// not a source file gets a row of its own with <see cref="InSource"/> false.
 /// Line attribution keys on <see cref="AssemblyName"/> (the file's owner), not
@@ -52,7 +52,7 @@ public partial record SrcInventoryEntry
   /// </summary>
   public required string ExcludeAttributes { get; init; }
 
-  /// <summary>Whether the path is a <c>.cs</c> file under <c>src/</c> at the measured tree; false only for a reported path that is not.</summary>
+  /// <summary>Whether the path is a <c>.cs</c> file under <c>src/</c> in the staged tree; false only for a reported path that is not.</summary>
   public required bool InSource { get; init; }
 
   /// <summary>The highest line number any staged report instruments in the file; 0 when no report names it.</summary>

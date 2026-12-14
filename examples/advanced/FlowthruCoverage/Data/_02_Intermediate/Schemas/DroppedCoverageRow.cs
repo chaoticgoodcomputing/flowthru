@@ -22,6 +22,8 @@ public partial record DroppedCoverageRow
   /// <c>zero-hit-non-target</c>: the assembly sat in the test's output but no
   /// line of it ran, so it says nothing about any test. <c>target-has-no-code</c>:
   /// the entry's target has no C# source, so the entry measures nothing.
+  /// <c>changed-since-run</c>: the entry's facts for files of this assembly
+  /// that changed since its run (they describe other content than the staged).
   /// </summary>
   public required string Reason { get; init; }
 

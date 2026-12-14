@@ -27,6 +27,7 @@ public static class CoverageAnalysisFlow
           IEnumerable<CoverageEntryRow>,
           IEnumerable<CoveragePackageRow>,
           IEnumerable<SrcInventoryEntry>,
+          IEnumerable<EntryFileRow>,
           IEnumerable<LineCoverageRow>,
           IEnumerable<DroppedCoverageRow>
         >(
@@ -36,7 +37,8 @@ public static class CoverageAnalysisFlow
             catalog.CoverageXmlFiles,
             catalog.CoverageEntries,
             catalog.CoveragePackages,
-            catalog.SrcInventory
+            catalog.SrcInventory,
+            catalog.CoverageEntryFiles
           ),
           outputs: (catalog.LineCoverage, catalog.DroppedCoverage)
         );
@@ -49,7 +51,7 @@ public static class CoverageAnalysisFlow
         );
 
         // The canonical fact table: every published figure counts these rows.
-        // It stamps the library run's id from the run record, which also puts
+        // It stamps the staged id from the run record, which also puts
         // the record's contract checks in this flow's pre-flight.
         pipeline.AddStep<
           CoverageRunRecord,

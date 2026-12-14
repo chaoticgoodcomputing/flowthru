@@ -6,7 +6,7 @@
   "tags": [ "scope:examples", "scope:advanced" ],
   "targets": {
     "stage": {
-      "//": "Stages one declared coverage run (default dist/coverage/last-run) into Data/_01_Raw/Staged: its manifest, reports, the solution's projects and the src inventory at the measured commit. Refuses a run that failed, didn't finish, was filtered or is incomplete. Pass a run with `-- --run <id|dir>`, or a separate examples run with `-- --examples-run <id|dir>`.",
+      "//": "Stages coverage into Data/_01_Raw/Staged. By default, the overlay of every finished run under dist/coverage/runs: each library test project and example from the newest run in which it passed, judged fresh or stale against a snapshot of the working tree. `-- --run <id|dir>` stages exactly one run instead, and refuses anything but a full run that finished, passed, was not filtered and measured every library test project and example.",
       "executor": "nx:run-commands",
       "options": {
         "command": "node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs",
@@ -14,7 +14,7 @@
       }
     },
     "run": {
-      "//": "Stages the last coverage run, then runs the Coverage and Reporting flows on it. Fails if no run has been taken; take one with run:with-tests.",
+      "//": "Stages the overlay of every coverage run (the runs the on-stop hook leaves stack on the last full run), then runs the Coverage and Reporting flows on it. Fails if no run has been taken; take one with run:with-tests.",
       "executor": "nx:run-commands",
       "options": {
         "commands": [

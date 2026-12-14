@@ -5,7 +5,7 @@ namespace FlowthruCoverage.Data._01_Raw.Schemas;
 /// <summary>
 /// One project of the repository (<c>projects.csv</c>), derived by
 /// <c>scripts/stage-coverage.mjs</c> from <c>Flowthru.slnx</c> and the csproj
-/// files at the measured commit. Example executables are found the way the
+/// files of the staged tree. Example executables are found the way the
 /// coverage runner finds them (every <c>OutputType=Exe</c> csproj under
 /// <c>examples/</c>), so a few sit outside the solution.
 /// </summary>
@@ -44,13 +44,12 @@ public partial record ProjectManifestEntry
   public required bool HasCode { get; init; }
 
   /// <summary>
-  /// Whether the staged run must measure it: every test project in the
-  /// solution (<c>LibraryTest</c>, <c>IntegrationTest</c>), and every
-  /// <c>Example</c> when examples are staged.
+  /// Whether it must be measured: every test project in the solution
+  /// (<c>LibraryTest</c>, <c>IntegrationTest</c>) and every <c>Example</c>.
   /// </summary>
   public required bool CoverageExpected { get; init; }
 
-  /// <summary>Whether the staged run has an entry for it.</summary>
+  /// <summary>Whether a staged entry (fresh or stale) measures it.</summary>
   public required bool Measured { get; init; }
 
   /// <summary>
@@ -58,4 +57,14 @@ public partial record ProjectManifestEntry
   /// (<c>Flowthru:Flows:Coverage:InputContract:DeclaredSkips</c>); empty when not skipped.
   /// </summary>
   public required string DeclaredSkip { get; init; }
+
+  /// <summary>The staged record's <see cref="CoverageRunRecord.Mode"/>: <c>overlay</c> or <c>single-run</c>.</summary>
+  public required string StagedMode { get; init; }
+
+  /// <summary>
+  /// In the overlay, why a project that must be measured has no data (no run
+  /// measured it, or none passed); empty otherwise. The reports show it as
+  /// <em>no data</em>, never as 0%.
+  /// </summary>
+  public required string NoDataReason { get; init; }
 }

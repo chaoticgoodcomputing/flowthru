@@ -119,6 +119,8 @@ public static class BuildMethodHitSummaryStep
         CoverageExpected = false,
         Measured = false,
         DeclaredSkip = "",
+        StagedMode = "single-run",
+        NoDataReason = "",
       };
 
     internal static List<PackageCoverageReport> Reports(params LineFact[] facts) =>

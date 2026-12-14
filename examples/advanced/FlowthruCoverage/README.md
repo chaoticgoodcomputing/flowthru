@@ -7,7 +7,7 @@ Flowthru is the analytical workload analyzing itself here. This pipeline reads t
 
 This project:
 
-- Reads one declared run of the repo's [coverage runner](../../../scripts/coverage-runner/run.mjs), staged by [`stage-coverage.mjs`](./scripts/stage-coverage.mjs): the run's Cobertura reports, its manifest, the solution's projects and the `src/` inventory at the measured commit.
+- Reads the declared runs of the repo's [coverage runner](../../../scripts/coverage-runner/run.mjs), staged by [`stage-coverage.mjs`](./scripts/stage-coverage.mjs): by default the overlay of every run (each test project and example from the newest run in which it passed), or exactly one run; their Cobertura reports and manifests, and the solution's projects and `src/` inventory from a snapshot of the working tree.
 - Checks the staged run against a coverage input contract (checks on the raw catalog items, before any step), then runs a `Coverage` Flow (C# Steps) that flattens Cobertura XML to row form keyed by repo-relative path, folds compiler-generated code into the methods it was written in, and builds the canonical line-level fact table (`line_facts.csv`) that every figure downstream counts, plus method-level summaries.
 - Runs a `Reporting` Flow (mixed C# + Python) that builds the run header and the per-library coverage table, lays out the heatmap by each test project's declared target, renders a Plotly heatmap (Python) and per-library provenance icicle SVGs (Python), produces two forms of uncovered-method audit, and templates a Markdown work-queue from a checked-in `.md` template.
 - Runs on demand via `nx run FlowthruCoverage:run`, not gated into CI — the artifacts surface the *state* of coverage for the team to act on, not pass/fail.
@@ -26,64 +26,90 @@ nx run FlowthruCoverage:run                                            # stage t
 
 `nx run FlowthruCoverage:run:with-tests` does the last two in one go. A full run takes a while (every test project and every example, each under Microsoft Code Coverage); the analysis then takes about a minute.
 
-No coverage is committed. The reports always describe one run, at one commit, and say which (see [Input selection](#input-selection) below).
+No coverage is committed. The reports always say which run supplied each number, how old it is, and what was left out (see [Input selection](#input-selection) below). Between full runs, the on-stop hook's partial runs stack on the last one, so the report works as an information radiator while you develop.
 
 ### Input selection
 
-[`stage-coverage.mjs`](./scripts/stage-coverage.mjs) stages exactly one declared run into `Data/_01_Raw/Staged/` (gitignored), replacing whatever was staged before:
+[`stage-coverage.mjs`](./scripts/stage-coverage.mjs) stages into `Data/_01_Raw/Staged/` (gitignored), replacing whatever was staged before:
 
 ```bash
-node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs                       # dist/coverage/last-run
-node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run <run-id|dir>     # a specific run
-node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run <lib-run> --examples-run <examples-run>
+node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs                    # the overlay of every run under dist/coverage/runs
+node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run <run-id|dir>  # exactly one full run
+node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run-root <dir>    # the overlay of the runs elsewhere
 ```
 
-It reads the run's `manifest.json` and refuses, listing every reason, a run that failed, didn't finish, was filtered, or didn't measure every library test project. Examples come from the same run when it measured them. A separate examples run is accepted only if it measured the same commit and the same working tree, with the same configuration, coverage tool and settings; anything else is refused rather than mixed. A report that changed after the run, or whose totals differ from the manifest's, is refused too. With no examples, integration coverage is reported as not measured, never as zero.
+**The overlay (default).** Runs stack. A full run measures every library test project and example; the on-stop hook leaves a partial run of just the affected test projects (with `TestCategory!=RequiresDocker`, measured from the uncommitted working tree) at every stop. For each entry (a library test project or an example), staging takes, of the finished runs in which it passed (newest first, by the run's start), the newest that is **wholly fresh** for it (nothing it measured has changed since), else the newest that is only **partly stale** (see below), else the newest. So an edit you have since reverted does not penalise the older run that matches the working tree again. Runs of an older manifest schema and runs that never finished are left out and listed in `staged.json`. The runner prunes runs with [`overlay.mjs`](../../../scripts/coverage-runner/overlay.mjs)'s `runsToKeep`, which keeps every run of the last 7 days and, beyond that, only each entry's newest passing run: an older run that staging would fall back on can eventually be pruned, and the entry then comes from its newest run, partly stale.
+
+**The staged tree.** Staging snapshots the working tree (tracked files and untracked files git does not ignore) as a git tree, and reads the solution's projects and the `src/` inventory from it. Every run records the tree it measured, and staleness is judged per (entry, file) against it:
+
+- A file the entry's report covers that differs between its run's tree and the staged tree is **dropped from that entry's facts**, and from no other entry's. The entry still counts for every other file it measured: those are byte-identical in the staged tree, so its facts for them still hold, and line-level facts from different runs never disagree. The entry is *partly stale*. A file one entry dropped is still counted from every entry whose own tree matches the staged tree for it. (A change in one file can change which lines of another file a test reaches; counting those facts is the approximation the overlay makes, and the report says how many files were dropped.)
+- An entry is **wholly stale** when the change invalidates everything it measured: a file of its tests changed (its test project; for an example, its own project and `Flowthru.Tests.Examples`, which runs it), `coverage.runsettings` changed, a build file (anything but a `.cs` source, e.g. a csproj) of a project whose code it measured changed, the tree it measured is gone, or its run measured with another build than the staged one (configuration, coverage tool or version, instrumentation, or settings hash; the staged build is that of the newest run supplying an entry not wholly stale by its source), with a reason such as *measured with different coverage settings (coverage tool … 18.12.1, the staged build's … 18.13.0)*. A change to the target's own `.cs` files is not among these: those files are dropped one by one like any other covered file.
+
+A wholly stale entry is staged as a row with its reason but without its report. Each staged report stays byte-identical to its run's: dropped facts are left out when the Coverage flow flattens the reports, never by rewriting a report.
+
+What the reports do with each entry:
+
+| Entry | Shown as | In totals and `line_facts.csv` |
+| --- | --- | --- |
+| counted (passed, fresh) | its run id and age | yes |
+| partly stale | counted, with how many changed files it does not count; the header's *PARTLY STALE* warning names them | yes, less its changed files |
+| stale | greyed (a grey heatmap column, italics in the report's entry table), with the files that changed or the settings that differ | no |
+| never passed in any run | *no data* (a grey column), with the latest failure if there was one; not an error | no |
+| latest attempt failed after its last pass | its last passing result, flagged *latest attempt failed* | as counted or stale |
+| filtered | marked, e.g. *RequiresDocker tests excluded* | yes |
+
+**One run (`--run`).** Stages exactly that run, and refuses, listing every reason, anything but a full run that finished, passed, was not filtered and measured every library test project and every example. A run of an older manifest schema is refused with the command to re-run. The flows hold the same line on what was staged (see below), so a single staged run is always a complete measurement. A report that changed after its run, or whose totals differ from the manifest's, is refused in either mode.
 
 It stages:
 
 | File | What |
 | --- | --- |
-| `staged.json` | which run(s), commit, tree state, coverage tool and version, settings (hash and every rule), gated test tiers, accepted empty reports, declared skips that name no project |
-| `entries.csv` | one row per test project or example: status, commit and build id beside the staged run's, project type, declared target, whether the profiler attached, totals, tests that did not run and why |
-| `packages.csv` | one row per (entry, measured assembly): lines, lines covered, whether it is the entry's target |
-| `coverage/<Entry>.xml` | each entry's Cobertura report, verified against the manifest's sha256 and totals (none for an accepted empty report) |
-| `projects.csv` | the solution's projects (from `Flowthru.slnx` and the csproj files at the commit), whether the run had to measure each, whether it did, and its declared skip |
-| `src_inventory.csv` | every `.cs` under `src/` at the commit, with its owning project, exact line count, any `Sources/Exclude` pattern that matches it and the highest line any report instruments in it; plus a row for any reported path that is no source file |
+| `staged.json` | mode (overlay or single run), staged tree and commit, the reference run (the newest supplying a fresh entry: its coverage tool, settings and gated tiers are the ones disclosed), accepted empty reports, ignored runs, declared skips that name no project |
+| `runs.json` | every run that supplies an entry: scope (`full` or `partial`), tree, status, filter, whether it measured every library test project and example, how many entries it supplies |
+| `entries.csv` | one row per test project or example, fresh or stale: its run, the run's start and scope, its tree beside the staged one, the covered files it drops as changed and why it is wholly stale, its build id beside the staged one, filter, a newer failed attempt, project type, declared target, whether the profiler attached, totals, tests that did not run and why |
+| `entry_files.csv` | one row per (staged report, file it covers): the file's blob in the entry's tree and in the staged tree, whether the entry's facts for it are dropped, and a digest of its instrumented lines beside that of the newest entry counting the file |
+| `packages.csv` | one row per (staged report, measured assembly): lines, lines covered, whether it is the entry's target |
+| `coverage/<Entry>.xml` | the Cobertura report of each entry not wholly stale, byte-identical to its run's, verified against the manifest's sha256 and totals (none for an accepted empty report or a wholly stale entry) |
+| `projects.csv` | the solution's projects (from `Flowthru.slnx` and the csproj files of the staged tree), whether each had to be measured, whether it was, its declared skip, and in the overlay why it has no data |
+| `src_inventory.csv` | every `.cs` under `src/` in the staged tree, with its owning project, exact line count, any `Sources/Exclude` pattern that matches it and the highest line any counted fact has in it; plus a row for any reported path that is no source file |
 
-The project list and inventory are read from git at the measured commit, so they describe the code the run measured even if the working tree has moved on. A run that measured uncommitted changes to `src/` is staged only while the working tree still matches it.
+To analyse a staged directory kept elsewhere, point the flows at it: `FLOWTHRU_COVERAGE_Flowthru__Roots__Staged=<dir> dotnet run`.
 
-To analyse a staged run kept elsewhere, point the flows at it: `FLOWTHRU_COVERAGE_Flowthru__Roots__Staged=<dir> dotnet run`.
+### How CI stays strict
+
+No check depends on where the flows run. Strictness comes from what is staged: a single staged run must be a full run (a check on `CoverageRun`), a run staged alone must have passed, and any run the runner calls full must have finished, been unfiltered and measured every library test project and example (checks on each row of `CoverageRuns`; each row says whether it was staged alone). In the overlay the first rule holds trivially, and what is missing is recorded per project as *no data*; with one run, a project neither measured nor declared skipped fails `[complete-set]`. So a CI job that wants a strict report stages its run with `--run`. Today CI does not stage at all: the release workflow's `Collect coverage` step takes an affected run for the Codecov upload (`tests:coverage:upload`, which has its own refusals), and the examples harness runs this example on the committed fixture below.
 
 ### The coverage input contract
 
-The flows refuse inputs that would make the numbers lie. Every rule is a check on one raw catalog item ([`Catalog.Raw.cs`](./Data/_01_Raw/Catalog.Raw.cs)), so it runs at pre-flight and again before the first step reads the item: a staged run that breaks the contract stops before any analysis, and the run log names the rule (the bracketed point that opens each check's message) and the offending rows. Where a rule relates two inputs, staging writes the facts it needs into the item the rule is about: each entry row carries its commit and build id beside the staged run's, each project says whether the run had to measure it, whether it did and its declared skip, and each source file carries the highest line any report instruments in it.
+The flows refuse inputs that would make the numbers lie. Every rule is a check on one raw catalog item ([`Catalog.Raw.cs`](./Data/_01_Raw/Catalog.Raw.cs)), so it runs at pre-flight and again before the first step reads the item: staged data that breaks the contract stops before any analysis, and the run log names the rule (the bracketed point that opens each check's message) and the offending rows. Where a rule relates two inputs, staging writes the facts it needs into the item the rule is about: each entry row carries its run's tree and its build id beside the staged ones, each (entry, file) its blob in both trees and its instrumented lines beside the reference ones, each run its scope, each project whether it had to be measured, whether it was, its declared skip and (in the overlay) why it has no data, and each source file the highest line any staged report instruments in it. A *counted* entry is one that passed and is not wholly stale; a counted fact is one of a counted entry for a file it did not drop.
 
 | Point | Checked on | What it refuses |
 | --- | --- | --- |
-| `single-sha` | `CoverageRun`, `CoverageEntries` | runs or entries that measured another commit than the staged one |
-| `same-build` | `CoverageRun`, `CoverageEntries`, `CoverageXmlFiles` | runs or entries from another build (commit, tree, configuration, coverage tool and version, settings hash), or an assembly instrumented differently in two reports |
-| `complete-set` | `CoverageRun`, `ProjectManifest`, `CoverageEntries` | a run that skipped library test projects or examples, a solution test project neither measured nor declared skipped, an entry that is no test project or example of the solution |
-| `run-status` | `CoverageRun`, `CoverageEntries` | a run that failed, didn't finish or was filtered; an entry that didn't pass or was filtered |
-| `paths` | `CoverageXmlFiles`, `SrcInventory` | URL or absolute filenames, a report with more than one source directory, a reported file that is not under `src/` at the commit, is owned by no library, or has a line past its end |
-| `exclusions` | `CoverageRun` | settings or a coverage tool the run doesn't disclose; static instrumentation |
+| `single-sha` | `CoverageRun`, `CoverageRuns`, `CoverageEntries`, `CoverageEntryFiles` | a staged tree, run tree or entry tree that is not named; a counted (entry, file) fact whose file's blob in the entry's tree is not the staged one; a dropped file that did not change; a stale entry without a reason, with a staged report or with dropped files |
+| `same-build` | `CoverageRun`, `CoverageEntries`, `CoverageEntryFiles` | a counted entry measured with another configuration, coverage tool version, instrumentation or settings than the reference run (staging makes such an entry stale, so this guards staging), or a file instrumented differently by two entries that count it |
+| `complete-set` | `CoverageRun`, `CoverageRuns`, `ProjectManifest`, `CoverageEntries` | a single staged run that is not full; a full run that skipped library test projects or examples; a solution test project or example neither measured, declared skipped, nor recorded as no data by the overlay; an entry that is no test project or example of the solution |
+| `run-status` | `CoverageRuns`, `CoverageEntries` | a run staged alone that failed; a full run that didn't finish or was filtered; an entry that didn't pass; a filtered entry of a full run |
+| `paths` | `CoverageXmlFiles`, `SrcInventory` | URL or absolute filenames, a report with more than one source directory, a reported file that is not under `src/` in the staged tree, is owned by no library, or has a line past its end |
+| `exclusions` | `CoverageRun`, `CoverageRuns` | settings or a coverage tool the reference run doesn't disclose; static instrumentation in any run |
 | `xml-reconciles` | `CoverageXmlFiles` (and staging) | totals that don't count the report's own unique lines; staging also refuses a report whose sha256 or totals differ from the manifest's |
 | `collection` | `CoverageEntries`, `CoveragePackages`, `CoverageXmlFiles` | a profiler that never attached, a report with nothing instrumented (except the one accepted case below), a target with code its own tests never hit, an example that hit nothing |
-| `stale-skip` (warning) | `CoverageRun`, `ProjectManifest` | a declared skip that names no project, or a project the run measured |
+| `stale-skip` (warning) | `CoverageRun`, `ProjectManifest` | a declared skip that names no project, or a project that was measured |
+
+In the overlay, any run may fail, and a partial run may be filtered: its passing entries still count, and the report marks them. Stale and partly stale entries, entries with no data, filtered entries and entries whose latest attempt failed are not contract failures; the items observe them, and the report header warns about each.
 
 The one empty report the contract accepts is a test project whose target has no code (the `Flowthru` umbrella package's tests): the profiler reports only assemblies a test loads, so its tests can honestly load none. The runner accepts it and says so (warning `empty-report-accepted`, `summary.empty_reports_accepted`), staging stages the entry without a report, and the report header lists it.
 
-Declared skips live in `appsettings.json` under `Flowthru:Flows:Coverage:InputContract:DeclaredSkips`, each with its reason; staging reads them into `projects.csv`. A run from a dirty tree is accepted with a warning: staging verified what was measured, but no commit holds that code. Each check has an FUnit item test that breaks it, on a fixture under `Data/_01_Raw/Fixtures/contract/`.
+Declared skips live in `appsettings.json` under `Flowthru:Flows:Coverage:InputContract:DeclaredSkips`, each with its reason; staging reads them into `projects.csv`. Data staged against an uncommitted tree is accepted with a warning: the staged tree says exactly what was measured, but no commit holds that code. Each check has an FUnit item test that breaks it, on a fixture under `Data/_01_Raw/Fixtures/contract/` (regenerate them with [`make-contract-fixtures.mjs`](./scripts/make-contract-fixtures.mjs)); the overlay's cases (two stacked runs, a stale entry, a project with no data, a newer failure, a filtered entry, an incomplete full run) have fixtures of their own.
 
 Two kinds of coverage are read but not kept, and each drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`: assemblies an entry loaded but never ran (no covered line, not its target), and entries whose target has no code. A file compiled into several assemblies counts once, under the project that owns it.
 
-The examples harness runs this example against a small committed fixture run (`Data/_01_Raw/Fixtures/staged-run/`, cut from a real run by [`make-fixture.mjs`](./scripts/make-fixture.mjs)) with its outputs under `.flowthru/fixture-run/`; set `FLOWTHRU_COVERAGE_INPUT=fixture` to do the same.
+The examples harness runs this example against a small committed fixture (`Data/_01_Raw/Fixtures/staged-run/`, cut from a staged overlay by [`make-fixture.mjs`](./scripts/make-fixture.mjs); it keeps a partly stale entry (one changed file dropped), an entry stale because its tests changed, one stale because it measured with another tool version, a filtered entry, one whose latest attempt failed and a test project with no data) with its outputs under `.flowthru/fixture-run/`; set `FLOWTHRU_COVERAGE_INPUT=fixture` to do the same.
 
 ### What the numbers mean
 
 Every percentage in every output is counted from one table, `_03_Primary/Datasets/line_facts.csv`, through one definition (`CoverageDefinition`):
 
-- A **coverable line** is a line of a library's source that the coverage tool instrumented in at least one entry. A file compiled into several assemblies counts once, under the library that owns it; the compiling library's own tests' runs of it count as peer coverage of the owner.
+- A **coverable line** is a line of a library's source that the coverage tool instrumented in at least one counted entry (passed, not stale). A file compiled into several assemblies counts once, under the library that owns it; the compiling library's own tests' runs of it count as peer coverage of the owner.
 - A line is **covered or not**. Microsoft Code Coverage records whether an entry ran a line, never how often, so no output carries execution counts: line rows say `Covered`, line facts count the entries that ran a line, and method summaries count covering entries.
 - **Unit**: the library's unit entry — the test project the run manifest says targets it — ran the line in the library's own assembly. **Integration**: an example ran it. **Peer**: any other test project ran it. **Combined**: any of the three.
 - A percent is covered ÷ coverable lines, rounded to one decimal. Branch percents count the tool's branches (its per-line `condition-coverage`) on those lines; unit branches are exact, combined branches take the best single entry per line (a lower bound).
@@ -94,10 +120,10 @@ The `library_coverage.csv` catalog item checks that each library's unit figures 
 
 The headline outputs in [`Data/_04_Reporting/Datasets/`](./Data/_04_Reporting/Datasets/):
 
-- [`unit_coverage_report.md`](./Data/_04_Reporting/Datasets/unit_coverage_report.md) — the prescriptive work-queue. It opens with the run header (run id, commit and dirty flag, collection time, coverage tool and version, settings hash, gated test tiers and the tests that did not run, the contract verdict, declared skips and accepted empty reports) and its warnings; then a scoreboard of line and branch coverage by unit, integration, peer and combined provenance; what was not measured; drill-downs for libraries below the unit threshold; cold spots and quick wins ranked by the fraction of each method's lines covered; and an appendix of the settings rules and what each removed, dropped assemblies, compiler-generated lines, linked sources, and the line and branch rules.
-- [`library_coverage.csv`](./Data/_04_Reporting/Datasets/library_coverage.csv) — one row per library: states, line and branch counts and percents by provenance, file states, and the manifest counts it reconciles with.
+- [`unit_coverage_report.md`](./Data/_04_Reporting/Datasets/unit_coverage_report.md) — the prescriptive work-queue. It opens with the run header (staged id and mode, commit, staged tree and dirty flag, collection time, the runs and, per entry, its run, age and state, coverage tool and version, settings hash, gated test tiers and the tests that did not run, the contract verdict, declared skips, accepted empty reports and ignored runs) and its warnings; then a scoreboard of line and branch coverage by unit, integration, peer and combined provenance; what was not measured; drill-downs for libraries below the unit threshold; cold spots and quick wins ranked by the fraction of each method's lines covered; and an appendix of the settings rules and what each removed, dropped assemblies, compiler-generated lines, linked sources, and the line and branch rules.
+- [`library_coverage.csv`](./Data/_04_Reporting/Datasets/library_coverage.csv) — one row per library: states, line and branch counts and percents by provenance, file states, and the manifest counts it reconciles with (unless its unit entry dropped files of it as changed since its run).
 - [`report_header.json`](./Data/_04_Reporting/Datasets/report_header.json) — the run header; the CSVs carry its run id per row.
-- [`coverage_heatmap.png`](./Data/_04_Reporting/Datasets/coverage_heatmap.png) — share of each library's coverable lines each test project or example ran; grey marks libraries no report instrumented and entries that measured nothing.
+- [`coverage_heatmap.png`](./Data/_04_Reporting/Datasets/coverage_heatmap.png) — share of each library's coverable lines each test project or example ran; grey marks libraries no report instrumented, entries that measured nothing, stale entries and entries with no data, each with its reason.
 - [`icicles_provenance/`](./Data/_04_Reporting/Datasets/icicles_provenance/) — per-library SVG icicle trees with RGB-encoded provenance; files no report measured are grey.
 - [`uncovered_method_hits.csv`](./Data/_04_Reporting/Datasets/uncovered_method_hits.csv) and [`uncovered_method_names.csv`](./Data/_04_Reporting/Datasets/uncovered_method_names.csv) — two forms of the uncovered-method audit.
 
@@ -105,14 +131,14 @@ The headline outputs in [`Data/_04_Reporting/Datasets/`](./Data/_04_Reporting/Da
 
 > **Reminder:** the patterns below illustrate how a real analytical workload composes in Flowthru, **not** a template to clone. The XML schemas, project-naming conventions, RGB encoding scheme, and report layout are tuned to the Flowthru monorepo specifically.
 
-- **[A contract that is only catalog checks](./Data/_01_Raw/Catalog.Raw.cs):** every rule of the coverage input contract is a check on one raw item, run at pre-flight and before the item is read, so a bad staged run never reaches a Step. Rules that relate two inputs became checks on one because staging denormalizes the facts they compare into the item they judge (each entry carries the staged commit and build id). Each rule has an FUnit item test that breaks it with a JSON fixture.
+- **[A contract that is only catalog checks](./Data/_01_Raw/Catalog.Raw.cs):** every rule of the coverage input contract is a check on one raw item, run at pre-flight and before the item is read, so a bad staged run never reaches a Step. Rules that relate two inputs became checks on one because staging denormalizes the facts they compare into the item they judge (each entry carries its tree and build id beside the staged ones). Each rule has an FUnit item test that breaks it with a JSON fixture.
 - **[Cobertura XML → flat row Schema](./Flows/CoverageAnalysis/Steps/FlattenCoberturaStep.cs):** the entire pipeline downstream of `FlattenCobertura` is Schema-to-Schema transformations over flat rows. The XML traversal happens exactly once, in one Step; every other Step composes by joining and projecting typed records. This is the analytical-pipeline reason to use Flowthru over an ad-hoc script — the XML never re-enters the picture.
 - **[Mixed C# + Python in one Reporting Flow](./Flows/Reporting/Steps/generate_coverage_heatmap.py):** the C# Steps build the data shape the visualizations need (`PivotCoverageRow`, `ProvenanceIcicleNode`); the Python Steps render the artifacts via Plotly. The seam is at the Catalog — C# writes a typed Item, Python reads it as a DataFrame via the same Arrow IPC bridge from [SpaceflightsPythonEFCore](../SpaceflightsPythonEFCore/).
 - **[Provenance icicle visualization with RGB encoding](./Flows/Reporting/Steps/BuildProvenanceIcicleStep.cs):** per library, render a hierarchical icicle (project → directory → file → method) where each tile's R/G/B channels independently encode unit-test coverage, integration coverage, and combined coverage, and tiles that were not measured are grey. This is the analytical shape ReportGenerator and CodeCov don't give you — it's why the dogfood exists.
 - **[Templated Markdown work-queue](./Data/_01_Raw/Templates/unit_coverage_report.md):** the Markdown template is a checked-in Catalog Item — a Raw input, not a generated artifact. [`BuildUnitCoverageReportStep`](./Flows/Reporting/Steps/BuildUnitCoverageReportStep.cs) fills in tokens (run header, scoreboard table, not-measured section, per-library drill-downs, cold spots, quick wins, exclusions appendix) from the library table, the icicle nodes and a threshold config Item; it formats numbers but never counts lines. Updating the report layout is a template edit, not a Step rewrite.
 - **[Two forms of uncovered-method audit](./Flows/Reporting/ReportingFlow.cs):** `uncovered_method_hits.csv` lists methods (one row per overload) none of whose coverable lines any entry ran; `uncovered_method_names.csv` merges overloads by name and lists every name with at least one such overload. A compiler-generated body whose overload can't be identified keeps the compiler's ordinal (`#N`) as its signature and is listed in the report's appendix.
 - **[Compiler-generated code folded, not dropped](./Flows/CoverageAnalysis/Steps/CompilerGeneratedOwner.cs):** an async method's body is reported under its state machine (`Outer/<M>d__4`.`MoveNext`), a lambda's under `<M>b__4_0`; [`FoldCompilerGenerated`](./Flows/CoverageAnalysis/Steps/FoldCompilerGeneratedStep.cs) attributes those lines to `M`, so they count toward the method that was written.
-- **[Pre-pipeline staging](./scripts/stage-coverage.mjs):** selecting a run and deriving the project list and inventory from git happen before the Flowthru host starts; the script hands typed CSV/JSON/XML inputs to the Catalog, and the Catalog's checks take it from there.
+- **[Pre-pipeline staging](./scripts/stage-coverage.mjs):** stacking the runs, snapshotting the working tree, judging each entry fresh or stale and deriving the project list and inventory from git happen before the Flowthru host starts; the script hands typed CSV/JSON/XML inputs to the Catalog, and the Catalog's checks take it from there.
 
 ## Structure
 
@@ -206,6 +232,7 @@ flowchart TB
     %% External Data Inputs
     CoverageEntries[("CoverageEntries")]
     CoverageRun[("CoverageRun")]
+    CoverageRuns[("CoverageRuns")]
     ProjectManifest[("ProjectManifest")]
     SrcInventory[("SrcInventory")]
     UnitCoverageReportOptions{{"UnitCoverageReportOptions"}}
@@ -253,6 +280,7 @@ flowchart TB
 
     %% Edges
     CoverageRun --> BuildReportHeader
+    CoverageRuns --> BuildReportHeader
     CoverageEntries --> BuildReportHeader
     ProjectManifest --> BuildReportHeader
     DroppedCoverage --> BuildReportHeader
@@ -267,6 +295,7 @@ flowchart TB
     BuildLibraryCoverage --> LibraryCoverage
     PackageCoverage --> ClassifyCoverage
     CoverageEntries --> ClassifyCoverage
+    ProjectManifest --> ClassifyCoverage
     LibraryCoverage --> ClassifyCoverage
     ClassifyCoverage --> PivotCoverage
     LineFacts --> BuildProvenanceIcicleCoverage
@@ -311,15 +340,29 @@ FlowthruCoverage/
 │   │   │   │   │   ├── errored_entry.json
 │   │   │   │   │   ├── example_hit_nothing.json
 │   │   │   │   │   ├── filtered_entry.json
+│   │   │   │   │   ├── filtered_partial_entry.json
 │   │   │   │   │   ├── lines_valid_zero.json
-│   │   │   │   │   ├── no_commit.json
+│   │   │   │   │   ├── newer_failure.json
+│   │   │   │   │   ├── no_tree.json
 │   │   │   │   │   ├── none.json
 │   │   │   │   │   ├── other_build.json
-│   │   │   │   │   ├── other_commit.json
 │   │   │   │   │   ├── outside_solution.json
+│   │   │   │   │   ├── partly_stale_entry.json
 │   │   │   │   │   ├── profiler_not_attached.json
+│   │   │   │   │   ├── settings_mismatch_entry.json
+│   │   │   │   │   ├── stacked_runs.json
+│   │   │   │   │   ├── stale_entry.json
+│   │   │   │   │   ├── stale_entry_with_drops.json
+│   │   │   │   │   ├── stale_entry_with_report.json
 │   │   │   │   │   ├── target_not_hit.json
 │   │   │   │   │   ├── unknown_kind.json
+│   │   │   │   │   └── valid.json
+│   │   │   │   ├── coverage_entry_files/
+│   │   │   │   │   ├── changed_file_counted.json
+│   │   │   │   │   ├── changed_file_dropped.json
+│   │   │   │   │   ├── file_built_two_ways.json
+│   │   │   │   │   ├── listed_twice.json
+│   │   │   │   │   ├── unchanged_file_dropped.json
 │   │   │   │   │   └── valid.json
 │   │   │   │   ├── coverage_packages/
 │   │   │   │   │   ├── listed_twice.json
@@ -327,24 +370,36 @@ FlowthruCoverage/
 │   │   │   │   │   └── zero_hit_target.json
 │   │   │   │   ├── coverage_run/
 │   │   │   │   │   ├── dirty_tree.json
-│   │   │   │   │   ├── examples_other_commit.json
-│   │   │   │   │   ├── examples_other_tool_version.json
-│   │   │   │   │   ├── examples_other_tree.json
-│   │   │   │   │   ├── failed_examples_run.json
-│   │   │   │   │   ├── failed_run.json
-│   │   │   │   │   ├── filtered_run.json
-│   │   │   │   │   ├── partial_examples_run.json
-│   │   │   │   │   ├── partial_library_set.json
-│   │   │   │   │   ├── record_other_commit.json
+│   │   │   │   │   ├── ignored_v2_run.json
+│   │   │   │   │   ├── other_build.json
+│   │   │   │   │   ├── single_full_run.json
+│   │   │   │   │   ├── single_partial_run.json
 │   │   │   │   │   ├── static_instrumentation.json
 │   │   │   │   │   ├── undisclosed_settings.json
-│   │   │   │   │   ├── unfinished_run.json
 │   │   │   │   │   ├── unknown_declared_skip.json
+│   │   │   │   │   ├── unknown_mode.json
 │   │   │   │   │   ├── unknown_schema.json
 │   │   │   │   │   ├── unnamed_tool_version.json
+│   │   │   │   │   ├── unnamed_tree.json
+│   │   │   │   │   └── valid.json
+│   │   │   │   ├── coverage_runs/
+│   │   │   │   │   ├── duplicate_run.json
+│   │   │   │   │   ├── failed_full_run_in_overlay.json
+│   │   │   │   │   ├── failed_partial_run.json
+│   │   │   │   │   ├── failed_run_staged_alone.json
+│   │   │   │   │   ├── full_run_filtered.json
+│   │   │   │   │   ├── full_run_incomplete.json
+│   │   │   │   │   ├── full_run_unfinished.json
+│   │   │   │   │   ├── full_run_without_examples.json
+│   │   │   │   │   ├── no_tree.json
+│   │   │   │   │   ├── none.json
+│   │   │   │   │   ├── static_instrumentation.json
+│   │   │   │   │   ├── unknown_scope.json
 │   │   │   │   │   └── valid.json
 │   │   │   │   ├── project_manifest/
 │   │   │   │   │   ├── duplicate_assembly.json
+│   │   │   │   │   ├── never_measured_overlay.json
+│   │   │   │   │   ├── no_data_in_single_run.json
 │   │   │   │   │   ├── skip_of_measured_project.json
 │   │   │   │   │   ├── unknown_type.json
 │   │   │   │   │   ├── unmeasured_example.json
@@ -359,26 +414,29 @@ FlowthruCoverage/
 │   │   │   │       └── valid.json
 │   │   │   └── staged-run/
 │   │   │       ├── entries.csv
+│   │   │       ├── entry_files.csv
 │   │   │       ├── packages.csv
 │   │   │       ├── projects.csv
+│   │   │       ├── runs.json
 │   │   │       ├── src_inventory.csv
 │   │   │       ├── staged.json
 │   │   │       └── coverage/
-│   │   │           ├── Flowthru.Core.Architecture.Tests.xml
 │   │   │           ├── Flowthru.Extensions.Csv.Tests.xml
-│   │   │           ├── Flowthru.Extensions.Excel.Tests.xml
-│   │   │           └── Flowthru.Extensions.Parquet.Tests.xml
+│   │   │           └── Flowthru.Extensions.Excel.Tests.xml
 │   │   ├── Schemas/
 │   │   │   ├── CoberturaReport.cs
 │   │   │   ├── CoverageEntryRow.cs
 │   │   │   ├── CoveragePackageRow.cs
 │   │   │   ├── CoverageRunRecord.cs
+│   │   │   ├── EntryFileRow.cs
 │   │   │   ├── ProjectManifestEntry.cs
 │   │   │   └── SrcInventoryEntry.cs
 │   │   ├── Staged/
 │   │   │   ├── entries.csv
+│   │   │   ├── entry_files.csv
 │   │   │   ├── packages.csv
 │   │   │   ├── projects.csv
+│   │   │   ├── runs.json
 │   │   │   ├── src_inventory.csv
 │   │   │   ├── staged.json
 │   │   │   └── coverage/
@@ -506,6 +564,7 @@ FlowthruCoverage/
 │               ├── generate_coverage_heatmap.cpython-313.pyc
 │               └── generate_coverage_icicle.cpython-313.pyc
 └── scripts/
+    ├── make-contract-fixtures.mjs
     ├── make-fixture.mjs
     ├── stage-coverage.mjs
     ├── stage-lib.mjs

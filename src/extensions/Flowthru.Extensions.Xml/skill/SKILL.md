@@ -61,15 +61,7 @@ public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
         condition: d => d.Values.All(TotalsCountUniqueLines),
         label: "[xml-reconciles] each report's totals should count its own unique lines", at: Contract
       )
-      .Check(
-        condition: d => AssembliesMeasuredDifferently(d).Count == 0,
-        label: "[same-build] each assembly should have the same instrumented lines in every report", at: Contract
-      )
       .Observe(metric: d => d.Count, label: "reports")
-      .Observe(
-        metric: d => string.Join(", ", AssembliesMeasuredDifferently(d).DefaultIfEmpty("none")),
-        label: "assemblies measured differently between reports"
-      )
       .Bind(b =>
         b.Directory(file => file.Xml())
           .OnLocal(Roots.Staged)

@@ -1,136 +1,210 @@
 /**
- * Pure helpers for stage-coverage.mjs: which coverage runs may be staged
- * together, what the solution's projects are, and who owns a source file.
+ * Pure helpers for stage-coverage.mjs: which coverage runs it stages, when an
+ * entry is stale, what the solution's projects are, and who owns a source file.
  *
- * Kept free of I/O so stage-lib.test.mjs can pin every refusal with fixtures.
+ * Kept free of I/O so stage-lib.test.mjs can pin every rule with fixtures.
  */
 
+import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
+import {
+  MANIFEST_SCHEMA,
+  entryKey,
+  newerFailures,
+  newestOkResults,
+} from '../../../../scripts/coverage-runner/overlay.mjs';
 
-export const RUN_SCHEMA = 'flowthru.coverage-run/v2';
-export const STAGED_SCHEMA = 'flowthru.coverage-staged/v2';
+export { entryKey };
 
-/** The settings fields (as the run manifest records them) that change what is measured. */
-export const EFFECTIVE_RUNSETTINGS = [
-  'module_include',
-  'module_exclude',
-  'attribute_exclude',
-  'source_exclude',
-  'merge_defaults',
-  'skip_auto_properties',
-  'dynamic_managed_instrumentation',
-  'static_managed_instrumentation',
-  'collect_from_child_processes',
-  'include_test_assembly',
-];
+export const RUN_SCHEMA = MANIFEST_SCHEMA;
+export const STAGED_SCHEMA = 'flowthru.coverage-staged/v3';
+
+/** The test project every example entry runs in. */
+export const EXAMPLES_TEST_DIR = 'tests/integration/Flowthru.Tests.Examples/';
+
+const RERUN = 'node scripts/coverage-runner/run.mjs --projects default --examples all';
 
 /**
- * Why a run manifest can't be staged as `role` ("library run" or
- * "examples run"). Empty when it can. Never consults anything but the
- * manifest, so the reasons are exactly what the run says about itself.
+ * Why a run can't be staged on its own (--run). Empty when it can. Only a
+ * full run qualifies, and only one that finished, passed, was not filtered and
+ * measured every library test project and every example. Never consults
+ * anything but the manifest, so the reasons are what the run says about itself.
  */
-export function runProblems(manifest, role) {
+export function runProblems(manifest) {
   const p = [];
+  const id = manifest?.run_id ?? '(no run id)';
   if (manifest?.schema !== RUN_SCHEMA) {
-    p.push(`${role}: unknown manifest schema ${JSON.stringify(manifest?.schema)} (expected ${RUN_SCHEMA})`);
+    p.push(
+      `run ${id} has manifest schema ${JSON.stringify(manifest?.schema)}; staging reads ${RUN_SCHEMA} only ` +
+        `(older runs carry no measured tree). Re-run coverage: ${RERUN}`
+    );
     return p;
   }
   if (manifest.status === 'running' || !manifest.finished_at) {
-    p.push(`${role} ${manifest.run_id} never finished (status ${manifest.status}); it was killed or is still running`);
+    p.push(`run ${id} never finished (status ${manifest.status}); it was killed or is still running`);
   } else if (manifest.status !== 'passed') {
     const why = [
       ...(manifest.errors ?? []).map((e) => e.code),
       ...(manifest.summary?.errored ?? []).map((n) => `${n} errored`),
     ];
-    p.push(`${role} ${manifest.run_id} did not pass (status ${manifest.status}${why.length ? `: ${why.join(', ')}` : ''})`);
+    p.push(`run ${id} did not pass (status ${manifest.status}${why.length ? `: ${why.join(', ')}` : ''})`);
+  }
+  if (manifest.scope?.kind !== 'full') {
+    p.push(
+      `run ${id} is a ${manifest.scope?.kind ?? 'unknown'} run; --run stages a full run only. ` +
+        `Stage the overlay of every run instead (no --run), or take a full run: ${RERUN}`
+    );
   }
   if (manifest.invocation?.filtered) {
-    p.push(`${role} ${manifest.run_id} was filtered (--filter ${JSON.stringify(manifest.invocation.filter)}); it is not a complete measurement`);
+    p.push(`run ${id} was filtered (--filter ${JSON.stringify(manifest.invocation.filter)}); it is not a complete measurement`);
+  }
+  if (!manifest.scope?.complete_library_set) {
+    const missing = manifest.scope?.unselected_library_projects ?? [];
+    p.push(`run ${id} did not measure every library test project${missing.length ? ` (not measured: ${missing.join(', ')})` : ''}`);
+  }
+  if (!manifest.scope?.complete_example_set) {
+    p.push(`run ${id} did not measure every example (selection ${JSON.stringify(manifest.invocation?.selection?.examples)})`);
   }
   for (const r of manifest.results ?? []) {
     if (r.status !== 'ok') {
-      p.push(`${role} ${manifest.run_id}: ${r.kind} ${r.name} is ${r.status} (${(r.errors ?? []).map((e) => e.code).join(', ')})`);
+      p.push(`run ${id}: ${r.kind} ${r.name} is ${r.status} (${(r.errors ?? []).map((e) => e.code).join(', ')})`);
     }
   }
   return p;
 }
 
-/** Library-side requirements on top of runProblems. */
-export function libraryRunProblems(manifest) {
-  const p = [];
-  const projects = (manifest.results ?? []).filter((r) => r.kind === 'project');
-  if (projects.length === 0) {
-    p.push(`library run ${manifest.run_id} measured no test project (selection ${JSON.stringify(manifest.invocation?.selection?.projects)}); pass a library run`);
-  } else if (!manifest.scope?.complete_library_set) {
-    const missing = manifest.scope?.unselected_library_projects ?? [];
-    p.push(
-      `library run ${manifest.run_id} is not the complete library set` +
-        (missing.length ? ` (not measured: ${missing.join(', ')})` : '') +
-        `; re-run with --projects default`
-    );
-  }
-  return p;
-}
-
 /**
- * Why an examples run can't be paired with a library run. Pairing needs the
- * same commit and the same working-tree state (so the same source was built),
- * the same build configuration and coverage tool, and the same effective
- * coverage settings. Nothing is waived: a mismatch means re-running.
+ * The overlay of `runs` ([{ manifest, dir }], any schema). For each entry,
+ * `candidates` lists every finished run in which it passed, newest first (the
+ * first is newestOkResults' pick); staging judges them against the staged
+ * tree and takes the best (see pickCandidate). Also: the entries whose latest
+ * attempt failed after their newest pass (`failures`, from newerFailures),
+ * and the runs left out with the reason (`ignored`: older manifest schemas,
+ * and runs that never finished).
  */
-export function pairingProblems(lib, ex) {
-  const p = [];
-  const l = lib.repo ?? {};
-  const e = ex.repo ?? {};
-  if (l.commit !== e.commit) {
-    p.push(`examples run ${ex.run_id} is for commit ${e.commit}, the library run ${lib.run_id} is for ${l.commit}`);
-  } else if ((l.diff_sha256 ?? null) !== (e.diff_sha256 ?? null) || !!l.dirty !== !!e.dirty) {
-    p.push(
-      `examples run ${ex.run_id} and library run ${lib.run_id} measured different working trees ` +
-        `(diff ${e.diff_sha256 ?? 'clean'} vs ${l.diff_sha256 ?? 'clean'}); run both from the same tree, ` +
-        `e.g. one run with --examples all`
-    );
+export function overlaySelection(runs) {
+  const ignored = [];
+  const usable = [];
+  for (const run of runs) {
+    const m = run.manifest;
+    const id = m?.run_id ?? basename(run.dir ?? '');
+    if (m?.schema !== RUN_SCHEMA) {
+      ignored.push({
+        RunId: id,
+        Reason: `manifest schema ${JSON.stringify(m?.schema ?? null)}: the overlay reads ${RUN_SCHEMA} runs only (older runs carry no measured tree)`,
+      });
+    } else if (m.status === 'running' || !m.finished_at) {
+      ignored.push({ RunId: id, Reason: `never finished (status ${m.status}): still running, or killed` });
+    } else {
+      usable.push(run);
+    }
   }
-  if (lib.invocation?.configuration !== ex.invocation?.configuration) {
-    p.push(`build configuration differs: ${ex.invocation?.configuration} (examples) vs ${lib.invocation?.configuration} (library)`);
+  const newest = newestOkResults(usable);
+  const ordered = [...usable].sort(
+    (a, b) =>
+      Date.parse(b.manifest.started_at) - Date.parse(a.manifest.started_at) ||
+      (a.manifest.run_id < b.manifest.run_id ? 1 : -1)
+  );
+  const candidates = new Map();
+  for (const run of ordered) {
+    for (const result of run.manifest.results ?? []) {
+      if (result.status !== 'ok') continue;
+      const key = entryKey(result);
+      if (!candidates.has(key)) candidates.set(key, []);
+      candidates.get(key).push({ run, result });
+    }
   }
-  const tool = (m) => {
-    const t = m.toolchain?.coverage_tool ?? {};
-    return JSON.stringify([t.name ?? null, t.version ?? null, t.instrumentation ?? null]);
+  return {
+    candidates,
+    failures: newerFailures(usable, newest),
+    ignored: ignored.sort((a, b) => a.RunId.localeCompare(b.RunId)),
   };
-  if (tool(lib) !== tool(ex)) p.push(`coverage tool differs: ${tool(ex)} (examples) vs ${tool(lib)} (library)`);
-  for (const k of EFFECTIVE_RUNSETTINGS) {
-    const a = JSON.stringify(lib.runsettings?.[k] ?? null);
-    const b = JSON.stringify(ex.runsettings?.[k] ?? null);
-    if (a !== b) p.push(`runsettings ${k} differs: ${b} (examples) vs ${a} (library)`);
-  }
-  if ((lib.runsettings?.sha256 ?? null) !== (ex.runsettings?.sha256 ?? null)) {
-    p.push(`runsettings file differs: sha256 ${ex.runsettings?.sha256} (examples) vs ${lib.runsettings?.sha256} (library)`);
-  }
-  return p;
 }
 
 /**
- * Paths whose content staging must read exactly as the run saw it: source
- * files (paths and line counts) and the solution (which projects exist). When
- * a run was dirty in none of them, the commit describes them and staging reads
- * them from git; otherwise only the working tree can, and only while it is
- * still byte-identical to what the run saw. Project files outside src/ are
- * read from the commit either way: a dirty one that renamed an assembly shows
- * up as an entry the manifest doesn't know, which the flow's contract refuses.
- * (Whether two runs built the same thing is a separate question, answered by
- * comparing their whole-tree digests in pairingProblems.)
+ * The candidate to stage for one entry, from its passing results newest first:
+ * the newest that is wholly fresh (nothing it measured changed since), else
+ * the newest that is only partly stale (its changed files are dropped), else
+ * the newest. `judge(candidate)` returns { whole, dropped } (see judgeEntry);
+ * it is called lazily, newest first, and not past the first wholly fresh one.
+ * So an edit since reverted does not penalise the older run that matches the
+ * staged tree again.
  */
-export function sourceInputPath(path) {
-  return path.startsWith('src/') || path === 'Flowthru.slnx';
+export function pickCandidate(candidates, judge) {
+  let partly = null;
+  let any = null;
+  for (const c of candidates) {
+    const j = { ...c, ...judge(c) };
+    any ??= j;
+    if (j.whole === null || j.whole.length > 0) continue;
+    if (j.dropped.length === 0) return j;
+    partly ??= j;
+  }
+  return partly ?? any;
 }
 
-/** "commit" when the run's commit alone describes what it measured, else "worktree". */
-export function treeMode(manifest) {
-  const repo = manifest.repo ?? {};
-  if (!repo.dirty) return 'commit';
-  if (repo.dirty_files_truncated) return 'worktree';
-  return (repo.dirty_files ?? []).some(sourceInputPath) ? 'worktree' : 'commit';
+const dirOf = (path) => (path ? path.slice(0, path.lastIndexOf('/') + 1) : '');
+
+/**
+ * The directories of an entry's tests: its test project's; for an example,
+ * its own project's and the examples harness's (Flowthru.Tests.Examples runs
+ * it). A change there changes the tests, so every number they produced.
+ */
+export function testDirs(result) {
+  const dirs = result.kind === 'example' ? [EXAMPLES_TEST_DIR, dirOf(result.csproj)] : [dirOf(result.csproj)];
+  return [...new Set(dirs.filter(Boolean))];
+}
+
+/**
+ * What the changes since an entry's run do to it.
+ *
+ * `whole`: changed files that invalidate the whole entry: a file of its tests
+ * (testDirs), the coverage settings file, or a build file (anything but a .cs
+ * source) of a project whose code it measured (`buildDirs`: its target's
+ * directory and those of the libraries owning the files its report covers), as
+ * a csproj can change how every file of it compiles. null when the tree it
+ * measured is gone, which invalidates it too.
+ *
+ * `dropped`: changed files its report covers. Only these lose its facts:
+ * every other file it measured is byte-identical in the staged tree, so its
+ * facts for them still hold.
+ *
+ * @param changed   repo paths that differ between its run's tree and the staged tree, or null
+ * @param covered   Set of repo paths its report covers
+ * @param tests     testDirs(result)
+ * @param buildDirs project directories whose build files it depends on
+ * @param settings  repo path of the coverage settings file the run used
+ */
+export function judgeEntry(changed, { covered, tests, buildDirs, settings }) {
+  if (changed === null) return { whole: null, dropped: [] };
+  const whole = changed.filter(
+    (f) =>
+      f === settings ||
+      tests.some((d) => f.startsWith(d)) ||
+      (!f.endsWith('.cs') && buildDirs.some((d) => f.startsWith(d)))
+  );
+  const dropped = changed.filter((f) => covered.has(f) && !whole.includes(f));
+  return { whole: whole.sort(), dropped: dropped.sort() };
+}
+
+/**
+ * Why an entry is wholly stale, in a few words, or "" when it is not. `files`
+ * is judgeEntry's `whole`: null when the tree it measured is gone.
+ */
+export function staleReason(files, tree) {
+  if (files === null) return `the tree it measured (${tree || 'none recorded'}) is no longer in the repository`;
+  if (files.length === 0) return '';
+  const shown = files.slice(0, 3).join(', ');
+  return `${files.length} file(s) of its tests, settings or build changed since: ${shown}${files.length > 3 ? ', …' : ''}`;
+}
+
+/**
+ * An id for what was staged: the run's own id in single-run mode, else
+ * `overlay-<UTC stamp>-<tree prefix>`.
+ */
+export function stagedId({ mode, runId, stagedAt, tree }) {
+  if (mode === 'single-run') return runId;
+  return `overlay-${stagedAt.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}-${tree.slice(0, 8)}`;
 }
 
 const SUBGROUPS = { core: 'Core', extensions: 'Extensions', misc: 'Misc' };
@@ -236,19 +310,28 @@ export function attributeNames(patterns) {
  * owns every `<line>` until the next.
  */
 export function reportedMaxLines(xml) {
-  const max = new Map();
+  return new Map([...reportedLines(xml)].map(([file, lines]) => [file, Math.max(0, ...lines)]));
+}
+
+/** The instrumented line numbers of each source file in a Cobertura report, keyed as in {@link reportedMaxLines}. */
+export function reportedLines(xml) {
+  const lines = new Map();
   let file = null;
   const re = /<class\b[^>]*?\bfilename="([^"]*)"|<line\b[^>]*?\bnumber="(\d+)"/g;
   for (const m of String(xml).matchAll(re)) {
     if (m[1] !== undefined) {
       file = decodeXml(m[1]);
-      if (!max.has(file)) max.set(file, 0);
+      if (!lines.has(file)) lines.set(file, new Set());
     } else if (file !== null) {
-      const n = Number(m[2]);
-      if (n > max.get(file)) max.set(file, n);
+      lines.get(file).add(Number(m[2]));
     }
   }
-  return max;
+  return lines;
+}
+
+/** A digest of a set of line numbers: equal sets, equal digests. */
+export function linesDigest(lines) {
+  return createHash('sha256').update([...lines].sort((a, b) => a - b).join(',')).digest('hex').slice(0, 16);
 }
 
 /** A Cobertura report's root totals, from the `<coverage>` element's attributes. */
@@ -275,16 +358,40 @@ function decodeXml(s) {
 }
 
 /**
- * Identity of what a run measured: commit, working-tree digest, build
- * configuration, coverage tool and version, and settings hash. Two runs with
- * the same id built and measured the same thing.
+ * How a run measured, apart from which source: build configuration, coverage
+ * tool and version, instrumentation, and settings hash. Two runs with the same
+ * id instrument the same source the same way; which source each measured is
+ * the tree, judged per entry by staleness.
  */
+/**
+ * Why a run measured differently from the reference run, apart from which
+ * source: configuration, coverage tool and version, instrumentation or
+ * settings. Empty when it measured the same way. An entry measured
+ * differently is stale, like one whose source changed: its numbers do not
+ * compare with the staged build's.
+ */
+export function buildMismatch(manifest, reference) {
+  const parts = (m) => {
+    const tool = m.toolchain?.coverage_tool ?? {};
+    return [
+      ['configuration', m.invocation?.configuration ?? ''],
+      ['coverage tool', `${tool.name ?? ''} ${[tool.version ?? []].flat().join(',')}`.trim()],
+      ['instrumentation', tool.instrumentation ?? ''],
+      ['settings sha256', (m.runsettings?.sha256 ?? '').slice(0, 8)],
+    ];
+  };
+  const theirs = parts(reference);
+  const differ = parts(manifest)
+    .map(([name, value], i) => [name, value, theirs[i][1]])
+    .filter(([, value, ref]) => value !== ref)
+    .map(([name, value, ref]) => `${name} ${value || 'none'}, the staged build's ${ref || 'none'}`);
+  return differ.length === 0 ? '' : `measured with different coverage settings (${differ.join('; ')})`;
+}
+
 export function buildId(manifest) {
   const tool = manifest.toolchain?.coverage_tool ?? {};
   const version = [tool.version ?? []].flat().join(',');
   return [
-    manifest.repo?.commit ?? '',
-    manifest.repo?.dirty ? manifest.repo?.diff_sha256 ?? 'dirty' : 'clean',
     manifest.invocation?.configuration ?? '',
     `${tool.name ?? ''} ${version}`.trim(),
     tool.instrumentation ?? '',

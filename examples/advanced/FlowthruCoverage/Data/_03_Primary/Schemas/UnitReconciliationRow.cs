@@ -41,4 +41,10 @@ public partial record UnitReconciliationRow
 
   /// <summary>Why, as the run manifest gives it.</summary>
   public required string NotRunReasons { get; init; }
+
+  /// <summary>
+  /// Files of the library that changed since the entry's run, so are dropped
+  /// from its facts: its counts then describe less than the runner counted.
+  /// </summary>
+  public required int UnitDroppedFiles { get; init; }
 }

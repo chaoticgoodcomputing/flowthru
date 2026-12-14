@@ -1,32 +1,37 @@
 {
-  "Schema": "flowthru.coverage-staged/v2",
-  "StagedAt": "2026-12-14T00:57:20.281Z",
-  "CommitSha": "785054b68e5714726b2bc84a950b2f34e74fb248",
+  "Schema": "flowthru.coverage-staged/v3",
+  "StagedAt": "2026-12-14T20:27:12.830Z",
+  "StagedId": "overlay-20261214T202712Z-a16b6070",
+  "Mode": "overlay",
+  "SingleRunScope": "",
+  "StagedTree": "a16b607073c6ea37c6f887607cfd450d756bd1b6",
+  "CommitSha": "cad5bff4c4c4a986977c40640c6c173dee61404a",
+  "Branch": "tests/mscc-coverage",
   "Dirty": true,
-  "DiffSha256": "65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab",
-  "TreeMode": "worktree",
-  "ExamplesSource": "none",
-  "LibraryRun": {
-    "RunId": "20261214T005450Z-785054b6-dirty-192188",
-    "Status": "passed",
-    "StartedAt": "2026-12-14T00:54:50.386Z",
-    "FinishedAt": "2026-12-14T00:57:15.222Z",
-    "CommitSha": "785054b68e5714726b2bc84a950b2f34e74fb248",
-    "Branch": "feat/mscc-coverage",
+  "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+  "ReferenceRun": {
+    "RunId": "e2e-hook",
+    "Status": "failed",
+    "StartedAt": "2026-12-14T19:27:12.775Z",
+    "FinishedAt": "2026-12-14T19:33:12.775Z",
+    "ScopeKind": "partial",
+    "Tree": "a16b607073c6ea37c6f887607cfd450d756bd1b6",
+    "CommitSha": "cad5bff4c4c4a986977c40640c6c173dee61404a",
+    "Branch": "tests/coverage-overlay",
     "Dirty": true,
-    "DiffSha256": "65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab",
     "Configuration": "Debug",
-    "Build": "skipped (--no-build)",
+    "Build": "performed",
     "CoverageTool": "Microsoft Code Coverage",
     "CoverageToolVersion": "18.13.0",
     "Instrumentation": "dynamic",
-    "BuildId": "785054b68e5714726b2bc84a950b2f34e74fb248/65eef1cfd9f2fa1afcf507c932024a23629099ff86a1dd4b679351de95ea53ab/Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
     "DotnetSdk": "10.0.405",
-    "Filtered": false,
-    "Filter": "",
-    "ProjectSelection": "default",
-    "ExampleSelection": "none",
-    "CompleteLibrarySet": true,
+    "Filtered": true,
+    "Filter": "TestCategory!=RequiresDocker",
+    "ProjectSelection": "affected",
+    "ExampleSelection": "affected",
+    "CompleteLibrarySet": false,
+    "CompleteExampleSet": false,
     "ExpectedLibraryProjects": [
       "Flowthru.Extensions.Csv.Tests",
       "Flowthru.Extensions.Excel.Tests",
@@ -36,9 +41,7 @@
     ],
     "UnselectedLibraryProjects": [],
     "SelectedExamples": [],
-    "EmptyReportsAccepted": [
-      "Flowthru.Tests"
-    ],
+    "EmptyReportsAccepted": [],
     "RunSettingsSha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
     "GatedTiers": [
       {
@@ -57,9 +60,14 @@
         "Name": "docker",
         "Active": true
       }
-    ]
+    ],
+    "Supplies": 1,
+    "StagedAlone": false
   },
-  "ExamplesRun": null,
+  "ExamplesMeasured": false,
+  "EmptyReportsAccepted": [
+    "Flowthru.Tests"
+  ],
   "RunSettings": {
     "Path": "coverage.runsettings",
     "Sha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
@@ -91,5 +99,6 @@
     "StaticManagedInstrumentation": false,
     "CollectFromChildProcesses": false
   },
+  "IgnoredRuns": [],
   "UnknownDeclaredSkips": []
 }

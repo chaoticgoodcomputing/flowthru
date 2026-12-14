@@ -3,51 +3,82 @@ using Flowthru.Data.Schema;
 namespace FlowthruCoverage.Data._01_Raw.Schemas;
 
 /// <summary>
-/// The staged run record (<c>staged.json</c>): which coverage run (and which
-/// examples run, if any) the staged data came from, the commit and tree state
-/// they measured, the coverage tool, and the settings that decided what was measured.
-/// Written by <c>scripts/stage-coverage.mjs</c> from the runs' manifests.
+/// The staged record (<c>staged.json</c>): how the staged data was chosen (the
+/// overlay of every run, or one run), the working tree it was staged against,
+/// the reference run whose build and settings every counted entry shares, and
+/// the runs left out. Written by <c>scripts/stage-coverage.mjs</c>.
 /// </summary>
 [FlowthruSchema]
 public partial record CoverageRunRecord
 {
-  /// <summary>Staged-data schema version: <c>flowthru.coverage-staged/v2</c>.</summary>
+  /// <summary>Staged-data schema version: <c>flowthru.coverage-staged/v3</c>.</summary>
   public required string Schema { get; init; }
 
-  /// <summary>When the data was staged (ISO-8601 UTC).</summary>
+  /// <summary>When the data was staged (ISO-8601 UTC); entries' ages count from it.</summary>
   public required string StagedAt { get; init; }
 
-  /// <summary>The commit every staged report measured.</summary>
+  /// <summary>
+  /// What every output row names as its source: the run id in single-run mode,
+  /// <c>overlay-&lt;UTC stamp&gt;-&lt;tree prefix&gt;</c> in the overlay.
+  /// </summary>
+  public required string StagedId { get; init; }
+
+  /// <summary>
+  /// <c>overlay</c> (each entry from the newest run in which it passed, preferring one whose measured files are all unchanged) or
+  /// <c>single-run</c> (every entry from one run, named with <c>--run</c>).
+  /// </summary>
+  public required string Mode { get; init; }
+
+  /// <summary>In single-run mode, the run's scope (<c>full</c> or <c>partial</c>); empty in the overlay.</summary>
+  public required string SingleRunScope { get; init; }
+
+  /// <summary>
+  /// The git tree of the working tree when it was staged (tracked files and
+  /// untracked files git does not ignore). The project list and the source
+  /// inventory are read from it, and an entry is fresh when the files it depends
+  /// on are the same here as in the tree its run measured.
+  /// </summary>
+  public required string StagedTree { get; init; }
+
+  /// <summary>The commit checked out when staging (<c>HEAD</c>).</summary>
   public required string CommitSha { get; init; }
 
-  /// <summary>Whether the measured tree had uncommitted changes.</summary>
+  /// <summary>The branch checked out when staging.</summary>
+  public required string Branch { get; init; }
+
+  /// <summary>Whether the staged tree differs from <see cref="CommitSha"/>'s tree (uncommitted changes).</summary>
   public required bool Dirty { get; init; }
 
-  /// <summary>Digest of those changes (the runner's <c>repo.diff_sha256</c>); empty when clean.</summary>
-  public required string DiffSha256 { get; init; }
+  /// <summary>
+  /// The <see cref="CoverageRunInfo.BuildId"/> of <see cref="ReferenceRun"/>:
+  /// every counted entry's must equal it.
+  /// </summary>
+  public required string BuildId { get; init; }
 
   /// <summary>
-  /// Where the staged source inventory was read from: <c>commit</c> (git, at
-  /// <see cref="CommitSha"/>) or <c>worktree</c> (the working tree, verified to
-  /// still match the run).
+  /// The newest run that supplies a fresh entry (or, when none is fresh, any
+  /// entry): the source of the coverage tool, settings and gated tiers the
+  /// report discloses.
   /// </summary>
-  public required string TreeMode { get; init; }
+  public required CoverageRunInfo ReferenceRun { get; init; }
+
+  /// <summary>Whether some counted (fresh) entry is an example, so integration coverage is measured.</summary>
+  public required bool ExamplesMeasured { get; init; }
 
   /// <summary>
-  /// Where the example entries came from: <c>same-run</c>, <c>separate-run</c>
-  /// (paired by commit, tree, configuration, coverage tool and settings) or
-  /// <c>none</c> (integration coverage was not measured).
+  /// Entries whose empty report the runner accepted: test projects whose target
+  /// has no code, so loading no measured assembly is their honest result.
   /// </summary>
-  public required string ExamplesSource { get; init; }
+  public required IReadOnlyList<string> EmptyReportsAccepted { get; init; }
 
-  /// <summary>The library test run.</summary>
-  public required CoverageRunInfo LibraryRun { get; init; }
-
-  /// <summary>The examples run, or <c>null</c> when <see cref="ExamplesSource"/> is <c>none</c>.</summary>
-  public CoverageRunInfo? ExamplesRun { get; init; }
-
-  /// <summary>The coverage settings both runs used; the source of the exclusions disclosure.</summary>
+  /// <summary>The reference run's coverage settings; the source of the exclusions disclosure.</summary>
   public required CoverageRunSettings RunSettings { get; init; }
+
+  /// <summary>
+  /// Runs the overlay left out, with why: runs of an older manifest schema
+  /// (re-run to replace them) and runs that never finished.
+  /// </summary>
+  public required IReadOnlyList<IgnoredRun> IgnoredRuns { get; init; }
 
   /// <summary>
   /// Declared skips (<c>appsettings.json</c>, <c>Flowthru:Flows:Coverage:InputContract:DeclaredSkips</c>)
@@ -56,7 +87,21 @@ public partial record CoverageRunRecord
   public required IReadOnlyList<string> UnknownDeclaredSkips { get; init; }
 }
 
-/// <summary>One coverage run, as its manifest describes it.</summary>
+/// <summary>A run under the run root that the overlay did not read.</summary>
+[FlowthruSchema]
+public partial record IgnoredRun
+{
+  /// <summary>The run directory's name.</summary>
+  public required string RunId { get; init; }
+
+  /// <summary>Why it was left out.</summary>
+  public required string Reason { get; init; }
+}
+
+/// <summary>
+/// One coverage run, as its manifest describes it (<c>runs.json</c> holds every
+/// run that supplies a staged entry).
+/// </summary>
 [FlowthruSchema]
 public partial record CoverageRunInfo
 {
@@ -72,17 +117,24 @@ public partial record CoverageRunInfo
   /// <summary>When the run finished; empty if it never did.</summary>
   public required string FinishedAt { get; init; }
 
-  /// <summary>The commit the run measured.</summary>
+  /// <summary>
+  /// <c>full</c> (the runner was asked for every library test project and
+  /// every example, unfiltered) or <c>partial</c> (a selection, such as the
+  /// on-stop hook's affected projects).
+  /// </summary>
+  public required string ScopeKind { get; init; }
+
+  /// <summary>The git tree of the working tree the run measured (<c>repo.tree</c>).</summary>
+  public required string Tree { get; init; }
+
+  /// <summary>The commit checked out when the run started.</summary>
   public required string CommitSha { get; init; }
 
   /// <summary>The branch checked out at the time.</summary>
   public required string Branch { get; init; }
 
-  /// <summary>Whether the tree was dirty.</summary>
+  /// <summary>Whether the measured tree had uncommitted changes.</summary>
   public required bool Dirty { get; init; }
-
-  /// <summary>Digest of the uncommitted changes; empty when clean.</summary>
-  public required string DiffSha256 { get; init; }
 
   /// <summary>The build configuration (<c>Debug</c>).</summary>
   public required string Configuration { get; init; }
@@ -100,9 +152,10 @@ public partial record CoverageRunInfo
   public required string Instrumentation { get; init; }
 
   /// <summary>
-  /// What makes two runs' reports comparable, in one string: commit, tree
-  /// digest, configuration, tool version and settings hash. Every entry carries
-  /// its own run's, so "one build" is a check on each item alone.
+  /// How the run measured, apart from which source, in one string:
+  /// configuration, tool and version, instrumentation and settings hash. Every
+  /// entry carries its own run's beside the staged one, so "one build" is a
+  /// check on each entry alone; which source each measured is its tree.
   /// </summary>
   public required string BuildId { get; init; }
 
@@ -124,6 +177,9 @@ public partial record CoverageRunInfo
   /// <summary>Every library test project selected, with no filter.</summary>
   public required bool CompleteLibrarySet { get; init; }
 
+  /// <summary>Every example selected, with no filter.</summary>
+  public required bool CompleteExampleSet { get; init; }
+
   /// <summary>The library test projects the runner considers the complete set.</summary>
   public required IReadOnlyList<string> ExpectedLibraryProjects { get; init; }
 
@@ -144,6 +200,16 @@ public partial record CoverageRunInfo
 
   /// <summary>Which environment-gated test tiers could run.</summary>
   public required IReadOnlyList<GatedTierState> GatedTiers { get; init; }
+
+  /// <summary>How many staged entries this run supplies.</summary>
+  public required int Supplies { get; init; }
+
+  /// <summary>
+  /// Whether this run was staged alone (<c>--run</c>), rather than as one
+  /// layer of the overlay. A run staged alone must have passed; in the
+  /// overlay, a failed run still supplies the entries that passed in it.
+  /// </summary>
+  public required bool StagedAlone { get; init; }
 }
 
 /// <summary>Whether one environment-gated test tier was active for a run.</summary>

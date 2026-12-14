@@ -186,18 +186,26 @@ public static class BuildUnitCoverageReportStep
       .ToList();
     var notRun = h.SkippedTests.Sum(s => s.Count);
 
+    var overlay = h.Mode == "overlay";
     sb.AppendLine("| Run | |");
     sb.AppendLine("|---|---|");
     sb.AppendLine($"| Run id | `{h.RunId}` |");
     sb.AppendLine(
-      $"| Examples | {(h.ExamplesSource == "none" ? "**not run**: integration coverage not measured" : $"`{h.ExamplesRunId}` ({h.ExamplesSource})")} |"
+      $"| Staged | {h.StagedAt}, "
+        + (overlay
+          ? $"the overlay of {h.Runs.Count} run(s): each entry from the newest run in which it passed that still measures the staged files"
+          : "one run")
+        + " |"
     );
     sb.AppendLine(
-      $"| Commit | `{h.CommitSha}` on `{h.Branch}`, "
-        + (h.Dirty ? $"**dirty** (uncommitted changes, diff `{Short(h.DiffSha256)}`)" : "clean")
+      $"| Commit | `{h.CommitSha}` on `{h.Branch}`, tree `{Short(h.StagedTree)}`, "
+        + (h.Dirty ? "**dirty** (uncommitted changes)" : "clean")
         + " |"
     );
     sb.AppendLine($"| Collected | {h.CollectedFrom} → {h.CollectedTo} |");
+    if (overlay)
+      sb.AppendLine($"| Runs | {Cell(string.Join("; ", h.Runs))} |");
+    sb.AppendLine($"| Examples | {(h.IntegrationMeasured ? "measured" : "**not measured**: integration coverage not measured")} |");
     sb.AppendLine($"| Coverage tool | {h.CoverageTool}; {h.Toolchain} |");
     sb.AppendLine($"| Settings | `{h.RunSettings.Path}` sha256 `{h.RunSettings.Sha256}` (rules in the appendix) |");
     sb.AppendLine(
@@ -214,6 +222,10 @@ public static class BuildUnitCoverageReportStep
     sb.AppendLine(
       $"| Empty reports accepted | {(h.EmptyReportsAccepted.Count > 0 ? string.Join(", ", h.EmptyReportsAccepted) + " (target has no code, so its tests load nothing measured)" : "none")} |"
     );
+    if (h.IgnoredRuns.Count > 0)
+      sb.AppendLine($"| Ignored runs | {Cell(string.Join("; ", h.IgnoredRuns))} |");
+
+    RenderEntries(sb, h);
 
     if (h.SkippedTests.Count > 0)
     {
@@ -229,6 +241,42 @@ public static class BuildUnitCoverageReportStep
   }
 
   private static string Truncate(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+
+  /// <summary>
+  /// Where each entry's numbers come from, collapsed: its run and age, and what
+  /// a reader must know about it. Stale entries and entries with no data are
+  /// in italics: neither counts toward any figure in the report.
+  /// </summary>
+  private static void RenderEntries(StringBuilder sb, ReportHeader h)
+  {
+    if (h.Entries.Count == 0)
+      return;
+    var counted = h.Entries.Count(e => e.State == "counted");
+    var partly = h.Entries.Count(e => e.State == "counted" && e.DroppedFiles > 0);
+    var stale = h.Entries.Count(e => e.State == "stale");
+    var noData = h.Entries.Count(e => e.State == "no data");
+    sb.AppendLine();
+    sb.AppendLine($"<details><summary>Entries: {counted} counted ({partly} partly stale), {stale} stale, {noData} no data</summary>");
+    sb.AppendLine();
+    sb.AppendLine(
+      "Only counted entries reach any figure below. A file that changed since an entry's run is not counted from that entry (its other files are); "
+        + "a stale entry's tests, settings or build changed since, or it measured with other coverage settings: it is shown, not counted."
+    );
+    sb.AppendLine();
+    sb.AppendLine("| Entry | Kind | State | Run | Age | Files not counted | Notes |");
+    sb.AppendLine("|---|---|---|---|---:|---:|---|");
+    foreach (var e in h.Entries)
+    {
+      var name = e.State == "counted" ? e.Entry : $"_{e.Entry}_";
+      var notes = new[] { e.Filter, e.Note, e.LatestFailure.Length > 0 ? $"**latest attempt failed**: {e.LatestFailure}" : "" }
+        .Where(n => n.Length > 0);
+      sb.AppendLine(
+        $"| {name} | {e.Kind} | {e.State} | {(e.RunId.Length > 0 ? $"`{e.RunId}`" : "")} | {e.Age} | {(e.DroppedFiles > 0 ? e.DroppedFiles : "")} | {Cell(string.Join("; ", notes))} |"
+      );
+    }
+    sb.AppendLine();
+    sb.AppendLine("</details>");
+  }
 
   // ── Scoreboard ─────────────────────────────────────────────────────
 
@@ -306,9 +354,9 @@ public static class BuildUnitCoverageReportStep
       );
       sb.AppendLine();
     }
-    if (header.ExamplesSource == "none")
+    if (!header.IntegrationMeasured)
     {
-      sb.AppendLine("No examples ran, so integration coverage is not measured for any library (—).");
+      sb.AppendLine("No counted example, so integration coverage is not measured for any library (—).");
       sb.AppendLine();
     }
     if (noCode.Count > 0)
@@ -460,7 +508,7 @@ public static class BuildUnitCoverageReportStep
     sb.AppendLine(
       "- **Sources exclude**: "
         + (byGlob.Count == 0
-          ? "no `src/` file at the measured commit matches any pattern."
+          ? "no `src/` file in the staged tree matches any pattern."
           : string.Join("; ", byGlob.Select(g => $"`{g.Key}` removed {g.Count()} file(s): {string.Join(", ", g.Select(f => $"`{f.Id.Replace("::", "/")}`"))}")))
     );
 
@@ -573,10 +621,11 @@ public static class BuildUnitCoverageReportStep
       + "COLD_SPOTS:\n{{cold_spots_sections}}\n"
       + "APPENDIX:\n{{exclusions_appendix}}\n";
 
-    internal static ReportHeader Header(bool dirty = false, bool examples = true) =>
+    internal static ReportHeader Header(bool dirty = false, bool examples = true, string mode = "single-run") =>
       BuildReportHeaderStep.Create()(
         (
-          Data.Catalog.Fixtures.Record(examples: examples ? Data.Catalog.Fixtures.Run("ex") : null) with { Dirty = dirty, DiffSha256 = dirty ? new string('b', 64) : "" },
+          Data.Catalog.Fixtures.Record(examples: examples, mode: mode) with { Dirty = dirty },
+          [Data.Catalog.Fixtures.Run()],
           [BuildLineFactsStep.Tests.Entry("Pkg.Tests")],
           [],
           []
@@ -605,7 +654,7 @@ public static class BuildUnitCoverageReportStep
           }).Where(u => u.ManifestLines > 0).ToArray()
         : [];
       var rows = BuildLibraryCoverageStep.Create()(
-          (facts, units, libraries.Select(l => BuildLineFactsStep.Tests.Library(l)).ToArray(), Data.Catalog.Fixtures.Record(examples: examples ? Data.Catalog.Fixtures.Run("ex") : null), files)
+          (facts, units, libraries.Select(l => BuildLineFactsStep.Tests.Library(l)).ToArray(), Data.Catalog.Fixtures.Record(examples: examples), files)
         )
         .ToList();
       var nodes = BuildProvenanceIcicleStep.Create()((facts, rows, files)).ToList();
@@ -681,7 +730,7 @@ public static class BuildUnitCoverageReportStep
 
       Assert.That(md, Does.Contain("| **Pkg (no unit entry)** | 2 | — | — | — | 50.0% | 50.0% | — | — |"));
       Assert.That(md, Does.Contain("INTEGRATION NOT MEASURED"));
-      Assert.That(md, Does.Contain("No examples ran, so integration coverage is not measured"));
+      Assert.That(md, Does.Contain("No counted example, so integration coverage is not measured"));
       Assert.That(md, Does.Contain("qw_count=0"));
     }
 
@@ -730,6 +779,32 @@ public static class BuildUnitCoverageReportStep
       Assert.That(header, Does.Contain("**DIRTY TREE"));
       Assert.That(header, Does.Contain("| Run id | `lib` |"));
       Assert.That(header, Does.Contain("**dirty**"));
+    }
+
+    /// <summary>The header lists every entry with its run and age; one that is not counted is in italics.</summary>
+    [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
+    public void Header_ListsEachEntrysRunAndAge()
+    {
+      var header = Header(mode: "overlay") with
+      {
+        Entries =
+        [
+          new() { Entry = "Pkg.Tests", Kind = "project", State = "counted", RunId = "hook", Age = "5m", Filter = "RequiresDocker tests excluded", LatestFailure = "", DroppedFiles = 0, Note = "" },
+          new() { Entry = "Ex", Kind = "example", State = "counted", RunId = "full", Age = "3d", Filter = "", LatestFailure = "", DroppedFiles = 1, Note = "1 changed file(s) not counted: src/core/Pkg/A.cs" },
+          new() { Entry = "Old.Tests", Kind = "project", State = "stale", RunId = "full", Age = "3d", Filter = "", LatestFailure = "hook (tests-failed)", DroppedFiles = 0, Note = "1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs" },
+        ],
+      };
+
+      var md = RenderHeader(header);
+
+      Assert.That(md, Does.Contain("the overlay of 1 run(s): each entry from the newest run in which it passed that still measures the staged files"));
+      Assert.That(md, Does.Contain("<summary>Entries: 2 counted (1 partly stale), 1 stale, 0 no data</summary>"));
+      Assert.That(md, Does.Contain("| Pkg.Tests | project | counted | `hook` | 5m |  | RequiresDocker tests excluded |"));
+      Assert.That(md, Does.Contain("| Ex | example | counted | `full` | 3d | 1 | 1 changed file(s) not counted: src/core/Pkg/A.cs |"));
+      Assert.That(
+        md,
+        Does.Contain("| _Old.Tests_ | project | stale | `full` | 3d |  | 1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs; **latest attempt failed**: hook (tests-failed) |")
+      );
     }
 
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]

@@ -1,0 +1,169 @@
+[
+  {
+    "RunId": "e2e-hook",
+    "Status": "failed",
+    "StartedAt": "2026-12-14T19:27:12.775Z",
+    "FinishedAt": "2026-12-14T19:33:12.775Z",
+    "ScopeKind": "partial",
+    "Tree": "a16b607073c6ea37c6f887607cfd450d756bd1b6",
+    "CommitSha": "cad5bff4c4c4a986977c40640c6c173dee61404a",
+    "Branch": "tests/coverage-overlay",
+    "Dirty": true,
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.13.0",
+    "Instrumentation": "dynamic",
+    "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "DotnetSdk": "10.0.405",
+    "Filtered": true,
+    "Filter": "TestCategory!=RequiresDocker",
+    "ProjectSelection": "affected",
+    "ExampleSelection": "affected",
+    "CompleteLibrarySet": false,
+    "CompleteExampleSet": false,
+    "ExpectedLibraryProjects": [
+      "Flowthru.Extensions.Csv.Tests",
+      "Flowthru.Extensions.Excel.Tests",
+      "Flowthru.Extensions.Parquet.Tests",
+      "Flowthru.Core.Architecture.Tests",
+      "Flowthru.Tests"
+    ],
+    "UnselectedLibraryProjects": [],
+    "SelectedExamples": [],
+    "EmptyReportsAccepted": [],
+    "RunSettingsSha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "s3_live",
+        "Active": false
+      },
+      {
+        "Name": "spark",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ],
+    "Supplies": 1,
+    "StagedAlone": false
+  },
+  {
+    "RunId": "e2e-oldtool",
+    "Status": "passed",
+    "StartedAt": "2026-12-14T18:27:12.767Z",
+    "FinishedAt": "2026-12-14T18:33:12.767Z",
+    "ScopeKind": "partial",
+    "Tree": "a16b607073c6ea37c6f887607cfd450d756bd1b6",
+    "CommitSha": "cad5bff4c4c4a986977c40640c6c173dee61404a",
+    "Branch": "tests/coverage-overlay",
+    "Dirty": true,
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.12.1",
+    "Instrumentation": "dynamic",
+    "BuildId": "Debug/Microsoft Code Coverage 18.12.1/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "DotnetSdk": "10.0.405",
+    "Filtered": false,
+    "Filter": "",
+    "ProjectSelection": "affected",
+    "ExampleSelection": "affected",
+    "CompleteLibrarySet": false,
+    "CompleteExampleSet": false,
+    "ExpectedLibraryProjects": [
+      "Flowthru.Extensions.Csv.Tests",
+      "Flowthru.Extensions.Excel.Tests",
+      "Flowthru.Extensions.Parquet.Tests",
+      "Flowthru.Core.Architecture.Tests",
+      "Flowthru.Tests"
+    ],
+    "UnselectedLibraryProjects": [],
+    "SelectedExamples": [],
+    "EmptyReportsAccepted": [],
+    "RunSettingsSha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "s3_live",
+        "Active": false
+      },
+      {
+        "Name": "spark",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ],
+    "Supplies": 1,
+    "StagedAlone": false
+  },
+  {
+    "RunId": "e2e-full",
+    "Status": "failed",
+    "StartedAt": "2026-12-11T20:27:12.757Z",
+    "FinishedAt": "2026-12-11T20:33:12.757Z",
+    "ScopeKind": "full",
+    "Tree": "9415e4a9c83b838d62208a6c90269903743b2dd9",
+    "CommitSha": "cad5bff4c4c4a986977c40640c6c173dee61404a",
+    "Branch": "tests/coverage-overlay",
+    "Dirty": true,
+    "Configuration": "Debug",
+    "Build": "performed",
+    "CoverageTool": "Microsoft Code Coverage",
+    "CoverageToolVersion": "18.13.0",
+    "Instrumentation": "dynamic",
+    "BuildId": "Debug/Microsoft Code Coverage 18.13.0/dynamic/4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "DotnetSdk": "10.0.405",
+    "Filtered": false,
+    "Filter": "",
+    "ProjectSelection": "default",
+    "ExampleSelection": "all",
+    "CompleteLibrarySet": true,
+    "CompleteExampleSet": true,
+    "ExpectedLibraryProjects": [
+      "Flowthru.Extensions.Csv.Tests",
+      "Flowthru.Extensions.Excel.Tests",
+      "Flowthru.Extensions.Parquet.Tests",
+      "Flowthru.Core.Architecture.Tests",
+      "Flowthru.Tests"
+    ],
+    "UnselectedLibraryProjects": [],
+    "SelectedExamples": [],
+    "EmptyReportsAccepted": [
+      "Flowthru.Tests"
+    ],
+    "RunSettingsSha256": "4cf526a82361dd0a1849c1c0b789c97de4608152b0f2414cff5aa53f816f2361",
+    "GatedTiers": [
+      {
+        "Name": "postgres",
+        "Active": false
+      },
+      {
+        "Name": "s3_live",
+        "Active": false
+      },
+      {
+        "Name": "spark",
+        "Active": false
+      },
+      {
+        "Name": "docker",
+        "Active": true
+      }
+    ],
+    "Supplies": 3,
+    "StagedAlone": false
+  }
+]

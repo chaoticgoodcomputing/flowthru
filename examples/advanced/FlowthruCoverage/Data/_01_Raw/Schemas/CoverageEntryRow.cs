@@ -3,26 +3,65 @@ using Flowthru.Data.Schema;
 namespace FlowthruCoverage.Data._01_Raw.Schemas;
 
 /// <summary>
-/// One measured test project or example (<c>entries.csv</c>), copied from its
-/// run manifest's <c>results[]</c> entry. The entry's declared
+/// One measured test project or example (<c>entries.csv</c>), copied from the
+/// <c>results[]</c> entry of the run that supplies it. The entry's declared
 /// <see cref="TargetAssembly"/> is what unit attribution keys on.
 /// </summary>
+/// <remarks>
+/// An entry is <em>counted</em> when it passed and is not <see cref="Stale"/>:
+/// only counted entries' reports are staged, and only they reach the fact
+/// table and any total. A stale entry stays a row, so the reports can show it
+/// greyed with its reason.
+/// </remarks>
 [FlowthruSchema]
 public partial record CoverageEntryRow
 {
   /// <summary>The run the entry came from.</summary>
   public required string RunId { get; init; }
 
-  /// <summary>The commit that run measured.</summary>
+  /// <summary>When that run started (ISO-8601 UTC): when its tree was snapshotted.</summary>
+  public required string RunStartedAt { get; init; }
+
+  /// <summary>That run's scope: <c>full</c> or <c>partial</c>.</summary>
+  public required string RunScope { get; init; }
+
+  /// <summary>The commit checked out when that run started.</summary>
   public required string CommitSha { get; init; }
 
-  /// <summary>The commit of the staged run record; every entry's <see cref="CommitSha"/> must equal it.</summary>
-  public required string StagedCommitSha { get; init; }
+  /// <summary>The git tree that run measured.</summary>
+  public required string Tree { get; init; }
+
+  /// <summary>The staged tree (<see cref="CoverageRunRecord.StagedTree"/>).</summary>
+  public required string StagedTree { get; init; }
+
+  /// <summary>
+  /// How many files its report covers changed between <see cref="Tree"/> and
+  /// <see cref="StagedTree"/>. Their facts are dropped from this entry only
+  /// (see <see cref="EntryFileRow.Dropped"/>); its facts for every other file
+  /// still count. Zero for a wholly stale entry, which counts nothing.
+  /// </summary>
+  public required int DroppedFiles { get; init; }
+
+  /// <summary>The dropped files' repo paths, <c>;</c>-separated.</summary>
+  public required string DroppedPaths { get; init; }
+
+  /// <summary>
+  /// Whether the entry is wholly stale: a file of its tests, the coverage
+  /// settings file, or a build file of a project whose code it measured
+  /// changed since its run, or its tree is gone, or its run measured with
+  /// another build than the staged one (<see cref="BuildId"/> differs from
+  /// <see cref="StagedBuildId"/>). A stale entry has no staged report and is
+  /// excluded from every total.
+  /// </summary>
+  public required bool Stale { get; init; }
+
+  /// <summary>Why the entry is stale, in a few words; empty when it is fresh.</summary>
+  public required string StaleReason { get; init; }
 
   /// <summary>The <see cref="CoverageRunInfo.BuildId"/> of the run the entry came from.</summary>
   public required string BuildId { get; init; }
 
-  /// <summary>The library run's build id; every entry's <see cref="BuildId"/> must equal it.</summary>
+  /// <summary>The staged build id (<see cref="CoverageRunRecord.BuildId"/>); every counted entry's <see cref="BuildId"/> must equal it.</summary>
   public required string StagedBuildId { get; init; }
 
   /// <summary><c>project</c> (a test project) or <c>example</c> (an example shard).</summary>
@@ -51,6 +90,18 @@ public partial record CoverageEntryRow
 
   /// <summary>Whether a <c>--filter</c> restricted this entry's tests.</summary>
   public required bool Filtered { get; init; }
+
+  /// <summary>The filter expression (<c>TestCategory!=RequiresDocker</c>); empty when unfiltered.</summary>
+  public required string Filter { get; init; }
+
+  /// <summary>
+  /// The run of the entry's latest attempt when that attempt failed after the
+  /// run that supplies it; empty when its latest attempt is the one staged.
+  /// </summary>
+  public required string NewerFailureRunId { get; init; }
+
+  /// <summary>That failed attempt's error codes, <c>;</c>-separated.</summary>
+  public required string NewerFailure { get; init; }
 
   /// <summary>The mirrored <c>src/</c> assembly this test project targets; empty for examples and unmirrored projects.</summary>
   public required string TargetAssembly { get; init; }
@@ -84,7 +135,10 @@ public partial record CoverageEntryRow
   /// </summary>
   public required bool EmptyReportAccepted { get; init; }
 
-  /// <summary>The entry's staged XML, relative to the staged <c>coverage/</c> directory; empty for an accepted empty report.</summary>
+  /// <summary>
+  /// The entry's staged XML, relative to the staged <c>coverage/</c> directory;
+  /// empty for an accepted empty report and for a stale entry.
+  /// </summary>
   public required string XmlFile { get; init; }
 
   /// <summary>sha256 of the XML as the run wrote it; staging verified the copy against it.</summary>

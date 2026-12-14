@@ -9,7 +9,9 @@
     "HasCode": true,
     "CoverageExpected": false,
     "Measured": false,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Umbrella",
@@ -21,7 +23,9 @@
     "HasCode": false,
     "CoverageExpected": false,
     "Measured": false,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Pkg.Tests",
@@ -33,7 +37,9 @@
     "HasCode": true,
     "CoverageExpected": true,
     "Measured": true,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Umbrella.Tests",
@@ -45,7 +51,9 @@
     "HasCode": true,
     "CoverageExpected": true,
     "Measured": false,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Packaging.Tests",
@@ -57,7 +65,9 @@
     "HasCode": true,
     "CoverageExpected": true,
     "Measured": false,
-    "DeclaredSkip": "tests the packed nupkgs, not the src assemblies"
+    "DeclaredSkip": "tests the packed nupkgs, not the src assemblies",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Ex",
@@ -69,7 +79,9 @@
     "HasCode": true,
     "CoverageExpected": true,
     "Measured": true,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   },
   {
     "AssemblyName": "Kits",
@@ -81,6 +93,8 @@
     "HasCode": true,
     "CoverageExpected": false,
     "Measured": false,
-    "DeclaredSkip": ""
+    "DeclaredSkip": "",
+    "StagedMode": "single-run",
+    "NoDataReason": ""
   }
 ]

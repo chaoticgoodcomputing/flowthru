@@ -19,8 +19,8 @@ namespace FlowthruCoverage.Flows.Reporting.Steps;
 /// <para>
 /// A library is <c>measured</c> when some report instrumented it, <c>no-code</c>
 /// when it has no C# source, and <c>unmeasured</c> otherwise. Its unit coverage
-/// is measured only when a measured entry declares it as its target; its
-/// integration coverage only when examples ran.
+/// is measured only when a counted entry declares it as its target; its
+/// integration coverage only when a counted example was staged.
 /// </para>
 /// <para>
 /// Each row carries the run manifest's own count of the unit entry's target and
@@ -49,7 +49,7 @@ public static class BuildLibraryCoverageStep
       var linesByFile = factRows.Select(f => f.RepoPath).ToHashSet(StringComparer.Ordinal);
       var reconciliation = reconciliationRows.ToDictionary(r => r.Library, StringComparer.Ordinal);
       var files = inventory.ToLookup(i => i.AssemblyName, StringComparer.Ordinal);
-      var examplesRan = run.ExamplesSource != "none";
+      var examplesRan = run.ExamplesMeasured;
 
       return manifest
         .Where(p => p.ProjectType == "Library")
@@ -70,7 +70,7 @@ public static class BuildLibraryCoverageStep
 
           return new LibraryCoverageRow
           {
-            RunId = run.LibraryRun.RunId,
+            RunId = run.StagedId,
             Library = p.AssemblyName,
             Subgroup = p.Subgroup,
             State = state,
@@ -103,6 +103,7 @@ public static class BuildLibraryCoverageStep
             LinkedInCovered = unit?.LinkedInCovered ?? 0,
             TestsNotRun = unit?.TestsNotRun ?? 0,
             NotRunReasons = unit?.NotRunReasons ?? "",
+            UnitDroppedFiles = unit?.UnitDroppedFiles ?? 0,
           };
         })
         .ToList();
@@ -112,9 +113,14 @@ public static class BuildLibraryCoverageStep
   private static string StateOf(bool hasCode, bool measured) =>
     !hasCode ? "n/a" : measured ? CoverageStates.Measured : CoverageStates.Unmeasured;
 
-  /// <summary>Whether a row's unit figures equal the runner's count of its target, less the linked-in lines.</summary>
+  /// <summary>
+  /// Whether a row's unit figures equal the runner's count of its target, less
+  /// the linked-in lines. A unit entry that dropped files of its target as
+  /// changed since its run counts less than the runner did; the report says so.
+  /// </summary>
   public static bool Reconciles(LibraryCoverageRow r) =>
     r.UnitState != CoverageStates.Measured
+    || r.UnitDroppedFiles > 0
     || (r.Lines + r.LinkedInLines == r.ManifestTargetLines && r.UnitCovered + r.LinkedInCovered == r.ManifestTargetCovered);
 
   /// <summary>Whether a row shows a percent exactly for what was measured.</summary>
@@ -145,6 +151,7 @@ public static class BuildLibraryCoverageStep
         LinkedInCovered = linkedCovered,
         TestsNotRun = 0,
         NotRunReasons = "",
+        UnitDroppedFiles = 0,
       };
 
     private List<LibraryCoverageRow> Run(
@@ -160,7 +167,7 @@ public static class BuildLibraryCoverageStep
             facts,
             units,
             libraries,
-            Data.Catalog.Fixtures.Record(examples: examples ? Data.Catalog.Fixtures.Run("ex") : null),
+            Data.Catalog.Fixtures.Record(examples: examples),
             files
           )
         )

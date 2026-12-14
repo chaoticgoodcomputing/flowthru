@@ -88,7 +88,7 @@ public partial record LibraryCoverageRow
   /// <summary>Coverable lines the report listed under compiler-generated code, folded into their methods.</summary>
   public required int GeneratedLines { get; init; }
 
-  /// <summary>Source files the library owns at the measured commit.</summary>
+  /// <summary>Source files the library owns in the staged tree.</summary>
   public required int Files { get; init; }
 
   /// <summary>Files with coverable lines.</summary>
@@ -120,4 +120,11 @@ public partial record LibraryCoverageRow
 
   /// <summary>Why, from the run manifest.</summary>
   public required string NotRunReasons { get; init; }
+
+  /// <summary>
+  /// Files of the library that changed since the unit entry's run, dropped
+  /// from its facts. A unit entry that dropped any no longer adds up to the
+  /// runner's count of its target, so its row is not reconciled.
+  /// </summary>
+  public required int UnitDroppedFiles { get; init; }
 }
