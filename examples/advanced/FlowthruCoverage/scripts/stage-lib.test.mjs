@@ -21,6 +21,7 @@ import {
   linesDigest,
   overlaySelection,
   pickCandidate,
+  projectReferences,
   ownerOf,
   projectManifest,
   reportTotals,
@@ -170,32 +171,110 @@ test('each entry takes the newest wholly fresh run, else the newest partly stale
   assert.equal(pickCandidate([c('newest'), c('gone')], judge).run.manifest.run_id, 'newest');
 });
 
-test('an entry\'s tests are its test project, and for an example its own project and the examples harness', () => {
-  assert.deepEqual(testDirs({ kind: 'project', csproj: 'tests/core/Pkg.Tests/Pkg.Tests.csproj' }), ['tests/core/Pkg.Tests/']);
-  assert.deepEqual(testDirs({ kind: 'example', csproj: 'examples/starter/Iris/Iris.csproj' }), [EXAMPLES_TEST_DIR, 'examples/starter/Iris/']);
+test('project references resolve against the repo root and the csproj, without wildcards', () => {
+  const csproj = [
+    '<ProjectReference Include="$(RepoRoot)src/extensions/Pkg/Pkg.csproj" />',
+    '<ProjectReference Include="$(RepoRoot)tests\\helpers\\Kits\\Kits.csproj" />',
+    '<ProjectReference Include="../../helpers/Helpers/Helpers.csproj" />',
+    '<ProjectReference Include="$(RepoRoot)examples/**/*.csproj" />',
+  ].join('\n');
+  assert.deepEqual(projectReferences(csproj, 'tests/core/Pkg.Tests/Pkg.Tests.csproj'), [
+    'src/extensions/Pkg/Pkg.csproj',
+    'tests/helpers/Kits/Kits.csproj',
+    'tests/helpers/Helpers/Helpers.csproj',
+  ]);
 });
 
-test('a changed file an entry covers is dropped from it; a change to its tests, settings or build stales it whole', () => {
-  const ctx = {
-    covered: new Set(['src/core/Pkg/A.cs', 'src/core/Peer/B.cs']),
-    tests: ['tests/core/Pkg.Tests/'],
-    buildDirs: ['src/core/Pkg/', 'src/core/Peer/'],
-    settings: 'coverage.runsettings',
+test('an entry\'s tests are its test project and the test kits it references; an example\'s, its project and the harness', () => {
+  const refs = {
+    'tests/core/Pkg.Tests/Pkg.Tests.csproj': ['src/core/Pkg/Pkg.csproj', 'tests/helpers/Kits/Kits.csproj'],
+    'tests/helpers/Kits/Kits.csproj': ['src/core/Core/Core.csproj', 'tests/helpers/Helpers/Helpers.csproj'],
+    [`${EXAMPLES_TEST_DIR}Flowthru.Tests.Examples.csproj`]: ['tests/helpers/Helpers/Helpers.csproj'],
   };
+  const refsOf = (p) => refs[p] ?? [];
+  assert.deepEqual(testDirs({ kind: 'project', csproj: 'tests/core/Pkg.Tests/Pkg.Tests.csproj' }, refsOf), [
+    'tests/core/Pkg.Tests/',
+    'tests/helpers/Kits/',
+    'tests/helpers/Helpers/',
+  ]);
+  assert.deepEqual(testDirs({ kind: 'example', csproj: 'examples/starter/Iris/Iris.csproj' }, refsOf), [
+    EXAMPLES_TEST_DIR,
+    'examples/starter/Iris/',
+    'tests/helpers/Helpers/',
+  ]);
+});
+
+const judged = {
+  covered: new Set(['src/core/Pkg/A.cs', 'src/core/Peer/B.cs']),
+  tests: ['tests/core/Pkg.Tests/', 'tests/helpers/Kits/'],
+  buildDirs: ['src/core/Pkg/', 'src/core/Peer/'],
+  settings: 'coverage.runsettings',
+};
+
+test('a changed file an entry covers is dropped from it alone', () => {
   // Unrelated changes, and a new source file it never measured, touch nothing.
-  assert.deepEqual(judgeEntry(['README.md', 'src/core/Other/C.cs', 'tests/core/Other.Tests/X.cs', 'src/core/Pkg/New.cs'], ctx), {
+  assert.deepEqual(judgeEntry(['README.md', 'src/core/Other/C.cs', 'tests/core/Other.Tests/X.cs', 'src/core/Pkg/New.cs'], judged), {
     whole: [],
     dropped: [],
   });
-  assert.deepEqual(judgeEntry(['src/core/Peer/B.cs', 'src/core/Pkg/A.cs', 'docs/x.md'], ctx), {
+  assert.deepEqual(judgeEntry(['src/core/Peer/B.cs', 'src/core/Pkg/A.cs', 'docs/x.md'], judged), {
     whole: [],
     dropped: ['src/core/Peer/B.cs', 'src/core/Pkg/A.cs'],
   });
+  assert.deepEqual(judgeEntry(null, judged), { whole: null, dropped: [] });
+});
+
+test('a change to its tests, the test kits, the settings or a project build input stales an entry whole', () => {
   assert.deepEqual(
-    judgeEntry(['coverage.runsettings', 'tests/core/Pkg.Tests/ATests.cs', 'src/core/Peer/Peer.csproj', 'src/core/Pkg/A.cs'], ctx),
-    { whole: ['coverage.runsettings', 'src/core/Peer/Peer.csproj', 'tests/core/Pkg.Tests/ATests.cs'], dropped: ['src/core/Pkg/A.cs'] }
+    judgeEntry(
+      [
+        'coverage.runsettings',
+        'tests/core/Pkg.Tests/ATests.cs',
+        'tests/helpers/Kits/Kit.cs',
+        'src/core/Peer/Peer.csproj',
+        'src/core/Pkg/packages.lock.json',
+        'src/core/Pkg/build/worker.py',
+        'src/core/Pkg/A.cs',
+      ],
+      judged
+    ),
+    {
+      whole: [
+        'coverage.runsettings',
+        'src/core/Peer/Peer.csproj',
+        'src/core/Pkg/build/worker.py',
+        'src/core/Pkg/packages.lock.json',
+        'tests/core/Pkg.Tests/ATests.cs',
+        'tests/helpers/Kits/Kit.cs',
+      ],
+      dropped: ['src/core/Pkg/A.cs'],
+    }
   );
-  assert.deepEqual(judgeEntry(null, ctx), { whole: null, dropped: [] });
+});
+
+test('repo-wide build files and build files above its projects stale every entry whole', () => {
+  for (const f of [
+    'Directory.Build.props',
+    'Directory.Build.targets',
+    'Directory.Packages.props',
+    'global.json',
+    'NuGet.config',
+    'tests/NuGet.Config',
+    'src/core/Directory.Build.props',
+    'build/FlowthruInRepoSwap.props',
+    'src/core/Other/build/Other.targets',
+  ]) {
+    assert.deepEqual(judgeEntry([f], judged).whole, [f], f);
+  }
+  // A Directory.Packages.props beside an example builds only that example.
+  assert.deepEqual(judgeEntry(['examples/starter/Iris/Directory.Packages.props'], judged).whole, []);
+});
+
+test('docs and other non-build files of a covered library leave an entry counted', () => {
+  assert.deepEqual(
+    judgeEntry(['src/core/Pkg/README.md', 'src/core/Pkg/skill/SKILL.md', 'src/core/Peer/AnalyzerReleases.Shipped.md', 'src/core/Pkg/data.json'], judged),
+    { whole: [], dropped: [] }
+  );
 });
 
 test('a wholly stale entry says why in a few words; any other says nothing', () => {

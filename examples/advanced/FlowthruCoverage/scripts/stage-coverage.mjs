@@ -34,9 +34,12 @@
  *     (listed in entry_files.csv as Dropped); its facts for every other file
  *     still count, as those files are byte-identical in the staged tree;
  *   - a change to its tests (its test project, or for an example its own
- *     project and the examples harness), to the coverage settings file, or to
- *     a build file (not a .cs source) of a project whose code it measured
- *     makes it wholly stale, and so does a run measured with another build
+ *     project and the examples harness, and the test kits and helpers they
+ *     reference), to the coverage settings file, to a repo-wide build file
+ *     (root build/, .props/.targets under src/, or a Directory.Build.*,
+ *     Directory.Packages.props, NuGet.config or global.json above any of its
+ *     projects), or to a build input (csproj, .props, .targets, lock file,
+ *     build/) of a project whose code it measured makes it wholly stale, and so does a run measured with another build
  *     than the staged one. A wholly stale entry is staged as a row, with the
  *     reason, but not its report.
  *
@@ -94,6 +97,7 @@ import {
   linesDigest,
   ownerOf,
   pickCandidate,
+  projectReferences,
   projectManifest,
   reportTotals,
   reportedLines,
@@ -421,6 +425,13 @@ function main() {
     return blobsByTree.get(t);
   };
 
+  // The projects a csproj references, as the staged tree has it.
+  const refsByCsproj = new Map();
+  const refsOf = (csproj) => {
+    if (!refsByCsproj.has(csproj)) refsByCsproj.set(csproj, projectReferences(tree.read(csproj), csproj));
+    return refsByCsproj.get(csproj);
+  };
+
   // Judge a passing result against the staged tree: which of the files it
   // measured changed since its run (dropped from its facts), and whether a
   // change to its tests, settings or build invalidates it whole.
@@ -440,7 +451,7 @@ function main() {
     ];
     const { whole, dropped } = judgeEntry(changedSince(run.manifest.repo?.tree), {
       covered,
-      tests: testDirs(r),
+      tests: testDirs(r, refsOf),
       buildDirs,
       settings: run.manifest.runsettings?.path ?? 'coverage.runsettings',
     });

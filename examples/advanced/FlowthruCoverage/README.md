@@ -43,7 +43,18 @@ node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs --run-root <d
 **The staged tree.** Staging snapshots the working tree (tracked files and untracked files git does not ignore) as a git tree, and reads the solution's projects and the `src/` inventory from it. Every run records the tree it measured, and staleness is judged per (entry, file) against it:
 
 - A file the entry's report covers that differs between its run's tree and the staged tree is **dropped from that entry's facts**, and from no other entry's. The entry still counts for every other file it measured: those are byte-identical in the staged tree, so its facts for them still hold, and line-level facts from different runs never disagree. The entry is *partly stale*. A file one entry dropped is still counted from every entry whose own tree matches the staged tree for it. (A change in one file can change which lines of another file a test reaches; counting those facts is the approximation the overlay makes, and the report says how many files were dropped.)
-- An entry is **wholly stale** when the change invalidates everything it measured: a file of its tests changed (its test project; for an example, its own project and `Flowthru.Tests.Examples`, which runs it), `coverage.runsettings` changed, a build file (anything but a `.cs` source, e.g. a csproj) of a project whose code it measured changed, the tree it measured is gone, or its run measured with another build than the staged one (configuration, coverage tool or version, instrumentation, or settings hash; the staged build is that of the newest run supplying an entry not wholly stale by its source), with a reason such as *measured with different coverage settings (coverage tool … 18.12.1, the staged build's … 18.13.0)*. A change to the target's own `.cs` files is not among these: those files are dropped one by one like any other covered file.
+- An entry is **wholly stale** when the change invalidates everything it measured:
+
+  | Changed | Stales |
+  | --- | --- |
+  | a file of its tests: its test project (for an example, its own project and `Flowthru.Tests.Examples`, which runs it), and every project outside `src/` they reference, transitively (the shared `tests/helpers/` kits and helpers) | that entry |
+  | `coverage.runsettings` | every entry |
+  | a repo-wide build file: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `NuGet.config`, anything under the root `build/`, and the `.props`/`.targets` under `src/` (which `Directory.Build.targets` imports everywhere) | every entry |
+  | one of those names in a directory above one of its projects (e.g. `tests/NuGet.Config`; an example's own `Directory.Packages.props` stales only that example) | the entries below it |
+  | a build input of a project whose code it measured: its `.csproj`, `.props`, `.targets`, `packages.lock.json`, or anything under its `build/` directory (MSBuild logic and the content it ships, such as the Python worker) | the entries that measured it |
+  | anything else of such a project that is not `.cs` source (a README, a skill, the analyzers' release notes) | nothing: it builds nothing, and no library declares an embedded resource |
+
+  It is also wholly stale when the tree it measured is gone, or its run measured with another build than the staged one (configuration, coverage tool or version, instrumentation, or settings hash; the staged build is that of the newest run supplying an entry not wholly stale by its source), with a reason such as *measured with different coverage settings (coverage tool … 18.12.1, the staged build's … 18.13.0)*. A change to the target's own `.cs` files is not among these: those files are dropped one by one like any other covered file.
 
 A wholly stale entry is staged as a row with its reason but without its report. Each staged report stays byte-identical to its run's: dropped facts are left out when the Coverage flow flattens the reports, never by rewriting a report.
 
@@ -354,7 +365,9 @@ FlowthruCoverage/
 │   │   │   │   │   ├── stale_entry.json
 │   │   │   │   │   ├── stale_entry_with_drops.json
 │   │   │   │   │   ├── stale_entry_with_report.json
+│   │   │   │   │   ├── stale_twin_of_a_unit_entry.json
 │   │   │   │   │   ├── target_not_hit.json
+│   │   │   │   │   ├── two_tests_one_target.json
 │   │   │   │   │   ├── unknown_kind.json
 │   │   │   │   │   └── valid.json
 │   │   │   │   ├── coverage_entry_files/

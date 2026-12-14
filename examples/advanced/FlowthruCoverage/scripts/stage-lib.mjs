@@ -146,24 +146,93 @@ export function pickCandidate(candidates, judge) {
 const dirOf = (path) => (path ? path.slice(0, path.lastIndexOf('/') + 1) : '');
 
 /**
- * The directories of an entry's tests: its test project's; for an example,
- * its own project's and the examples harness's (Flowthru.Tests.Examples runs
- * it). A change there changes the tests, so every number they produced.
+ * The repo paths of the projects a csproj references through ProjectReference,
+ * resolved against `$(RepoRoot)` and the csproj's own directory. Wildcard
+ * references (the examples harness's `examples/**\/*.csproj`) are left out:
+ * each example is its own entry.
  */
-export function testDirs(result) {
-  const dirs = result.kind === 'example' ? [EXAMPLES_TEST_DIR, dirOf(result.csproj)] : [dirOf(result.csproj)];
-  return [...new Set(dirs.filter(Boolean))];
+export function projectReferences(csprojText, csprojPath) {
+  const base = dirOf(csprojPath);
+  const out = [];
+  for (const m of String(csprojText ?? '').matchAll(/<ProjectReference\b[^>]*\bInclude="([^"]+)"/g)) {
+    let ref = m[1].replaceAll('\\', '/');
+    if (ref.includes('*')) continue;
+    ref = ref.startsWith('$(RepoRoot)') ? ref.slice('$(RepoRoot)'.length) : base + ref;
+    const parts = [];
+    for (const part of ref.split('/')) {
+      if (part === '..') parts.pop();
+      else if (part !== '.' && part !== '') parts.push(part);
+    }
+    out.push(parts.join('/'));
+  }
+  return out;
+}
+
+/**
+ * The directories of an entry's tests: its test project's (for an example,
+ * its own project's and the examples harness's, which runs it), and those of
+ * every project outside src/ they reference, transitively: the shared test
+ * kits and helpers are part of every test that uses them. A change there
+ * changes the tests, so every number they produced.
+ *
+ * @param refsOf csproj repo path -> repo paths it references (projectReferences)
+ */
+export function testDirs(result, refsOf = () => []) {
+  const roots = result.kind === 'example' ? [`${EXAMPLES_TEST_DIR}Flowthru.Tests.Examples.csproj`, result.csproj] : [result.csproj];
+  const seen = new Set();
+  const queue = roots.filter(Boolean);
+  while (queue.length > 0) {
+    const csproj = queue.shift();
+    if (seen.has(csproj)) continue;
+    seen.add(csproj);
+    for (const ref of refsOf(csproj)) if (!ref.startsWith('src/')) queue.push(ref);
+  }
+  return [...new Set([...seen].map(dirOf).filter(Boolean))];
+}
+
+/** File names that configure the build of every project under their directory. */
+const ANCESTOR_BUILD_FILES = new Set([
+  'directory.build.props',
+  'directory.build.targets',
+  'directory.packages.props',
+  'nuget.config',
+  'global.json',
+]);
+
+/**
+ * Whether a changed file changes how every project builds or every test runs:
+ * MSBuild logic shared repo-wide (the root build/ directory, and the .props
+ * and .targets under src/, which Directory.Build.targets imports everywhere
+ * and the packages ship to consumers).
+ */
+export function isRepoBuildFile(f) {
+  return f.startsWith('build/') || (f.startsWith('src/') && /\.(props|targets)$/.test(f));
+}
+
+/**
+ * Whether a changed file is a build input of the project in `dir`: its csproj,
+ * .props, .targets, lock file, or anything under its build/ directory (the
+ * MSBuild logic and the content it ships, such as the Python worker). Other
+ * non-source files (docs, the analyzers' release notes) build nothing; no
+ * library declares an embedded resource.
+ */
+export function isProjectBuildFile(f, dir) {
+  if (!f.startsWith(dir)) return false;
+  const rel = f.slice(dir.length);
+  return /\.(csproj|props|targets)$/.test(rel) || rel.endsWith('packages.lock.json') || rel.startsWith('build/');
 }
 
 /**
  * What the changes since an entry's run do to it.
  *
  * `whole`: changed files that invalidate the whole entry: a file of its tests
- * (testDirs), the coverage settings file, or a build file (anything but a .cs
- * source) of a project whose code it measured (`buildDirs`: its target's
- * directory and those of the libraries owning the files its report covers), as
- * a csproj can change how every file of it compiles. null when the tree it
- * measured is gone, which invalidates it too.
+ * (testDirs), the coverage settings file, a repo-wide build file
+ * (isRepoBuildFile), a Directory.Build.* / Directory.Packages.props /
+ * NuGet.config / global.json in a directory above any of its projects, or a
+ * build input (isProjectBuildFile) of a project whose code it measured
+ * (`buildDirs`: its target's directory and those of the libraries owning the
+ * files its report covers). null when the tree it measured is gone, which
+ * invalidates it too.
  *
  * `dropped`: changed files its report covers. Only these lose its facts:
  * every other file it measured is byte-identical in the staged tree, so its
@@ -171,17 +240,24 @@ export function testDirs(result) {
  *
  * @param changed   repo paths that differ between its run's tree and the staged tree, or null
  * @param covered   Set of repo paths its report covers
- * @param tests     testDirs(result)
- * @param buildDirs project directories whose build files it depends on
+ * @param tests     testDirs(result, refsOf)
+ * @param buildDirs project directories whose build inputs it depends on
  * @param settings  repo path of the coverage settings file the run used
  */
 export function judgeEntry(changed, { covered, tests, buildDirs, settings }) {
   if (changed === null) return { whole: null, dropped: [] };
+  const projectDirs = [...tests, ...buildDirs];
+  const aboveAProject = (f) => {
+    const name = f.slice(f.lastIndexOf('/') + 1).toLowerCase();
+    return ANCESTOR_BUILD_FILES.has(name) && projectDirs.some((d) => d.startsWith(dirOf(f)));
+  };
   const whole = changed.filter(
     (f) =>
       f === settings ||
       tests.some((d) => f.startsWith(d)) ||
-      (!f.endsWith('.cs') && buildDirs.some((d) => f.startsWith(d)))
+      isRepoBuildFile(f) ||
+      aboveAProject(f) ||
+      buildDirs.some((d) => isProjectBuildFile(f, d))
   );
   const dropped = changed.filter((f) => covered.has(f) && !whole.includes(f));
   return { whole: whole.sort(), dropped: dropped.sort() };

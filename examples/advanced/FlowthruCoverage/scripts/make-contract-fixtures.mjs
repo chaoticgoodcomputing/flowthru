@@ -188,7 +188,12 @@ const cases = {
     empty_report_target_with_code: edit(entries, (e) => { Object.assign(e[1], { TargetHasCode: true, TargetState: 'measured', TargetLinesCovered: 1 }); }),
     target_not_hit: edit(entries, (e) => { e[0].TargetLinesCovered = 0; }),
     example_hit_nothing: edit(entries, (e) => { e[2].LinesCovered = 0; }),
-    duplicate_name: [...entries(), entry()],
+    duplicate_name: [...entries(), entry('Ex', 'example')],
+    two_tests_one_target: [...entries(), { ...entry('Pkg.MoreTests'), XmlFile: 'Pkg.MoreTests.xml' }],
+    stale_twin_of_a_unit_entry: [
+      ...entries(),
+      { ...entry('Pkg.MoreTests'), Tree: OLD_TREE, Stale: true, XmlFile: '', StaleReason: '1 file(s) of its tests, settings or build changed since: tests/core/Pkg.MoreTests/A.cs' },
+    ],
     none: [],
   },
   coverage_entry_files: {

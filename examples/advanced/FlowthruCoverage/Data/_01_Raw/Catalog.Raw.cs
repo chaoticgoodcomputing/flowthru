@@ -46,6 +46,9 @@ public partial class Catalog
   /// </summary>
   private const CheckAt Contract = CheckAt.PreFlightSample | CheckAt.PreFlightFull | CheckAt.BeforeRead;
 
+  /// <summary>The contract's timings for a dataset check, which a sample can only fail, never pass.</summary>
+  private const CheckAt ContractFull = CheckAt.PreFlightFull | CheckAt.BeforeRead;
+
   private static readonly Regex Sha1 = new("^[0-9a-f]{40}$", RegexOptions.Compiled);
   private static readonly Regex Sha256 = new("^[0-9a-f]{64}$", RegexOptions.Compiled);
 
@@ -252,6 +255,12 @@ public partial class Catalog
           condition: r => r.DuplicateValues(e => e.Name).MustBe(0),
           label: "entry names should be unique"
         )
+        // A library's unit coverage is what its own test project measured; two
+        // counted test projects declaring one target would make that ambiguous.
+        .Check(
+          condition: r => r.DuplicateValues(e => UnitTarget(e)).MustBe(0),
+          label: "[complete-set] no two counted test projects should target the same assembly", at: ContractFull
+        )
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
         .Observe(
           metric: rows => rows.Count(e => e.TestsNotRun > 0),
@@ -448,6 +457,10 @@ public partial class Catalog
         .CheckConformsToSchema()
         .Bind(b => b.Text().OnLocal(Roots.Templates).At("unit_coverage_report.md"))
     );
+
+  /// <summary>The assembly an entry is the unit entry of, or null when it is none (not compared).</summary>
+  private static string? UnitTarget(CoverageEntryRow e) =>
+    e.Kind == "project" && e.TargetState == "measured" && !e.Stale && e.Status == "ok" ? e.TargetAssembly : null;
 
   private static string Names(IEnumerable<CoverageEntryRow> entries) =>
     string.Join(", ", entries.Select(e => e.Name).DefaultIfEmpty("none"));
@@ -941,6 +954,18 @@ public partial class Catalog
     [JsonFixture("Fixtures/contract/coverage_entries/duplicate_name.json")]
     [Fails(label: "entry names should be unique")]
     public void DuplicateEntry_Fails() { }
+
+    [JsonFixture("Fixtures/contract/coverage_entries/two_tests_one_target.json")]
+    [Fails(label: "[complete-set] no two counted test projects should target the same assembly")]
+    public void TwoTestProjectsOfOneTarget_Fail(ItemReport<CoverageEntryRow> report) =>
+      Assert.That(
+        report[label: "[complete-set] no two counted test projects should target the same assembly"].Offenders.Select(e => e.Name),
+        Is.EquivalentTo(new[] { "Pkg.Tests", "Pkg.MoreTests" })
+      );
+
+    /// <summary>A stale twin counts toward nothing, so it leaves the unit entry unambiguous.</summary>
+    [JsonFixture("Fixtures/contract/coverage_entries/stale_twin_of_a_unit_entry.json")]
+    public void StaleTwinOfAUnitEntry_PassesEveryRule() { }
 
     [JsonFixture("Fixtures/contract/coverage_entries/none.json")]
     [Fails(label: "should not be empty")]

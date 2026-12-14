@@ -109,7 +109,10 @@ public static class BuildLineFactsStep
     };
   }
 
-  /// <summary>The unit entry of each library: the counted test project that declares it as its target.</summary>
+  /// <summary>
+  /// The unit entry of each library: the counted test project that declares it
+  /// as its target. CoverageEntries' contract guarantees at most one per target.
+  /// </summary>
   private static Dictionary<string, CoverageEntryRow> UnitEntries(
     IEnumerable<CoverageEntryRow> entries,
     HashSet<string> libraries
@@ -117,15 +120,8 @@ public static class BuildLineFactsStep
   {
     var byTarget = entries
       .Where(e => e.Kind == "project" && e.TargetState == "measured" && libraries.Contains(e.TargetAssembly))
-      .GroupBy(e => e.TargetAssembly, StringComparer.Ordinal)
-      .ToList();
-    var ambiguous = byTarget.Where(g => g.Count() > 1).ToList();
-    if (ambiguous.Count > 0)
-      throw new InvalidOperationException(
-        "More than one test project declares the same target, so unit coverage would be ambiguous: "
-          + string.Join("; ", ambiguous.Select(g => $"{g.Key} ← {string.Join(", ", g.Select(e => e.Name))}"))
-      );
-    return byTarget.ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+      .GroupBy(e => e.TargetAssembly, StringComparer.Ordinal);
+    return byTarget.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
   }
 
   private static LineFact Fact(string runId, string library, string relativePath, string unitEntry, List<MethodLineRow> rows)
@@ -419,14 +415,6 @@ public static class BuildLineFactsStep
       var (facts, _) = Build([Row("Pkg.Tests", "Pkg", 1, 1, owner: "")], [Entry("Pkg.Tests")], "Pkg");
 
       Assert.That(facts, Is.Empty);
-    }
-
-    [FUnitStepTest(typeof(BuildLineFactsStep))]
-    public void TwoEntriesWithOneTarget_Throw()
-    {
-      var twin = Entry("Pkg.Tests") with { Name = "Pkg.MoreTests" };
-
-      Assert.Throws<InvalidOperationException>(() => Build([Row("Pkg.Tests", "Pkg", 1, 1)], [Entry("Pkg.Tests"), twin], "Pkg"));
     }
   }
 #endif
