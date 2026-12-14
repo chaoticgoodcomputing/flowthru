@@ -60,7 +60,7 @@ External-dependency tests (Docker, SPARK_HOME, JDK 17+, Chromium) report **Incon
 2. **`TestCapabilities` at run time** — [tests/helpers/Flowthru.Tests.Kits/Prelude/TestCapabilities.cs](/tests/helpers/Flowthru.Tests.Kits/Prelude/TestCapabilities.cs) ships a named singleton per capability with a lazy `IsAvailable()` probe. Each probe runs at most once per test process.
 3. **Backend-declared `RequiredCapabilities`** — backends list the capabilities they depend on. The Laws kit's `OneTimeSetUp` runs `Assume.That(cap.IsAvailable(), cap.MissingMessage)` over the list before any expensive setup, so a missing capability yields Inconclusive *before* the backend ever attempts (e.g.) to start a container.
 
-Adding a new dependency is two lines:
+Adding a new dependency starts with one capability:
 
 ```csharp
 public static TestCapability SparkHome { get; } = new(
@@ -71,6 +71,8 @@ public static TestCapability SparkHome { get; } = new(
 ```
 
 A backend that needs it declares `RequiredCapabilities { get; } = [TestCapabilities.SparkHome]` and gets gated automatically — no new branches in the Laws kit, no per-consumer plumbing.
+
+When the dependency is switched on by an environment variable, two lists outside the tests need it too. Add the variable to `testEnvironment` in [nx.json](/nx.json), so nx doesn't replay a cached result taken without it. If it gates a tier of tests, also add the tier to `GATED_TIERS` in [scripts/coverage-runner/run.mjs](/scripts/coverage-runner/run.mjs), so a coverage run records whether the tier ran.
 
 Backends that need a dependency may *also* carry `[Category("RequiresX")]` for explicit CI matrix selection. The category is informational; the capability gate is the load-bearing check.
 

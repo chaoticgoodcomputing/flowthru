@@ -306,7 +306,7 @@
       }
     },
     "_test:coverage-runner": {
-      "//": "node:test suites for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs: what counts as a missing XML, lines-valid=0, a profiler that never attached, zero hits on a project's own target, a failed or filtered run), its Microsoft Code Coverage handling (scripts/coverage-runner/mscc.mjs: the settings file it requires, the report rewrite), its run stacking and pruning rules (scripts/coverage-runner/overlay.mjs: each entry's newest passing run, which runs are kept), its working-tree snapshots (scripts/coverage-runner/snapshot.mjs) and for FlowthruCoverage's staging rules (examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs: which runs it refuses to stage, how a library run and an examples run pair). Private subtarget.",
+      "//": "node:test suites for the coverage runner's parsers and fail-closed verdict rules (scripts/coverage-runner/lib.mjs: what counts as a missing XML, lines-valid=0, a profiler that never attached, zero hits on a project's own target, a failed or filtered run), its Microsoft Code Coverage handling (scripts/coverage-runner/mscc.mjs: the settings file it requires, the report rewrite), its run stacking and pruning rules (scripts/coverage-runner/overlay.mjs: each entry's newest passing run, which runs are kept), its working-tree snapshots (scripts/coverage-runner/snapshot.mjs) and for FlowthruCoverage's staging rules (examples/advanced/FlowthruCoverage/scripts/stage-lib.mjs: which run --run refuses, which run each entry comes from, and which changed files make an entry partly or wholly stale). Private subtarget.",
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
