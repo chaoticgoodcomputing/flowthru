@@ -74,7 +74,10 @@ public static class ReportingFlow
     [Test]
     public async Task TransformSqlAgreesWithDeclaredSchemas()
     {
-      var flow = Create(new Catalog(), new InProcessDuckDbEngine(), NullLogger.Instance);
+      var catalog = new Catalog().WithBindingContext(
+        new BindingContext().WithRoot(LocalRoot.Data, Path.GetFullPath("Data"))
+      );
+      var flow = Create(catalog, new InProcessDuckDbEngine(), NullLogger.Instance);
 
       var result = await flow.ValidateDuckDbTransforms();
 

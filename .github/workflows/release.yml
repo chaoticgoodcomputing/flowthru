@@ -69,7 +69,6 @@ jobs:
           pnpm nx affected -t test \
             --base="${{ steps.affected.outputs.nx-base }}" --head=HEAD \
             --output-style=stream \
-            --logger "console;verbosity=minimal" \
             --nxBail
 
       # The test step above collects no coverage. The coverage runner re-runs the
