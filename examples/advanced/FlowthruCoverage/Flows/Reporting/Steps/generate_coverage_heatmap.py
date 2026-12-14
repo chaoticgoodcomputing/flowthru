@@ -8,7 +8,7 @@ static Plotly PNG heatmap:
             axis's order) | Other Tests | Examples
   - Y axis: libraries, ordered Core → Extensions → Misc and, within each, by
             how many libraries they depend on (most first), then by name; read
-            from the origin up, as the X axis reads from the origin right
+            top to bottom, so the diagonal runs from the top left
   - Colour: share of the library's coverable lines the entry ran
 
 A blank (white) cell is an entry that ran none of the library's lines. Grey is
@@ -60,7 +60,7 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame, banner: dict) -> byt
 
     Column (X axis) order is pre-sorted by C# ClassifyCoverageStep.
     Row (Y axis) order is sorted by SrcSubgroup (manifest-authoritative), then
-    SrcDependencyCount descending, then name; the first row sits at the origin.
+    SrcDependencyCount descending, then name; the first row is drawn at the top.
 
     Args:
         pivot_coverage: Rows with columns Section, Subgroup, SrcSubgroup, SrcDependencyCount, TestProject,
@@ -296,7 +296,7 @@ def generate_coverage_heatmap(pivot_coverage: pd.DataFrame, banner: dict) -> byt
     fig.update_layout(
         title=dict(text="Flowthru Coverage Heatmap", font=dict(size=20), y=0.995, yanchor="top"),
         xaxis=dict(title="Test project / example", tickangle=-60, automargin=False),
-        yaxis=dict(title="Library", automargin=False, dtick=1),
+        yaxis=dict(title="Library", automargin=False, dtick=1, autorange="reversed"),
         shapes=shapes,
         annotations=annotations,
         margin=margin,
