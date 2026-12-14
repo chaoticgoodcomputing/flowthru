@@ -145,7 +145,9 @@ const bareNumbers = [];
 const brokenLinks = [];
 const publishedCitations = [];
 
-for (const file of authoredMarkdown()) {
+// CHANGELOG.md is written by the release from commit subjects, which cite ADRs
+// by bare number; it is history, not a page anyone maintains.
+for (const file of authoredMarkdown().filter((f) => f !== 'CHANGELOG.md')) {
   // Documentation ABOUT this convention has to quote an example citation, so
   // code spans and fenced blocks are masked — the same rule lint-doc-links.mjs
   // already applies. Masking is length-preserving, so
