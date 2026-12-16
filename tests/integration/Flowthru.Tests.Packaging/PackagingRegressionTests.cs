@@ -99,6 +99,7 @@ public class PackagingRegressionTests
   /// (no <c>dotnet new</c>), restores and runs. Only examples split into
   /// <c>Program/</c> and <c>Data/</c> are held to it.
   /// </summary>
+  [TestCase("examples/starter/Iris")]
   [TestCase("examples/starter/IrisPython")]
   [TestCase("examples/starter/Minimal")]
   [TestCase("examples/starter/Spaceflights")]

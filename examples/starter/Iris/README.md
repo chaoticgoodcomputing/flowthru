@@ -19,16 +19,16 @@ Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-st
 dotnet run
 ```
 
-The metrics file lands at [`Data/_08_Reporting/Datasets/metrics.json`](./Data/_08_Reporting/Datasets/metrics.json).
+The metrics file lands at [`Data/08_Reporting/metrics.json`](./Data/08_Reporting/metrics.json).
 
 ## Concepts
 
-- **[Step](./Flows/DataEngineering/Steps/SplitAndEncodeStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Iris has four Steps total across the two Flows.
-- **[Schema](./Data/_01_Raw/Schemas/IrisRawSchema.cs):** the typed shape of data, declared once and reused by the producing Step and the Catalog Item that holds it. `IrisRawSchema` declares the five iris features as required properties, with `[SerializedLabel]` mapping to the JSON field names.
-- **[Catalog](./Data/Catalog.cs):** the typed registry of Items shared across both Flows, split into `Catalog.<Category>.cs` partials matching the Data categories.
-- **[Catalog Item](./Data/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares `IrisRaw`, JSON-backed at `iris.json`.
-- **[Data category](./Data/):** the `_NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`_01_Raw`](./Data/_01_Raw) through [`_08_Reporting`](./Data/_08_Reporting).
-- **[FlowBuilder](./Flows/DataEngineering/DataEngineeringFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The single-Step DataEngineering Flow is the simpler of the two registrations in this project.
+- **[Step](./Program/Flows/DataEngineering/Steps/SplitAndEncodeStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Iris has four Steps total across the two Flows.
+- **[Schema](./Program/Data/_01_Raw/Schemas/IrisRawSchema.cs):** the typed shape of data, declared once and reused by the producing Step and the Catalog Item that holds it. `IrisRawSchema` declares the five iris features as required properties, with `[SerializedLabel]` mapping to the JSON field names.
+- **[Catalog](./Program/Data/Catalog.cs):** the typed registry of Items shared across both Flows, split into `Catalog.<Category>.cs` partials matching the Data categories.
+- **[Catalog Item](./Program/Data/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares `IrisRaw`, JSON-backed at `iris.json`.
+- **[Data category](./Data/):** the `NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`01_Raw`](./Data/01_Raw) through [`08_Reporting`](./Data/08_Reporting). The C# for each is in the matching `Program/Data/_NN_<Name>/`, where the `_` makes it a valid namespace.
+- **[FlowBuilder](./Program/Flows/DataEngineering/DataEngineeringFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The single-Step DataEngineering Flow is the simpler of the two registrations in this project.
 
 ## Structure
 
@@ -88,27 +88,30 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 Iris/
-├── Program.cs  # entry point
 ├── Data/
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   └── iris.json
-│   │   └── Schemas/
-│   │       └── IrisRawSchema.cs
+│   ├── 01_Raw/
+│   │   └── iris.json
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   └── metrics.json
-│       └── Schemas/
-│           └── MetricsSchema.cs
-└── Flows/
-    ├── DataEngineering/
-    │   └── Steps/
-    │       └── SplitAndEncodeStep.cs
-    └── DataScience/
-        └── Steps/
-            ├── EvaluateModelStep.cs
-            ├── PredictStep.cs
-            └── TrainModelStep.cs
+│   └── 08_Reporting/
+│       └── metrics.json
+└── Program/
+    ├── Program.cs  # entry point
+    ├── Data/
+    │   ├── _01_Raw/
+    │   │   └── Schemas/
+    │   │       └── IrisRawSchema.cs
+    │   ├── ...
+    │   └── _08_Reporting/
+    │       └── Schemas/
+    │           └── MetricsSchema.cs
+    └── Flows/
+        ├── DataEngineering/
+        │   └── Steps/
+        │       └── SplitAndEncodeStep.cs
+        └── DataScience/
+            └── Steps/
+                ├── EvaluateModelStep.cs
+                ├── PredictStep.cs
+                └── TrainModelStep.cs
 ```
 <!-- flowthru:filetree:end -->

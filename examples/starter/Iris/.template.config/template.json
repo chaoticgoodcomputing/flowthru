@@ -22,8 +22,13 @@
       "type": "parameter",
       "dataType": "string",
       "defaultValue": "0.31.0",
-      "replaces": "FlowthruVersion",
-      "description": "Flowthru package version (the release this template shipped with)"
+      "replaces": "0.31.0",
+      "description": "Flowthru package version (the release this template shipped with)",
+      "onlyIf": [
+        {
+          "after": "<FlowthruVersion>"
+        }
+      ]
     }
   },
   "primaryOutputs": [

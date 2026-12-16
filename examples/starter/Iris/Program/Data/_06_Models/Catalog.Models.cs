@@ -11,6 +11,6 @@ public partial class Catalog
   public IItem<ModelWeightsSchema> IrisModel =>
     Declare(
       Item.Of<ModelWeightsSchema>("IrisModel")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_06_Models/Datasets/iris_model.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("06_Models/iris_model.json"))
     );
 }

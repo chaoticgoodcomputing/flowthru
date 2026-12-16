@@ -11,6 +11,6 @@ public partial class Catalog
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
     Declare(
       Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_04_Feature/Datasets/iris_features.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("04_Feature/iris_features.json"))
     );
 }

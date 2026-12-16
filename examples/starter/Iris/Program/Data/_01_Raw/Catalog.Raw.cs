@@ -15,6 +15,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
         .CheckConformsToSchema()
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("01_Raw/iris.json"))
     );
 }
