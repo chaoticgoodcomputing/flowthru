@@ -1,8 +1,6 @@
 using Flowthru.Flow;
 using Minimal.Data;
-using Minimal.Data._01_Raw.Schemas;
-using Minimal.Data._02_Intermediate.Schemas;
-using Minimal.Data._03_Primary.Schemas;
+using Minimal.Data.Schemas;
 using Minimal.Flows.Greetings.Steps;
 
 namespace Minimal.Flows.Greetings;

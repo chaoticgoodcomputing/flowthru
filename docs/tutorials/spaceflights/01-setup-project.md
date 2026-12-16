@@ -30,18 +30,18 @@ This creates a new directory `Spaceflights/` with the following structure:
 
 ```
 Spaceflights/
-├── Program.cs                 # Application entry point
-├── Spaceflights.csproj   # Project file
-├── appsettings.json           # Configuration
-├── Data/                      # Data catalog and schemas
-│   ├── Catalog.cs
-│   ├── _01_Raw/
-│   ├── _02_Intermediate/
-│   └── ...
-└── Pipelines/                 # Pipeline definitions
-│   ├── DataProcessing/
-│   ├── DataScience/
-    └── Reporting/
+├── Spaceflights.csproj        # Project file
+├── Directory.Packages.props   # Package versions
+├── Program/                   # Your code
+│   ├── Program.cs             # Application entry point
+│   ├── appsettings.json       # Configuration
+│   ├── Data/                  # Data catalog and schemas
+│   │   ├── Catalog.cs
+│   │   └── Schemas/
+│   └── Flows/                 # Flow definitions
+│       └── Greetings/
+└── Data/                      # Data files: your inputs, and everything a run writes
+    └── names.csv
 ```
 
 Navigate into the project directory:

@@ -1,6 +1,6 @@
 using Flowthru.Data.Schema;
 
-namespace Minimal.Data._01_Raw.Schemas;
+namespace Minimal.Data.Schemas;
 
 /// <summary>
 /// Schema for raw name data from the input CSV file.

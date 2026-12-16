@@ -20,7 +20,7 @@ These files represent different formats you might encounter in real projects: CS
 
 First, start by downloading these three files. You can [find and download them](https://github.com/kedro-org/kedro-starters/tree/main/spaceflights-pandas/%7B%7B%20cookiecutter.repo_name%20%7D%7D/data/01_raw) from the Kedro Spaceflights starter.
 
-Once you have downloaded them, put them into your Data directory at:
+The starter keeps all of its files together, which suits a project with one small Flow. Spaceflights has more data, so we'll sort it into numbered **layers**, starting with `01_Raw` for data exactly as we received it. Create that directory in your Data directory, and put the files you downloaded in it:
 
 ```
 Spaceflights
@@ -80,14 +80,15 @@ Notice that all fields are text — even numbers, percentages, and boolean flags
 
 We'll go through the Company table schema step-by-step, as a reference for how all of the other schemas for this pipeline will be written.
 
-First, we need to create the new schema file. In each layer, there is a `Schemas` directory. That's where we'll create the schemas for data in this layer. In the case of the `companies.csv`, we'll put it in the raw schemas:
+First, we need to create the new schema file. The code has layers too, in `Program/Data/`. Their names start with a `_` because they're also C# namespaces, which can't start with a number. Each layer has a `Schemas` directory for the schemas of its data, so for `companies.csv` we'll create one in the raw layer:
 
 ```
 Spaceflights
-├── Data/                      # Data catalog and schemas
-    ├── _01_Raw/
-        ├── Schemas/
-            ├── CompanySchema.cs # New CompanySchema.cs file
+├── Program/
+    ├── Data/                  # Data catalog and schemas
+        ├── _01_Raw/
+            ├── Schemas/
+                ├── CompanySchema.cs # New CompanySchema.cs file
 ```
 
 Now that we have the file, we'll fill it in with the schema. For companies, the schema will look like:
@@ -143,8 +144,8 @@ Let's go through what we've done here, step by step.
 
 We'll take the process we did for the CompanySchema and repeat it for the Reviews and Shuttles tables, creating:
 
-- `Data/_01_Raw/Schemas/ReviewSchema.cs` and
-- `Data/_01_Raw/Schemas/ShuttleSchema.cs` and
+- `Program/Data/_01_Raw/Schemas/ReviewSchema.cs` and
+- `Program/Data/_01_Raw/Schemas/ShuttleSchema.cs` and
 
 You can find these schemas online in the [Flowthru Spaceflights starter code](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Schemas).
 
@@ -162,12 +163,13 @@ For raw data, we'll put our catalog items into the file at:
 
 ```
 Spaceflights
-├── Data/                      # Data catalog and schemas
-    ├── _01_Raw/
-        ├── Catalog.Raw.cs     # The Catalog for raw data
+├── Program/
+    ├── Data/                  # Data catalog and schemas
+        ├── _01_Raw/
+            ├── Catalog.Raw.cs     # The Catalog for raw data
 ```
 
-This file will already have a CSV catalog item from the minimal starter. We'll be creating three catalog items that look very similar to that one. The pattern for catalog items is:
+This is a new file. `Catalog` is a `partial` class, so each layer can declare its own catalog items in its own file, and they all end up on the same `Catalog`. The starter's `Program/Data/Catalog.cs` already has a few CSV items, and we'll be creating three that look very similar. The pattern for catalog items is:
 
 ```csharp
 using Flowthru.Data.Catalog;
@@ -220,6 +222,12 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
+
+The shuttles table is an Excel file, and the starter only includes the CSV format. Each format is its own package, so add Excel's to the project:
+
+```bash
+dotnet add package Flowthru.Extensions.Excel
+```
 
 We use the same pattern to add all three entries for our input tables. Note that the Excel item adds one extra call, `.WithSheet("Sheet1")`, to pick the worksheet:
 

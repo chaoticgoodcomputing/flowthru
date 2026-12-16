@@ -42,7 +42,7 @@
          directory, which tests do before a release packs. Of Data/, only the C#,
          the committed raw inputs and test fixtures ship. -->
     <_StarterGenerated Include="$(RepoRoot)examples/starter/*/Data/**/*;$(RepoRoot)examples/starter/*/Metadata/**/*;$(RepoRoot)examples/starter/*/.flowthru/**/*"
-                       Exclude="$(RepoRoot)examples/starter/*/Data/**/*.cs;$(RepoRoot)examples/starter/*/Data/**/.gitkeep;$(RepoRoot)examples/starter/*/Data/_01_Raw/Datasets/**/*;$(RepoRoot)examples/starter/*/Data/01_Raw/**/*;$(RepoRoot)examples/starter/*/Data/**/Fixtures/**/*" />
+                       Exclude="$(RepoRoot)examples/starter/*/Data/**/*.cs;$(RepoRoot)examples/starter/*/Data/**/.gitkeep;$(RepoRoot)examples/starter/*/Data/_01_Raw/Datasets/**/*;$(RepoRoot)examples/starter/*/Data/01_Raw/**/*;$(RepoRoot)examples/starter/Minimal/Data/names.csv;$(RepoRoot)examples/starter/*/Data/**/Fixtures/**/*" />
     <Content Include="$(RepoRoot)examples/starter/**/*"
              Exclude="$(RepoRoot)examples/starter/**/bin/**;$(RepoRoot)examples/starter/**/obj/**;$(RepoRoot)examples/starter/**/.vs/**;$(RepoRoot)examples/starter/**/.vscode/**;$(RepoRoot)examples/starter/**/*.user;$(RepoRoot)examples/starter/**/.venv/**;$(RepoRoot)examples/starter/**/__pycache__/**;@(_StarterGenerated)"
              Pack="true"

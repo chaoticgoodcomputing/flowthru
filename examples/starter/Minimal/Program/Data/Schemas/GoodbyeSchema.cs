@@ -1,15 +1,15 @@
 using Flowthru.Data.Schema;
 
-namespace Minimal.Data._02_Intermediate.Schemas;
+namespace Minimal.Data.Schemas;
 
 /// <summary>
-/// Schema for greetings with "Hello" prefix.
+/// Schema for greetings with "Goodbye" prefix.
 /// </summary>
 [FlowthruSchema]
-public partial record GreetingSchema
+public partial record GoodbyeSchema
 {
   /// <summary>
-  /// A greeting in the format "Hello, {name}!"
+  /// A farewell greeting in the format "Goodbye, {name}!"
   /// </summary>
   [SerializedLabel("greeting")]
   public required string Greeting { get; init; }

@@ -18,7 +18,7 @@ public partial record NameSchema
   public required string Name { get; init; }
 }
 ```
-_(source: [`Minimal/NameSchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Data/_01_Raw/Schemas/NameSchema.cs))_
+_(source: [`Minimal/NameSchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program/Data/Schemas/NameSchema.cs))_
 <!-- flowthru:snippet:docs:schema-minimal:end -->
 
 - **`partial` is required** — a source generator adds members, and omitting `partial` is a design-time error (FT1001).

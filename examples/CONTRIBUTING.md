@@ -35,10 +35,11 @@ Spaceflights/
 - **Everything a run writes goes in `Data/`**: step outputs, and under `.flowthru/` Flowthru's state and the run metadata (`.flowthru/Metadata/`). `Program.cs` binds `LocalRoot.Data` to it and puts the cache manifest and recorded metadata on that root. `.gitignore` ignores all of it but the raw inputs and the `.gitkeep` files, and the `.csproj` leaves `Data/` out of the build.
 - **Data category directories are named `NN_<Name>` in `Data/`** (`Data/01_Raw/`), with files directly inside, and `_NN_<Name>` in `Program/Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
 - **The `Data/` directories are committed**, with a `.gitkeep` in each `Data/NN_<Name>/`: one for every category in `Program/Data/`, whether or not a run writes to it.
+- **`starter/Minimal` has no layers.** It has the same `Program/` and `Data/` split, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `Data/`, so it stays the smallest project that works.
 - **An example is sealed.** Its directory, copied into an empty repository, runs with `dotnet run`. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
 - **The example directory's name never changes**, because people link to it.
 
-`starter/Spaceflights` is the first example in this layout. The others still keep data files and C# together in `Data/` until they move.
+`starter/Minimal` and `starter/Spaceflights` are in this layout. The others still keep data files and C# together in `Data/` until they move.
 
 ## Per-Example Requirements
 
@@ -214,7 +215,7 @@ Bulleted list. Each bullet names a pattern in bold and links to the file (or fil
 
 Per-archetype rules:
 
-- **Vanilla starter** (`Iris`, `Spaceflights`, `Minimal`). Each bullet = one Flowthru primitive (Step, Schema, Catalog, Catalog Item, Data category, FlowBuilder), linked to one concrete instance in this example.
+- **Vanilla starter** (`Iris`, `Spaceflights`, `Minimal`). Each bullet = one Flowthru primitive (Step, Schema, Catalog, Catalog Item, Data category (except `Minimal`, which has none), FlowBuilder), linked to one concrete instance in this example.
 - **Extension starter** (everything else under `starter/`). Each bullet = one piece of the extension's public surface that the example exercises. **Do not re-explain primitives** — the audience contract already said "you've done the vanilla starter." The Concepts section is a *conceptual diff* between this example and base Flowthru.
 - **Interaction advanced** (`SpaceflightsHybridCatalog`, `SpaceflightsPythonEFCore`, `SpaceflightsStagingSchema`). Each bullet = one interaction point between concepts that already work on their own. Focus on what makes the combination non-obvious.
 - **Depth-probe advanced** (`SpaceflightsEnhanced`, `FlowthruCoverage`). Each bullet = a pattern that emerges at scale. The Concepts section must repeat the **"not a template"** reminder from the lead-in — this is the section a casual reader will skim looking for code to copy.
