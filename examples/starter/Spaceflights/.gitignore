@@ -1,5 +1,10 @@
-# Commit the Data/ directories and the raw inputs, but nothing a run writes
+# Broadly exclude the `/Data` directory to avoid committing outputs.
 /Data/**
-!/Data/**/
-!/Data/**/.gitkeep
+
+# Keep empty directories to preserve intended data layer structure
+!/Data/**/.gitkeep 
+
+# Keep raw data necessary for the pipeline to run
 !/Data/01_Raw/**
+
+!/Data/**/
