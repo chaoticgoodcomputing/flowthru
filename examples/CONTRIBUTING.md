@@ -36,10 +36,11 @@ Spaceflights/
 - **Data category directories are named `NN_<Name>` in `Data/`** (`Data/01_Raw/`), with files directly inside, and `_NN_<Name>` in `Program/Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
 - **The `Data/` directories are committed**, with a `.gitkeep` in each `Data/NN_<Name>/`: one for every category in `Program/Data/`, whether or not a run writes to it.
 - **`starter/Minimal` has no layers.** It has the same `Program/` and `Data/` split, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `Data/`, so it stays the smallest project that works.
+- **FUnit fixtures stay beside the C#**, in `Program/Data/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
 - **An example is sealed.** Its directory, copied into an empty repository, runs with `dotnet run`. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
 - **The example directory's name never changes**, because people link to it.
 
-`starter/Iris`, `starter/IrisFUnit`, `starter/IrisPython`, `starter/Minimal`, `starter/Spaceflights` and `starter/SpaceflightsPython` are in this layout. The others still keep data files and C# together in `Data/` until they move.
+`starter/Iris`, `starter/IrisFUnit`, `starter/IrisPython`, `starter/Minimal`, `starter/Spaceflights`, `starter/SpaceflightsFUnit` and `starter/SpaceflightsPython` are in this layout. The others still keep data files and C# together in `Data/` until they move.
 
 ## Per-Example Requirements
 

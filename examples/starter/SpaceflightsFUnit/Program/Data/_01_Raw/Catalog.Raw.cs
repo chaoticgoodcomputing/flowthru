@@ -88,7 +88,7 @@ public partial class Catalog
           label: "rows per location (top 10)",
           at: CheckAt.Auto | CheckAt.OnDemand
         )
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
   // Reviews and Shuttles leave timing to Auto. For an item no flow writes,
@@ -101,7 +101,7 @@ public partial class Catalog
         .ReadOnly()
         .CheckConformsToSchema()
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
   /// <summary>Raw shuttle records. Stored as Excel, but tested with CSV fixtures.</summary>
@@ -114,9 +114,7 @@ public partial class Catalog
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b =>
-          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
-        )
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
 
 #if FUNIT_ENABLED

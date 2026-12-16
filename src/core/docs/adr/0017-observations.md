@@ -6,7 +6,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Quality/ItemObservation.cs
   - /src/core/Flowthru.Core/Data/Quality/ItemReport.cs
   - /src/core/Flowthru.Core/Validation/Runtime/ServiceDependency.cs
-  - /examples/starter/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs
+  - /examples/starter/SpaceflightsFUnit/Program/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Catalog items can observe values with plain LINQ, without gating anything

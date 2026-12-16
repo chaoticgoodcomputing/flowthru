@@ -10,5 +10,5 @@ public partial class Catalog
   // Example:
   // public IItem<IEnumerable<FeatureSchema>> Features =>
   //   Declare(Item.Of<IEnumerable<FeatureSchema>>("Features")
-  //     .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_04_Feature/Datasets/features.parquet")));
+  //     .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("04_Feature/features.parquet")));
 }

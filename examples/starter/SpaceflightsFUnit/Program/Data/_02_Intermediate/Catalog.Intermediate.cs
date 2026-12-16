@@ -63,9 +63,7 @@ public partial class Catalog
           at: CheckAt.Auto | CheckAt.OnDemand
         )
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_companies.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_companies.parquet")
         )
     );
 
@@ -83,9 +81,7 @@ public partial class Catalog
           label: "ids should be unique"
         )
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_shuttles.parquet")
         )
     );
 

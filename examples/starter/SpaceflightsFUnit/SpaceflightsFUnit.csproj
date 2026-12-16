@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateProgramFile>false</GenerateProgramFile>
+    <!-- The source is in Program/; Data/ holds only files a run reads or writes -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Data/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -43,8 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Data/**/*" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Program/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="$(RepoRoot)build/FlowthruInRepoSwap.props"

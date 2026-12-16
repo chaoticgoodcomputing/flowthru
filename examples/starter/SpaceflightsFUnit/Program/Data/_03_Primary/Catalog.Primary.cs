@@ -12,8 +12,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
-        .Bind(b =>
-          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
-        )
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("03_Primary/model_input_table.parquet"))
     );
 }

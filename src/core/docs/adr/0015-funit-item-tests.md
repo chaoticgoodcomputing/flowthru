@@ -6,7 +6,7 @@ exemplars:
   - /src/core/Flowthru.FUnit.SourceGenerators/ItemTestRunnerGenerator.cs
   - /src/core/Flowthru.FUnit.SourceGenerators/ItemTestAnalyzer.cs
   - /src/core/Flowthru.Core/Data/Catalog/FixtureAttribute.cs
-  - /examples/starter/SpaceflightsFUnit/Data/_01_Raw/Catalog.Raw.cs
+  - /examples/starter/SpaceflightsFUnit/Program/Data/_01_Raw/Catalog.Raw.cs
 ---
 
 # FUnit tests catalog items against fixtures in any format, declaring outcomes by check label

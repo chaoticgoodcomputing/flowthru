@@ -104,6 +104,7 @@ public class PackagingRegressionTests
   [TestCase("examples/starter/IrisPython")]
   [TestCase("examples/starter/Minimal")]
   [TestCase("examples/starter/Spaceflights")]
+  [TestCase("examples/starter/SpaceflightsFUnit")]
   [TestCase("examples/starter/SpaceflightsPython")]
   public async Task Example_CopiedOutOfTheRepo_Runs(string example)
   {
