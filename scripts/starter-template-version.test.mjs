@@ -56,3 +56,19 @@ test('stamping writes only the drifted starters and keeps the rest of the file',
 test('stamping an up-to-date repo writes nothing', () => {
   assert.deepEqual(stampTemplateVersions(repo({ A: '1.2.0' }), '1.2.0'), []);
 });
+
+test('a starter with a Program/ carries the version in its packages file too', () => {
+  const root = repo({ A: '1.1.0' });
+  const starter = join(root, 'examples', 'starter', 'A');
+  mkdirSync(join(starter, 'Program'));
+  const props = join(starter, 'Directory.Packages.props');
+  writeFileSync(props, '<Project><FlowthruVersion>1.1.0</FlowthruVersion></Project>\n');
+  const template = starterTemplates(root)[0];
+
+  assert.deepEqual(driftedTemplates(root, '1.2.0').map((d) => d.path), [template, props]);
+  assert.deepEqual(stampTemplateVersions(root, '1.2.0'), [template, props]);
+  assert.equal(readFileSync(props, 'utf8'), '<Project><FlowthruVersion>1.2.0</FlowthruVersion></Project>\n');
+  const symbol = JSON.parse(readFileSync(template, 'utf8')).symbols.FlowthruVersion;
+  assert.deepEqual([symbol.defaultValue, symbol.replaces], ['1.2.0', '1.2.0']);
+  assert.deepEqual(driftedTemplates(root, '1.2.0'), []);
+});

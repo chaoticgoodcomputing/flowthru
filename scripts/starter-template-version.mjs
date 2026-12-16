@@ -10,13 +10,18 @@
  * file: a checkout stays clean through build, test and pack, which a coverage
  * run needs before Codecov will take it.
  *
+ * A starter split into `Program/` and `Data/` also carries the version in
+ * its `Directory.Packages.props` (`<FlowthruVersion>`), so a plain copy of
+ * its directory restores without the template engine. The symbol's `replaces`
+ * is that same version, so `dotnet new` can still override it.
+ *
  * Usage:
  *   node scripts/starter-template-version.mjs           # write the version into every starter
  *   node scripts/starter-template-version.mjs --check   # exit 1, naming each starter that differs
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -39,25 +44,48 @@ export function starterTemplates(root) {
     .sort();
 }
 
-function templateVersion(json, path) {
-  const symbol = json.symbols?.FlowthruVersion;
-  if (!symbol) throw new Error(`${path} has no FlowthruVersion symbol`);
-  return symbol.defaultValue;
+const PACKAGES_VERSION_RE = /<FlowthruVersion>([^<]*)<\/FlowthruVersion>/;
+
+/** The starter's `Directory.Packages.props`, or null for a starter not yet split into `Program/` and `Data/`. */
+function packagesPropsOf(templatePath) {
+  const starter = dirname(dirname(templatePath));
+  return existsSync(join(starter, 'Program')) ? join(starter, 'Directory.Packages.props') : null;
 }
 
-/** The starters whose version differs from `version`, with what they carry. */
+/** Every place the starter carries the version, as `{ path, found }`. */
+function carriedVersions(templatePath) {
+  const symbol = JSON.parse(readFileSync(templatePath, 'utf8')).symbols?.FlowthruVersion;
+  if (!symbol) throw new Error(`${templatePath} has no FlowthruVersion symbol`);
+  const carried = [{ path: templatePath, found: symbol.defaultValue }];
+  const props = packagesPropsOf(templatePath);
+  if (props) {
+    const m = readFileSync(props, 'utf8').match(PACKAGES_VERSION_RE);
+    if (!m) throw new Error(`no <FlowthruVersion> in ${props}`);
+    carried.push({ path: templatePath, found: symbol.replaces }, { path: props, found: m[1] });
+  }
+  return carried;
+}
+
+/** The starter files whose version differs from `version`, one entry per file, with what they carry. */
 export function driftedTemplates(root, version) {
-  return starterTemplates(root).flatMap((path) => {
-    const found = templateVersion(JSON.parse(readFileSync(path, 'utf8')), path);
-    return found === version ? [] : [{ path, found }];
-  });
+  const drifted = new Map();
+  for (const { path, found } of starterTemplates(root).flatMap(carriedVersions)) {
+    if (found !== version && !drifted.has(path)) drifted.set(path, { path, found });
+  }
+  return [...drifted.values()];
 }
 
-/** Writes `version` into every starter that differs; returns the paths written. */
+/** Writes `version` into every starter file that differs; returns the paths written. */
 export function stampTemplateVersions(root, version) {
   return driftedTemplates(root, version).map(({ path }) => {
+    if (!path.endsWith('.json')) {
+      const props = readFileSync(path, 'utf8');
+      writeFileSync(path, props.replace(PACKAGES_VERSION_RE, `<FlowthruVersion>${version}</FlowthruVersion>`));
+      return path;
+    }
     const json = JSON.parse(readFileSync(path, 'utf8'));
     json.symbols.FlowthruVersion.defaultValue = version;
+    if (packagesPropsOf(path)) json.symbols.FlowthruVersion.replaces = version;
     writeFileSync(path, JSON.stringify(json, null, 2) + '\n');
     return path;
   });

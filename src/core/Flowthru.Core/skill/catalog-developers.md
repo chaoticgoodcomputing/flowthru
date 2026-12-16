@@ -53,10 +53,10 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
-      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
 
 The `"label"` is the item's identity in the DAG and diagnostics; keep it stable. Many projects split the catalog across `partial class` files (one per data layer) — that's starter convention, not a requirement; a single catalog class works identically.

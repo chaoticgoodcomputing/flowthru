@@ -1,24 +1,5 @@
-# Flowthru's local state: recorded metadata, the cache manifest, and the
-# state lock beside the metadata (metadata.json.lock)
-.flowthru/
-*.json.lock
-
-# Generated metadata
-Metadata/
-
-# Ignore all generated data artifacts
-Data/**
-
-# Un-ignore layer directories and their Schemas subdirectories so git can traverse them
-!Data/*/
-!Data/*/Schemas/
-!Data/_01_Raw/Datasets/
-
-# Allow raw input dataset files
-!Data/_01_Raw/Datasets/*
-
-# Allow all schema and catalog .cs files
-!Data/**/*.cs
-
-# Un-ignore all .gitkeep files anywhere
-!**/.gitkeep
+# Commit the Data/ directories and the raw inputs, but nothing a run writes
+/Data/**
+!/Data/**/
+!/Data/**/.gitkeep
+!/Data/01_Raw/**

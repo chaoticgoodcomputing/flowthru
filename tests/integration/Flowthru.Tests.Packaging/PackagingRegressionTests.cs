@@ -94,6 +94,95 @@ public class PackagingRegressionTests
     );
   }
 
+  /// <summary>
+  /// An example is sealed: its directory, copied out of the repo as it stands
+  /// (no <c>dotnet new</c>), restores and runs. Only examples split into
+  /// <c>Program/</c> and <c>Data/</c> are held to it.
+  /// </summary>
+  [TestCase("examples/starter/Spaceflights")]
+  public async Task Example_CopiedOutOfTheRepo_Runs(string example)
+  {
+    using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
+    sandbox.WriteNuGetConfig();
+    var copy = Path.GetFileName(example);
+    foreach (var file in CommittableFiles(example))
+    {
+      var target = Path.Combine(sandbox.Dir, copy, Path.GetRelativePath(example, file));
+      Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+      File.Copy(Path.Combine(_workspaceRoot, file), target);
+    }
+
+    var result = await sandbox.RunDotnetAsync("run", copy);
+
+    Assert.That(
+      result.ExitCode,
+      Is.EqualTo(0),
+      $"`dotnet run` on a copy of {example} failed.\n"
+        + $"Sandbox preserved at: {sandbox.Dir}\n\n"
+        + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
+    );
+  }
+
+  /// <summary>
+  /// The template package ships each starter's committable files and nothing a
+  /// run generated. The skill files injected at pack time are the one addition.
+  /// </summary>
+  [Test]
+  public void TemplatePackage_ShipsExactlyTheCommittableStarterFiles()
+  {
+    const string starters = "examples/starter/";
+    var expected = CommittableFiles(starters)
+      .Select(f => f[starters.Length..])
+      .Where(f => f.Contains('/'))
+      .ToHashSet();
+    var names = expected.Select(f => f.Split('/')[0]).ToHashSet();
+
+    var nupkg = Directory
+      .GetFiles(_localFeed, "Flowthru.*.nupkg")
+      .Where(f =>
+        System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"^Flowthru\.\d+\.")
+      )
+      .OrderByDescending(File.GetLastWriteTimeUtc)
+      .First();
+    using var package = System.IO.Compression.ZipFile.OpenRead(nupkg);
+    var packed = package
+      .Entries.Select(e => Uri.UnescapeDataString(e.FullName))
+      .Where(f => f.StartsWith("content/", StringComparison.Ordinal))
+      .Select(f => f["content/".Length..])
+      .Where(f => names.Contains(f.Split('/')[0]) && !f.Contains("/.claude/skills/flowthru/"))
+      .ToHashSet();
+
+    Assert.Multiple(() =>
+    {
+      Assert.That(packed.Except(expected), Is.Empty, $"generated files in {nupkg}");
+      Assert.That(expected.Except(packed), Is.Empty, $"committed files missing from {nupkg}");
+    });
+  }
+
+  /// <summary>The files git tracks or would track under <paramref name="directory"/>, so no run output is copied.</summary>
+  private static string[] CommittableFiles(string directory)
+  {
+    var psi = new ProcessStartInfo("git")
+    {
+      WorkingDirectory = _workspaceRoot,
+      RedirectStandardOutput = true,
+    };
+    foreach (
+      var arg in new[] { "ls-files", "--cached", "--others", "--exclude-standard", "--", directory }
+    )
+      psi.ArgumentList.Add(arg);
+    using var git =
+      Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git");
+    var files = git
+      .StandardOutput.ReadToEnd()
+      .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+      .Where(f => File.Exists(Path.Combine(_workspaceRoot, f)))
+      .ToArray();
+    git.WaitForExit();
+    Assert.That(files, Is.Not.Empty, $"git lists no files under {directory}");
+    return files;
+  }
+
   private static string FindWorkspaceRoot()
   {
     var dir = TestContext.CurrentContext.TestDirectory;
@@ -174,7 +263,7 @@ public class PackagingRegressionTests
     /// <summary>
     /// Returns the version stamp of the <c>Flowthru</c> meta-package nupkg in
     /// the local feed. If none is present the suite has been misconfigured —
-    /// project.json declares <c>dependsOn: ["build", "^pack"]</c>, so NX
+    /// project.json's <c>dependsOn</c> names the packages to pack, so NX
     /// should have ensured an up-to-date pack before this test runs.
     /// </summary>
     public string ResolveFlowthruVersionFromFeed()
@@ -184,11 +273,13 @@ public class PackagingRegressionTests
         throw new InvalidOperationException(
           $"Local feed '{_localFeed}' does not exist. "
             + "Run `nx run flowthru:pack` (or `nx test flowthru.tests.packaging` "
-            + "which depends on `^pack`) to populate it."
+            + "which packs it first) to populate it."
         );
       }
       var matches = Directory
         .GetFiles(_localFeed, "Flowthru.*.nupkg")
+        // An older version can be left over from an earlier pack.
+        .OrderByDescending(File.GetLastWriteTimeUtc)
         .Select(Path.GetFileName)
         .Where(n =>
           n != null
@@ -209,13 +300,13 @@ public class PackagingRegressionTests
       return stripped;
     }
 
-    public async Task<DotnetResult> RunDotnetAsync(string args)
+    public async Task<DotnetResult> RunDotnetAsync(string args, string directory = "")
     {
       var psi = new ProcessStartInfo
       {
         FileName = "dotnet",
         Arguments = args,
-        WorkingDirectory = Dir,
+        WorkingDirectory = Path.Combine(Dir, directory),
         RedirectStandardOutput = true,
         RedirectStandardError = true,
         UseShellExecute = false,

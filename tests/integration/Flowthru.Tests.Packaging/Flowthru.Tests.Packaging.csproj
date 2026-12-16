@@ -13,8 +13,8 @@
       build graph even when the published nupkg is broken — exactly the
       blind spot that let the 0.17.0–0.17.3 analyzer-shipment regression
       ship undetected. NX's project graph still triggers this suite when
-      src/core/Flowthru.* changes via the dependsOn: ["build", "^pack"]
-      wiring in project.json.
+      src/core/Flowthru.* changes via the packages project.json's
+      dependsOn names.
     -->
   </PropertyGroup>
 

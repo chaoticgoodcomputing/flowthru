@@ -16,7 +16,8 @@
     },
     "pack": {
       "dependsOn": [ "build:release", "templates:_check_template_version", "templates:_inject_flowthru_skill" ],
-      "outputs": [ "{workspaceRoot}/dist/packages" ]
+      "outputs": [ "{workspaceRoot}/dist/packages" ],
+      "cache": false
     }
   },
   "namedInputs": {

@@ -19,12 +19,33 @@ The split mirrors the Diátaxis quadrants documented in [/docs/CONTRIBUTING.md](
 - **`examples/starter/`** — *tutorials.* A single Flowthru concept demonstrated end-to-end in a runnable project. Answers "where do I start?" Each starter should be cloneable: copy the directory, rename the project, modify. No reference to repo-internal paths, no shared infrastructure, no assumptions only valid inside Flowthru's own repo.
 - **`examples/advanced/`** — *how-to-guides.* A composition of multiple concepts or a non-default pattern (DI, distributed, GraphQL, Python interop, environment-based catalogs, library/harness). Answers "how do I do X?" Less templatable; assumes the reader has worked through the relevant starters and is building toward a specific production shape.
 
+## Directory Layout
+
+An example directory holds its project file and two directories, so no data file sits among the source:
+
+```
+Spaceflights/
+├── README.md
+├── Spaceflights.csproj
+├── Directory.Packages.props
+├── Program/     # source: Program.cs, appsettings.json, Flows/, and the C# Catalog and Schemas (in Data/)
+└── Data/        # files only: committed raw inputs, and everything a run writes
+```
+
+- **Everything a run writes goes in `Data/`**: step outputs, and under `.flowthru/` Flowthru's state and the run metadata (`.flowthru/Metadata/`). `Program.cs` binds `LocalRoot.Data` to it and puts the cache manifest and recorded metadata on that root. `.gitignore` ignores all of it but the raw inputs and the `.gitkeep` files, and the `.csproj` leaves `Data/` out of the build.
+- **Data category directories are named `NN_<Name>` in `Data/`** (`Data/01_Raw/`), with files directly inside, and `_NN_<Name>` in `Program/Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
+- **The `Data/` directories are committed**, with a `.gitkeep` in each `Data/NN_<Name>/`: one for every category in `Program/Data/`, whether or not a run writes to it.
+- **An example is sealed.** Its directory, copied into an empty repository, runs with `dotnet run`. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
+- **The example directory's name never changes**, because people link to it.
+
+`starter/Spaceflights` is the first example in this layout. The others still keep data files and C# together in `Data/` until they move.
+
 ## Per-Example Requirements
 
 Every example project in `starter/` and `advanced/` must include:
 
 1. **A README** that conforms to [§ README Standards](#readme-standards).
-2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `Metadata/dag-merged.md`, then splices the contents between paired markers in the README:
+2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `Metadata/dag-merged.md` (`Data/.flowthru/Metadata/` in a split example), then splices the contents between paired markers in the README:
 
    ```markdown
    <!-- flowthru:mermaid:start -->

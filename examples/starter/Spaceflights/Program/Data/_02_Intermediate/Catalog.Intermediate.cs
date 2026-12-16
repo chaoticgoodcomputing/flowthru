@@ -10,9 +10,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<PreprocessedCompanySchema>>("PreprocessedCompanies")
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_companies.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_companies.parquet")
         )
     );
 
@@ -22,9 +20,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_shuttles.parquet")
         )
     );
   #endregion

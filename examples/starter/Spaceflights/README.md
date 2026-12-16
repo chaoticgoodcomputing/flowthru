@@ -10,7 +10,7 @@ This project:
 - Ingests raw CSV and Excel shuttle data via `DataProcessing`.
 - Trains a regression model on the joined output via `DataScience`.
 - Emits a JSON capacity report and chart Items via `Reporting`.
-- Exercises all eight `Data/_NN_<Name>/` categories.
+- Exercises all eight `Data/NN_<Name>/` categories.
 
 Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
@@ -20,16 +20,16 @@ Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-st
 dotnet run
 ```
 
-The capacity report lands at [`Data/_08_Reporting/Datasets/shuttle_capacity_report.json`](./Data/_08_Reporting/Datasets/shuttle_capacity_report.json).
+The capacity report lands at [`Data/08_Reporting/shuttle_capacity_report.json`](./Data/08_Reporting/shuttle_capacity_report.json).
 
 ## Concepts
 
-- **[Step](./Flows/DataProcessing/Steps/PreprocessCompaniesStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Spaceflights has nine Steps across the three Flows.
-- **[Schema](./Data/_01_Raw/Schemas/CompanySchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. The Raw schemas are the simplest in this project.
-- **[Catalog](./Data/Catalog.cs):** the typed registry of Items shared across all three Flows, split into eight `Catalog.<Category>.cs` partials matching the Data categories.
-- **[Catalog Item](./Data/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares file-backed CSV inputs (`Companies`, `Reviews`) and an Excel sheet (`Shuttles`).
-- **[Data category](./Data/):** the `_NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`_01_Raw`](./Data/_01_Raw) through [`_08_Reporting`](./Data/_08_Reporting).
-- **[FlowBuilder](./Flows/DataProcessing/DataProcessingFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The DataProcessing registration is the simplest of the three in this project.
+- **[Step](./Program/Flows/DataProcessing/Steps/PreprocessCompaniesStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Spaceflights has nine Steps across the three Flows.
+- **[Schema](./Program/Data/_01_Raw/Schemas/CompanySchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. The Raw schemas are the simplest in this project.
+- **[Catalog](./Program/Data/Catalog.cs):** the typed registry of Items shared across all three Flows, split into eight `Catalog.<Category>.cs` partials matching the Data categories.
+- **[Catalog Item](./Program/Data/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares file-backed CSV inputs (`Companies`, `Reviews`) and an Excel sheet (`Shuttles`).
+- **[Data category](./Data/):** the `NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`01_Raw`](./Data/01_Raw) through [`08_Reporting`](./Data/08_Reporting). The C# for each is in the matching `Program/Data/_NN_<Name>/`, where the `_` makes it a valid namespace.
+- **[FlowBuilder](./Program/Flows/DataProcessing/DataProcessingFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The DataProcessing registration is the simplest of the three in this project.
 
 ## Structure
 
@@ -110,39 +110,42 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 Spaceflights/
-├── Program.cs  # entry point
 ├── Data/
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   ├── companies.csv
-│   │   │   ├── NOTICE
-│   │   │   ├── reviews.csv
-│   │   │   └── shuttles.xlsx
-│   │   └── Schemas/
-│   │       ├── CompanySchema.cs
-│   │       ├── ReviewSchema.cs
-│   │       └── ShuttleSchema.cs
+│   ├── 01_Raw/
+│   │   ├── companies.csv
+│   │   ├── NOTICE
+│   │   ├── reviews.csv
+│   │   └── shuttles.xlsx
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   └── shuttle_capacity_report.json
-│       └── Schemas/
-│           └── ShuttleCapacityReport.cs
-└── Flows/
-    ├── DataProcessing/
-    │   └── Steps/
-    │       ├── CreateModelInputTableStep.cs
-    │       ├── PreprocessCompaniesStep.cs
-    │       └── PreprocessShuttlesStep.cs
-    ├── DataScience/
-    │   └── Steps/
-    │       ├── EvaluateModelStep.cs
-    │       ├── SplitDataStep.cs
-    │       └── TrainModelStep.cs
-    └── Reporting/
-        └── Steps/
-            ├── ComparePassengerCapacityStep.cs
-            ├── CreateConfusionMatrixStep.cs
-            └── GeneratePassengerCapacityChartStep.cs
+│   └── 08_Reporting/
+│       └── shuttle_capacity_report.json
+└── Program/
+    ├── Program.cs  # entry point
+    ├── Data/
+    │   ├── _01_Raw/
+    │   │   └── Schemas/
+    │   │       ├── CompanySchema.cs
+    │   │       ├── ReviewSchema.cs
+    │   │       └── ShuttleSchema.cs
+    │   ├── ...
+    │   └── _08_Reporting/
+    │       └── Schemas/
+    │           └── ShuttleCapacityReport.cs
+    └── Flows/
+        ├── DataProcessing/
+        │   └── Steps/
+        │       ├── CreateModelInputTableStep.cs
+        │       ├── PreprocessCompaniesStep.cs
+        │       └── PreprocessShuttlesStep.cs
+        ├── DataScience/
+        │   └── Steps/
+        │       ├── EvaluateModelStep.cs
+        │       ├── SplitDataStep.cs
+        │       └── TrainModelStep.cs
+        └── Reporting/
+            └── Steps/
+                ├── ComparePassengerCapacityStep.cs
+                ├── CreateConfusionMatrixStep.cs
+                └── GeneratePassengerCapacityChartStep.cs
 ```
 <!-- flowthru:filetree:end -->

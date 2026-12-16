@@ -6,9 +6,15 @@
   "tags": [ "type:test", "scope:packaging" ],
   "targets": {
     "test": {
-      "//": "Packaged-consumer regression suite. Shells out to `dotnet build` against a hermetic temp project that restores from the local dist/packages feed. dependsOn ['build', '^pack'] makes NX repack any upstream Flowthru.* package whose source changed (NX's `pack` target already declares dist/packages as its outputs, so this is cache-aware out of the box). [Category(\"Integration\")] tags push the actual run cost to the test:integration lane so the fast `nx test` loop stays fast.",
-      "dependsOn": [ "build", "^pack" ],
-      "inputs": [ "default", "{workspaceRoot}/dist/packages/**" ]
+      "//": "Packaged-consumer regression suite. Shells out to `dotnet build` against a hermetic temp project that restores from the local dist/packages feed. dependsOn names every package the sandboxes restore, because this project references none of them and '^pack' would pack nothing. Also copies an example out of the repo and runs it (Example_CopiedOutOfTheRepo_Runs). [Category(\"Integration\")] tags push the actual run cost to the test:integration lane so the fast `nx test` loop stays fast.",
+      "dependsOn": [
+        "build",
+        {
+          "target": "pack",
+          "projects": [ "Flowthru", "Flowthru.Cli", "Flowthru.Core", "Flowthru.Extensions.Csv", "Flowthru.Extensions.Excel", "Flowthru.Extensions.Metadata.Json", "Flowthru.Extensions.Metadata.Mermaid", "Flowthru.Extensions.Parquet" ]
+        }
+      ],
+      "inputs": [ "default", "{workspaceRoot}/dist/packages/**", "{workspaceRoot}/examples/starter/**" ]
     },
     "format": {
       "executor": "nx:run-commands",

@@ -13,8 +13,6 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputTableSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputTableSchema>>("ModelInputTable")
-        .Bind(b =>
-          b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/model_input_table.parquet")
-        )
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("03_Primary/model_input_table.parquet"))
     );
 }

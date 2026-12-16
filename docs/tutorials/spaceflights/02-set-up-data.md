@@ -24,12 +24,11 @@ Once you have downloaded them, put them into your Data directory at:
 
 ```
 Spaceflights
-├── Data/                      # Data catalog and schemas
-    ├── _01_Raw/
-        ├── Datasets/
-            ├── companies.csv
-            ├── reviews.csv
-            ├── shuttles.xlsx
+├── Data/                      # Data files
+    ├── 01_Raw/
+        ├── companies.csv
+        ├── reviews.csv
+        ├── shuttles.xlsx
 ```
 
 ## Define Schemas
@@ -131,7 +130,7 @@ public partial record CompanySchema
   public string CompanyLocation { get; init; } = null!;
 }
 ```
-_(source: [`Spaceflights/CompanySchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Schemas/CompanySchema.cs))_
+_(source: [`Spaceflights/CompanySchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Schemas/CompanySchema.cs))_
 <!-- flowthru:snippet:docs:schema-company:end -->
 
 Let's go through what we've done here, step by step.
@@ -147,7 +146,7 @@ We'll take the process we did for the CompanySchema and repeat it for the Review
 - `Data/_01_Raw/Schemas/ReviewSchema.cs` and
 - `Data/_01_Raw/Schemas/ShuttleSchema.cs` and
 
-You can find these schemas online in the [Flowthru Spaceflights starter code](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights/Data/_01_Raw/Schemas).
+You can find these schemas online in the [Flowthru Spaceflights starter code](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Schemas).
 
 ## Create Catalog Items
 
@@ -205,7 +204,7 @@ For our CompanySchema then:
 1. For the name, we'll simply name it Companies. Straightforward enough, right?
 2. For the schema, we'll use our CompanySchema that we created earlier.
 3. For the format, this data is stored as a CSV
-4. And, for the path, the data is located at `/Data/_01_Raw/Datasets/companies.csv`, so its path under `LocalRoot.Data` is `_01_Raw/Datasets/companies.csv`.
+4. And, for the path, the data is located at `/Data/01_Raw/companies.csv`, so its path under `LocalRoot.Data` is `01_Raw/companies.csv`.
 
 Our entry for Companies, then, will look like:
 
@@ -216,10 +215,10 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
-      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
 
 We use the same pattern to add all three entries for our input tables. Note that the Excel item adds one extra call, `.WithSheet("Sheet1")`, to pick the worksheet:
@@ -238,7 +237,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
   /// <summary>Raw review data imported from external sources.</summary>
@@ -246,7 +245,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
   /// <summary>Raw shuttle data imported from external sources (Excel).</summary>
@@ -254,13 +253,11 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckConformsToSchema()
-        .Bind(b =>
-          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
-        )
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
 }
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-all:end -->
 
 

@@ -29,13 +29,11 @@ public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
   Declare(
     Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
       .Bind(b =>
-        b.Parquet()
-          .OnLocal(LocalRoot.Data)
-          .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+        b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_shuttles.parquet")
       )
   );
 ```
-_(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Data/_02_Intermediate/Catalog.Intermediate.cs))_
+_(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_02_Intermediate/Catalog.Intermediate.cs))_
 <!-- flowthru:snippet:docs:item-parquet:end -->
 
 ## Notes
