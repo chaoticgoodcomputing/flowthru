@@ -56,32 +56,42 @@ public class Program
       logging.SetMinimumLevel(LogLevel.Information);
     });
 
+    var programPath = Path.Combine(basePath, "Program");
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(programPath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
+
+    // Everything the pipeline reads or writes is in Data/, beside Program/.
+    var dataPath = Path.Combine(basePath, "Data");
 
     services.AddFlowthru(flowthru =>
     {
       flowthru.UseConfiguration(configuration);
       // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
       // under this directory.
-      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      flowthru.UseCacheStorage(b => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"));
+      flowthru.UseRecordedMetadataStorage(b =>
+        b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog<Catalog>();
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });
 
       flowthru.UsePython(python =>
       {
-        python.ModuleSearchPaths.Add(basePath);
-        python.ModuleSearchPaths.Add(outputPath);
+        // Step modules are named from Program/ down: "Flows.DataScience.Steps.predict".
+        python.ModuleSearchPaths.Add(programPath);
+        python.ModuleSearchPaths.Add(Path.Combine(outputPath, "Program"));
         python.VenvPath = outputPath;
       });
 

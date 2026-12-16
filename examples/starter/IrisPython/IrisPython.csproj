@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>IrisPython</RootNamespace>
+    <!-- The source is in Program/; Data/ holds only files a run reads or writes -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Data/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,7 +29,7 @@
     <Content Include="pyproject.toml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="uv.lock" CopyToOutputDirectory="PreserveNewest" />
     <Content Include=".python-version" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Program/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="$(RepoRoot)build/FlowthruInRepoSwap.props"

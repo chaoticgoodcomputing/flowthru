@@ -12,6 +12,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/iris.csv"))
     );
 }

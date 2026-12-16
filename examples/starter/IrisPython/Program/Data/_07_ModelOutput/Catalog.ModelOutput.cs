@@ -11,8 +11,6 @@ public partial class Catalog
   public IItem<IEnumerable<PredictionSchema>> Predictions =>
     Declare(
       Item.Of<IEnumerable<PredictionSchema>>("Predictions")
-        .Bind(b =>
-          b.Parquet().OnLocal(LocalRoot.Data).At("_07_ModelOutput/Datasets/predictions.parquet")
-        )
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("07_ModelOutput/predictions.parquet"))
     );
 }

@@ -154,6 +154,7 @@ const EXCLUDED_DIRS = new Set([
   'Metadata',
   'node_modules',
   '_generated',
+  '__pycache__',
 ]);
 const EXCLUDED_FILES = new Set(['.gitignore', '.DS_Store']);
 const EXCLUDED_FILE_SUFFIXES = ['.lscache', '.csproj.user', '.user'];

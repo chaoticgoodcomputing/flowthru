@@ -11,7 +11,7 @@
         "build",
         {
           "target": "pack",
-          "projects": [ "Flowthru", "Flowthru.Cli", "Flowthru.Core", "Flowthru.Extensions.Csv", "Flowthru.Extensions.Excel", "Flowthru.Extensions.Metadata.Json", "Flowthru.Extensions.Metadata.Mermaid", "Flowthru.Extensions.Parquet" ]
+          "projects": [ "Flowthru", "Flowthru.Cli", "Flowthru.Core", "Flowthru.Extensions.Csv", "Flowthru.Extensions.Excel", "Flowthru.Extensions.Metadata.Json", "Flowthru.Extensions.Metadata.Mermaid", "Flowthru.Extensions.Parquet", "Flowthru.Extensions.Python" ]
         }
       ],
       "inputs": [ "default", "{workspaceRoot}/dist/packages/**", "{workspaceRoot}/examples/starter/**" ]
