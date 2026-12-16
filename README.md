@@ -29,7 +29,11 @@ The skills live in this repo and ship inside every tagged release, so they carry
 npx skills add chaoticgoodcomputing/flowthru@v0.28.1 --skill flowthru
 ```
 
-New projects created from a Flowthru `dotnet new` template already bundle the umbrella skill under `.claude/skills/flowthru/` — no extra step.
+New projects created from a Flowthru `dotnet new` template already bundle the umbrella skill under `.agents/skills/flowthru/`, the directory coding agents share. Claude Code looks for project skills in `.claude/skills/`, so link it there:
+
+```bash
+mkdir -p .claude/skills && ln -s ../../.agents/skills/flowthru .claude/skills/flowthru
+```
 
 ## Roadmap
 

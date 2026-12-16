@@ -149,7 +149,7 @@ public class PackagingRegressionTests
       .Entries.Select(e => Uri.UnescapeDataString(e.FullName))
       .Where(f => f.StartsWith("content/", StringComparison.Ordinal))
       .Select(f => f["content/".Length..])
-      .Where(f => names.Contains(f.Split('/')[0]) && !f.Contains("/.claude/skills/flowthru/"))
+      .Where(f => names.Contains(f.Split('/')[0]) && !f.Contains("/.agents/skills/flowthru/"))
       .ToHashSet();
 
     Assert.Multiple(() =>
