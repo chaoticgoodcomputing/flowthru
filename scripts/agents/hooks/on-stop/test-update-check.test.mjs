@@ -63,6 +63,37 @@ describe('test-update-check hook', () => {
     assert.equal(r.stdout, '');
   });
 
+  it('ignores Markdown changes in a src project', () => {
+    repo.write({ 'src/core/Foo/README.md': '# Foo\n', 'src/core/Foo/skill/SKILL.md': '# Skill\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  });
+
+  it('ignores a .csproj change in a src project', () => {
+    repo.write({ 'src/core/Foo/Foo.csproj': '<Project Sdk="Microsoft.NET.Sdk"><!-- edited --></Project>\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  });
+
+  it('still blocks on code changed beside Markdown, and lists only the code', () => {
+    repo.write({ 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n', 'src/core/Foo/README.md': '# Foo\n' });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.json.decision, 'block');
+    assert.match(r.json.reason, /Foo\.cs/);
+    assert.doesNotMatch(r.json.reason, /README\.md/);
+  });
+
+  it('does not accept a Markdown change in the mirror as a test change', () => {
+    repo.write({
+      'src/core/Foo/Foo.cs': 'class Foo { int x; }\n',
+      'tests/core/Foo.Tests/README.md': '# Tests\n',
+    });
+    const r = runHook(HOOK, { cwd: repo.root });
+    assert.equal(r.json.decision, 'block');
+  });
+
   it('counts committed branch work, not only the working tree', () => {
     repo.git('checkout', '-q', '-b', 'feature');
     repo.commit('branch work', { 'src/core/Foo/Foo.cs': 'class Foo { int x; }\n' });

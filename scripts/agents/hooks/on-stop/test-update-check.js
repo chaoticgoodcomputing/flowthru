@@ -16,6 +16,8 @@
  * - Only C# projects count: a src/<category>/<ProjectName> directory with a
  *   `.csproj` at its root. Docs, ADRs, scripts and TypeScript tools are
  *   skipped.
+ * - Markdown and `.csproj` changes don't count, in src/ or tests/: prose has no
+ *   tests, and the build and packaging suites cover project files.
  * - tests/ directories with no src/ counterpart (helpers/, integration/) are
  *   ignored entirely — this is a one-way check from src to tests.
  * - Blocks with a per-project breakdown so the agent can justify or add tests.
@@ -43,7 +45,7 @@ try {
 // Collect files changed on this branch (committed, staged, unstaged, untracked)
 // ---------------------------------------------------------------------------
 
-const changedFiles = changedOnBranch(repoRoot);
+const changedFiles = changedOnBranch(repoRoot).filter((f) => !/\.(md|csproj)$/.test(f));
 
 if (changedFiles.length === 0) emit(null);
 
