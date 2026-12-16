@@ -52,11 +52,14 @@ public class Program
   public static void ConfigureServices(IServiceCollection services, string basePath)
   {
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(Path.Combine(basePath, "Program"))
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
+
+    // Everything the pipeline reads or writes is in Data/, beside Program/.
+    var dataPath = Path.Combine(basePath, "Data");
 
     services.AddFlowthru(b =>
     {
@@ -65,12 +68,17 @@ public class Program
       b.UseConfiguration(configuration);
       // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
       // under this directory.
-      b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      b.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      b.UseCacheStorage(s => s.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"));
+      b.UseRecordedMetadataStorage(s =>
+        s.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       b.RegisterCatalog<Catalog>();
 
       b.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });

@@ -110,7 +110,7 @@ public IItem<SplitAndEncodeStep.Options> SplitOptions =>
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
   );
 ```
-_(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Data/Catalog.cs))_
+_(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Program/Data/Catalog.cs))_
 <!-- flowthru:snippet:docs:item-config:end -->
 
 For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)`. The catalog takes no constructor arguments: the binding reads the host's configuration when the item binds, and `Flowthru:Catalog:<Label>:Section` can repoint the section.

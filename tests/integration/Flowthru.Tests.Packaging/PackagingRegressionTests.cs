@@ -100,6 +100,7 @@ public class PackagingRegressionTests
   /// <c>Program/</c> and <c>Data/</c> are held to it.
   /// </summary>
   [TestCase("examples/starter/Iris")]
+  [TestCase("examples/starter/IrisFUnit")]
   [TestCase("examples/starter/IrisPython")]
   [TestCase("examples/starter/Minimal")]
   [TestCase("examples/starter/Spaceflights")]
