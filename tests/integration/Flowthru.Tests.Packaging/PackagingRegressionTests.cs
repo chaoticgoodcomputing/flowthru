@@ -103,6 +103,7 @@ public class PackagingRegressionTests
   [TestCase("examples/starter/IrisFUnit")]
   [TestCase("examples/starter/IrisPython")]
   [TestCase("examples/starter/Minimal")]
+  [TestCase("examples/starter/SimpleEffectsExample")]
   [TestCase("examples/starter/Spaceflights")]
   [TestCase("examples/starter/SpaceflightsFUnit")]
   [TestCase("examples/starter/SpaceflightsPython")]
@@ -321,6 +322,8 @@ public class PackagingRegressionTests
       psi.Environment["DOTNET_CLI_HOME"] = _dotnetHome;
       psi.Environment["DOTNET_NOLOGO"] = "1";
       psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+      // SimpleEffectsExample: the local clock instead of timeapi.io.
+      psi.Environment["RemoteTime__Source"] = "SystemClock";
 
       using var p =
         Process.Start(psi) ?? throw new InvalidOperationException("Failed to start dotnet");

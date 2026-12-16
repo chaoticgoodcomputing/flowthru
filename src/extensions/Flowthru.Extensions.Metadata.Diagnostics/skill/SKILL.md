@@ -25,7 +25,7 @@ dotnet add package Flowthru.Extensions.Metadata.Diagnostics
 ```csharp
 meta.UseDiagnostics();
 ```
-_(source: [`SimpleEffectsExample/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SimpleEffectsExample/Program.cs))_
+_(source: [`SimpleEffectsExample/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SimpleEffectsExample/Program/Program.cs))_
 <!-- flowthru:snippet:docs:register-diagnostics:end -->
 
 Opt into the heavier providers via the configure lambda:

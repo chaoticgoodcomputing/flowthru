@@ -37,7 +37,7 @@ public sealed class ExampleTestRunner
     IReadOnlyDictionary<string, string>
   > ExampleEnvironment = new Dictionary<string, IReadOnlyDictionary<string, string>>
   {
-    // timeapi.io → local clock (examples/starter/SimpleEffectsExample/Program.cs).
+    // timeapi.io → local clock (examples/starter/SimpleEffectsExample/Program/Program.cs).
     ["SimpleEffectsExample"] = new Dictionary<string, string>
     {
       ["RemoteTime__Source"] = "SystemClock",

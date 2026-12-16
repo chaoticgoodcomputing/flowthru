@@ -24,17 +24,17 @@ RemoteTime__Source=SystemClock dotnet run   # run it offline against the local c
 dotnet test     # run the inline FUnit tests (offline-safe, uses FixedTimeService)
 ```
 
-Four per-timezone report files land under [`Data/_08_Reporting/Datasets/`](./Data/_08_Reporting/Datasets/) — `eastern-time.txt`, `central-time.txt`, `mountain-time.txt`, and `pacific-time.txt`.
+Four per-timezone report files land under [`Data/08_Reporting/`](./Data/08_Reporting/) — `eastern-time.txt`, `central-time.txt`, `mountain-time.txt`, and `pacific-time.txt`.
 
 ## Concepts
 
-- **[Service interface](./Services/IRemoteTimeService.cs):** a plain C# interface (`Task<DateTimeOffset> GetCurrentUtcAsync(CancellationToken)`) that abstracts the upstream effect. The Step depends on the interface, not the implementation — a real client (`TimeApiClient`) is wired in production, a stub (`FixedTimeService`) in tests.
-- **[HTTP client implementation](./Services/TimeApiClient.cs):** a concrete `IRemoteTimeService` backed by `HttpClient`, calling `timeapi.io` with a 10-second timeout. Registered as a singleton in `Program.cs`.
-- **[Effect-as-step factory](./Flows/Reporting/Steps/ReportTimeStep.cs):** `ReportTimeStep.Create(IRemoteTimeService, TimeZoneInfo, string)` returns the Step's `Func`. Unlike a vanilla Iris-style Step — where every dependency arrives through the typed input tuple — services arrive as factory parameters and live in the Step's closure, so each invocation calls `timeService.GetCurrentUtcAsync()` inside its own scope. The same factory is invoked four times in [`ReportTimeFlow.cs`](./Flows/Reporting/ReportTimeFlow.cs) with different `TimeZoneInfo` arguments.
-- **[DI registration](./Program.cs):** standard `services.AddSingleton<IRemoteTimeService, TimeApiClient>()` in `Program.cs`. Flowthru picks up service-typed Step parameters from the same container — no extra Flowthru-side wiring. The `RemoteTime:Source` setting swaps in [`SystemClockTimeService`](./Services/SystemClockTimeService.cs) for offline runs (the example integration tests use it); the Steps don't change, because they depend only on the interface.
-- **[Pre-flight service inspector](./Program.cs):** `flowthru.AddFlowServiceInspector<IRemoteTimeService>(...)` registers a startup probe. If `timeapi.io` is unreachable, the harness aborts the run before invoking any Step — fail-fast at the effect boundary.
-- **[Metadata service rendering](./Program.cs):** the metadata renderer recognizes `IRemoteTimeService` as a shared effect across all four Steps and renders it without adding edges — automatic, no opt-in needed. Each consuming Step's node carries the service name in a second compartment (`ReportEastern ── IRemoteTimeService`), and a separate `services` legend describes it once, including its cache and concurrency profile (`cache: affecting`, `cap: ∞`). Arrows in the diagram therefore remain data flow only: a shared service would otherwise contribute one edge per consumer, and the crossings grow with the fan-out while telling you nothing you can't read off the node itself.
-- **[FixedTimeService stub](./Flows/Reporting/Steps/ReportTimeStep.cs):** the nested `Tests : FUnitContext` class inside `ReportTimeStep.cs` uses a fixed-time implementation of `IRemoteTimeService` so test runs don't depend on network access or wall-clock drift.
+- **[Service interface](./Program/Services/IRemoteTimeService.cs):** a plain C# interface (`Task<DateTimeOffset> GetCurrentUtcAsync(CancellationToken)`) that abstracts the upstream effect. The Step depends on the interface, not the implementation — a real client (`TimeApiClient`) is wired in production, a stub (`FixedTimeService`) in tests.
+- **[HTTP client implementation](./Program/Services/TimeApiClient.cs):** a concrete `IRemoteTimeService` backed by `HttpClient`, calling `timeapi.io` with a 10-second timeout. Registered as a singleton in `Program.cs`.
+- **[Effect-as-step factory](./Program/Flows/Reporting/Steps/ReportTimeStep.cs):** `ReportTimeStep.Create(IRemoteTimeService, TimeZoneInfo, string)` returns the Step's `Func`. Unlike a vanilla Iris-style Step — where every dependency arrives through the typed input tuple — services arrive as factory parameters and live in the Step's closure, so each invocation calls `timeService.GetCurrentUtcAsync()` inside its own scope. The same factory is invoked four times in [`ReportTimeFlow.cs`](./Program/Flows/Reporting/ReportTimeFlow.cs) with different `TimeZoneInfo` arguments.
+- **[DI registration](./Program/Program.cs):** standard `services.AddSingleton<IRemoteTimeService, TimeApiClient>()` in `Program.cs`. Flowthru picks up service-typed Step parameters from the same container — no extra Flowthru-side wiring. The `RemoteTime:Source` setting swaps in [`SystemClockTimeService`](./Program/Services/SystemClockTimeService.cs) for offline runs (the example integration tests use it); the Steps don't change, because they depend only on the interface.
+- **[Pre-flight service inspector](./Program/Program.cs):** `flowthru.AddFlowServiceInspector<IRemoteTimeService>(...)` registers a startup probe. If `timeapi.io` is unreachable, the harness aborts the run before invoking any Step — fail-fast at the effect boundary.
+- **[Metadata service rendering](./Program/Program.cs):** the metadata renderer recognizes `IRemoteTimeService` as a shared effect across all four Steps and renders it without adding edges — automatic, no opt-in needed. Each consuming Step's node carries the service name in a second compartment (`ReportEastern ── IRemoteTimeService`), and a separate `services` legend describes it once, including its cache and concurrency profile (`cache: affecting`, `cap: ∞`). Arrows in the diagram therefore remain data flow only: a shared service would otherwise contribute one edge per consumer, and the crossings grow with the fan-out while telling you nothing you can't read off the node itself.
+- **[FixedTimeService stub](./Program/Flows/Reporting/Steps/ReportTimeStep.cs):** the nested `Tests : FUnitContext` class inside `ReportTimeStep.cs` uses a fixed-time implementation of `IRemoteTimeService` so test runs don't depend on network access or wall-clock drift.
 
 ## Structure
 
@@ -84,24 +84,27 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SimpleEffectsExample/
-├── Program.cs  # entry point
 ├── Data/
-│   ├── _01_Raw/
-│   │   └── Datasets/
-│   │       └── report-template.txt
-│   └── _08_Reporting/
-│       └── Datasets/
-│           ├── central-time.txt
-│           ├── eastern-time.txt
-│           ├── mountain-time.txt
-│           └── pacific-time.txt
-├── Flows/
-│   └── Reporting/
-│       ├── ReportTimeFlow.cs
-│       └── Steps/
-│           └── ReportTimeStep.cs
-└── Services/
-    ├── IRemoteTimeService.cs
-    └── TimeApiClient.cs
+│   ├── 01_Raw/
+│   │   └── report-template.txt
+│   └── 08_Reporting/
+│       ├── central-time.txt
+│       ├── eastern-time.txt
+│       ├── mountain-time.txt
+│       └── pacific-time.txt
+└── Program/
+    ├── Program.cs  # entry point
+    ├── Data/
+    │   ├── _01_Raw/
+    │   └── _08_Reporting/
+    ├── Flows/
+    │   └── Reporting/
+    │       ├── ReportTimeFlow.cs
+    │       └── Steps/
+    │           └── ReportTimeStep.cs
+    └── Services/
+        ├── IRemoteTimeService.cs
+        ├── SystemClockTimeService.cs
+        └── TimeApiClient.cs
 ```
 <!-- flowthru:filetree:end -->
