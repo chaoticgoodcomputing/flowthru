@@ -106,6 +106,7 @@ public class PackagingRegressionTests
   [TestCase("examples/starter/SimpleEffectsExample")]
   [TestCase("examples/starter/Spaceflights")]
   [TestCase("examples/starter/SpaceflightsDuckDB")]
+  [TestCase("examples/starter/SpaceflightsEFCore")]
   [TestCase("examples/starter/SpaceflightsFUnit")]
   [TestCase("examples/starter/SpaceflightsPython")]
   public async Task Example_CopiedOutOfTheRepo_Runs(string example)

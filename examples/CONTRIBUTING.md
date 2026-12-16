@@ -40,7 +40,7 @@ Spaceflights/
 - **An example is sealed.** Its directory, copied into an empty repository, runs with `dotnet run`. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
 - **The example directory's name never changes**, because people link to it.
 
-`starter/Iris`, `starter/IrisFUnit`, `starter/IrisPython`, `starter/Minimal`, `starter/SimpleEffectsExample`, `starter/Spaceflights`, `starter/SpaceflightsDuckDB`, `starter/SpaceflightsFUnit` and `starter/SpaceflightsPython` are in this layout. The others still keep data files and C# together in `Data/` until they move.
+Every starter is in this layout. The advanced examples still keep data files and C# together in `Data/` until they move.
 
 ## Per-Example Requirements
 
