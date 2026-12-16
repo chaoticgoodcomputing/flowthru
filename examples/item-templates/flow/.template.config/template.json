@@ -22,13 +22,6 @@
       "description": "The root namespace of your project (e.g., 'Spaceflights'). If not provided, uses the .csproj file name.",
       "defaultValue": "ProjectName",
       "replaces": "ProjectName"
-    },
-    "FlowthruVersion": {
-      "type": "parameter",
-      "dataType": "string",
-      "defaultValue": "0.1.12",
-      "isRequired": false,
-      "description": "Flowthru package version (auto-injected at pack time)"
     }
   },
   "sources": [
