@@ -10,7 +10,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
   /// <summary>Raw review data imported from external sources.</summary>
@@ -18,7 +18,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
   /// <summary>Raw shuttle data imported from external sources.</summary>
@@ -26,6 +26,6 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/shuttles.csv"))
     );
 }

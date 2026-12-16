@@ -12,9 +12,7 @@ public partial class Catalog
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_companies.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_companies.parquet")
         )
     );
 
@@ -25,9 +23,7 @@ public partial class Catalog
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_shuttles.parquet")
         )
     );
 
@@ -38,9 +34,7 @@ public partial class Catalog
         // The DuckDB transforms read or write it in place.
         .ByteAddressable()
         .Bind(b =>
-          b.Parquet()
-            .OnLocal(LocalRoot.Data)
-            .At("_02_Intermediate/Datasets/preprocessed_reviews.parquet")
+          b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_reviews.parquet")
         )
     );
 }
