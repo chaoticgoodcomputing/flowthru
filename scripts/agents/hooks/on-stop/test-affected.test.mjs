@@ -319,6 +319,30 @@ describe('test-affected hook, between stops', () => {
     assert.match(r.json.systemMessage, /changed since the last stop/);
   });
 
+  it('does not test .NET projects for a Markdown change, but tests the others it affects', () => {
+    ws = makeWorkspace({ base: ['Foo.Tests'], affected: { 'src/Foo/skill/SKILL.md': ['Foo.Tests', 'docs'] } });
+    stop();
+    ws.clearCalls();
+    ws.write({ 'src/Foo/skill/SKILL.md': '# Skill\n' });
+    const r = stop();
+    assert.deepEqual(runnerCalls(), []);
+    assert.ok(ws.calls().some((c) => c.argv.includes('--projects=docs')));
+    assert.match(r.json.systemMessage, /passed \(1 project\(s\)/);
+  });
+
+  it('tests the .NET projects that code changed beside Markdown affects', () => {
+    ws = makeWorkspace({
+      base: ['Foo.Tests', 'Bar.Tests'],
+      affected: { 'src/Foo/README.md': ['Foo.Tests', 'docs'], 'src/Bar/Bar.cs': ['Bar.Tests'] },
+    });
+    stop();
+    ws.clearCalls();
+    ws.write({ 'src/Foo/README.md': '# Foo\n', 'src/Bar/Bar.cs': 'class Bar { int y; }\n' });
+    stop();
+    assert.deepEqual(projectsOf(runnerCalls()[0].argv), ['Bar.Tests']);
+    assert.ok(ws.calls().some((c) => c.argv.includes('--projects=docs')));
+  });
+
   it('skips without listing anything when nothing changed since the last stop', () => {
     ws = makeWorkspace({ base: ['Foo.Tests'] });
     stop();

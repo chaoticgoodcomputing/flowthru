@@ -15,6 +15,10 @@
  *   between the two trees (`--files`, not `--base`: with a base, nx also counts
  *   every file uncommitted against HEAD), plus the pending ones that still
  *   exist and aren't excluded.
+ * - A changed Markdown file doesn't select .NET projects. nx counts it as a
+ *   change to the project whose directory holds it, so a skill doc in
+ *   Flowthru.Core would select nearly every test project, and no .NET test
+ *   reads one. It still selects the other projects (docs, tests).
  * - The first stop in a worktree, or one after a change too large to list as
  *   files, uses HEAD's parent as the base instead: the last commit plus
  *   uncommitted and untracked work.
@@ -533,6 +537,21 @@ function affectedBase(root) {
 }
 
 /**
+ * The projects `scope` affects (see listProjects), without the .NET projects
+ * that only its Markdown files select.
+ */
+function affectedProjects(repoRoot, scope) {
+  const listing = listProjects(repoRoot, scope);
+  if (listing.error || !scope.files) return listing;
+  const code = scope.files.filter((f) => !f.endsWith('.md'));
+  const dotnet = dotnetProjects(repoRoot);
+  if (code.length === scope.files.length || !listing.projects.some((p) => dotnet.has(p))) return listing;
+  const fromCode = code.length > 0 ? listProjects(repoRoot, { files: code }) : { projects: [] };
+  if (fromCode.error) return fromCode;
+  return { projects: listing.projects.filter((p) => !dotnet.has(p) || fromCode.projects.includes(p)) };
+}
+
+/**
  * What to list: `{ files }` changed since the last tested tree, or `{ base }`
  * on the first stop in this worktree or after a change too large to pass as
  * files. `note` describes the scope for the messages.
@@ -600,7 +619,7 @@ async function main() {
   const scope = chooseScope(repoRoot, snap, lastTree, tree);
   let affected = [];
   if (!scope.files || scope.files.length > 0) {
-    const listing = listProjects(repoRoot, scope);
+    const listing = affectedProjects(repoRoot, scope);
     if (listing.error) {
       emit(notice(`affected tests: could not run — listing the affected projects failed, so no tests were checked.\n${listing.error}`));
     }
