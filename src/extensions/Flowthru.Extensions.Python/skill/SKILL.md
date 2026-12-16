@@ -27,12 +27,13 @@ Enable Python inside `AddFlowthru`, pointing it at your `.py` modules and interp
 ```csharp
 flowthru.UsePython(python =>
 {
-  python.ModuleSearchPaths.Add(basePath);
-  python.ModuleSearchPaths.Add(outputPath);
+  // Step modules are named from Program/ down: "Flows.DataScience.Steps.split_data".
+  python.ModuleSearchPaths.Add(programPath);
+  python.ModuleSearchPaths.Add(Path.Combine(outputPath, "Program"));
   python.VenvPath = outputPath;
 });
 ```
-_(source: [`SpaceflightsPython/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Program.cs))_
+_(source: [`SpaceflightsPython/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Program/Program.cs))_
 <!-- flowthru:snippet:docs:register-python:end -->
 
 Then register the flow with **`IPythonExecutor`** as the second generic, so the runner injects the executor into the flow factory: `b.RegisterFlow<Catalog, IPythonExecutor>("DataProcessing", DataProcessingFlow.Create)`.
@@ -52,7 +53,7 @@ pipeline.AddPythonStep(
   executor: executor
 );
 ```
-_(source: [`SpaceflightsPython/DataProcessingFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Flows/DataProcessing/DataProcessingFlow.cs))_
+_(source: [`SpaceflightsPython/DataProcessingFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Program/Flows/DataProcessing/DataProcessingFlow.cs))_
 <!-- flowthru:snippet:docs:step-python-wire:end -->
 
 The Python side declares its input/output schemas on the `@step` decorator — the names must match the Catalog Items wired on the C# side, and the pre-flight check verifies it. The body is ordinary `pandas`:
@@ -62,7 +63,7 @@ The Python side declares its input/output schemas on the `@step` decorator — t
 @step(inputs=["CompanySchema"], outputs=["PreprocessedCompanySchema"], cacheable=True)
 def preprocess_companies(companies: pd.DataFrame) -> pd.DataFrame:
 ```
-_(source: [`SpaceflightsPython/preprocess_companies.py`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Flows/DataProcessing/Steps/preprocess_companies.py))_
+_(source: [`SpaceflightsPython/preprocess_companies.py`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/Program/Flows/DataProcessing/Steps/preprocess_companies.py))_
 <!-- flowthru:snippet:docs:step-python-def:end -->
 
 ## Notes

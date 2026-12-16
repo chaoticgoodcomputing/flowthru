@@ -127,58 +127,47 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsPython/
-├── Program.cs  # entry point
 ├── Data/
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   ├── companies.csv
-│   │   │   ├── NOTICE
-│   │   │   ├── reviews.csv
-│   │   │   └── shuttles.xlsx
-│   │   └── Schemas/
-│   │       ├── CompanySchema.cs
-│   │       ├── ReviewSchema.cs
-│   │       └── ShuttleSchema.cs
+│   ├── 01_Raw/
+│   │   ├── companies.csv
+│   │   ├── NOTICE
+│   │   ├── reviews.csv
+│   │   └── shuttles.xlsx
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   ├── shuttle_passenger_capacity_plot_exp.json
-│       │   └── shuttle_passenger_capacity_plot_go.json
-│       └── Images/
-│           └── confusion_matrix.png
-└── Flows/
-    ├── DataProcessing/
-    │   └── Steps/
-    │       ├── __init__.py
-    │       ├── create_model_input_table.py
-    │       ├── preprocess_companies.py
-    │       ├── preprocess_shuttles.py
-    │       └── __pycache__/
-    │           ├── __init__.cpython-310.pyc
-    │           ├── create_model_input_table.cpython-310.pyc
-    │           ├── preprocess_companies.cpython-310.pyc
-    │           └── preprocess_shuttles.cpython-310.pyc
-    ├── DataScience/
-    │   ├── Schemas/
-    │   │   └── SplitDataOptions.cs
-    │   └── Steps/
-    │       ├── evaluate_model.py
-    │       ├── generate_predictions.py
-    │       ├── split_data.py
-    │       ├── train_model.py
-    │       └── __pycache__/
-    │           ├── evaluate_model.cpython-310.pyc
-    │           ├── generate_predictions.cpython-310.pyc
-    │           ├── split_data.cpython-310.pyc
-    │           └── train_model.cpython-310.pyc
-    └── Reporting/
-        └── Steps/
-            ├── __init__.py
-            ├── compare_passenger_capacity.py
-            ├── create_confusion_matrix.py
-            └── __pycache__/
-                ├── __init__.cpython-310.pyc
-                ├── compare_passenger_capacity.cpython-310.pyc
-                └── create_confusion_matrix.cpython-310.pyc
+│   └── 08_Reporting/
+│       ├── confusion_matrix.png
+│       ├── shuttle_passenger_capacity_plot_exp.json
+│       └── shuttle_passenger_capacity_plot_go.json
+└── Program/
+    ├── Program.cs  # entry point
+    ├── Data/
+    │   ├── _01_Raw/
+    │   │   └── Schemas/
+    │   │       ├── CompanySchema.cs
+    │   │       ├── ReviewSchema.cs
+    │   │       └── ShuttleSchema.cs
+    │   ├── ...
+    │   └── _08_Reporting/
+    └── Flows/
+        ├── DataProcessing/
+        │   └── Steps/
+        │       ├── __init__.py
+        │       ├── create_model_input_table.py
+        │       ├── preprocess_companies.py
+        │       └── preprocess_shuttles.py
+        ├── DataScience/
+        │   ├── Schemas/
+        │   │   └── SplitDataOptions.cs
+        │   └── Steps/
+        │       ├── __init__.py
+        │       ├── evaluate_model.py
+        │       ├── generate_predictions.py
+        │       ├── split_data.py
+        │       └── train_model.py
+        └── Reporting/
+            └── Steps/
+                ├── __init__.py
+                ├── compare_passenger_capacity.py
+                └── create_confusion_matrix.py
 ```
 <!-- flowthru:filetree:end -->
