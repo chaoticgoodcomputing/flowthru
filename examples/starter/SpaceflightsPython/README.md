@@ -10,7 +10,7 @@ This project:
 - Mirrors vanilla Spaceflights's Flow structure — same three Flows, Steps, Schemas, and Catalog.
 - Implements every Step in Python instead of C# — same `@step` decorator and `uv`-managed environment as IrisPython.
 - Adds a 3-way pandas merge in `create_model_input_table.py`, configuration-bound options in `split_data.py`, a confusion-matrix PNG export in `create_confusion_matrix.py`, and dual Plotly serializations in `compare_passenger_capacity.py`.
-- Lands reports as PNG bytes in `Data/_08_Reporting/Images/` and Plotly JSON in `Data/_08_Reporting/Datasets/`.
+- Lands reports as PNG bytes and Plotly JSON in `Data/08_Reporting/`.
 
 Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights) and [IrisPython](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/IrisPython). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
@@ -23,14 +23,14 @@ uv sync
 dotnet run
 ```
 
-The confusion matrix PNG lands at [`Data/_08_Reporting/Images/confusion_matrix.png`](./Data/_08_Reporting/Images/confusion_matrix.png); the Plotly figure JSONs land in [`Data/_08_Reporting/Datasets/`](./Data/_08_Reporting/Datasets/).
+The confusion matrix PNG lands at [`Data/08_Reporting/confusion_matrix.png`](./Data/08_Reporting/confusion_matrix.png); the Plotly figure JSONs land in [`Data/08_Reporting/`](./Data/08_Reporting/).
 
 ## Concepts
 
-- **[Multi-input Python Step](./Flows/DataProcessing/Steps/create_model_input_table.py):** the `@step(inputs=[...])` decorator accepts a list of Schema names. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) via a pandas `.merge()` chain — the multi-input shape extends IrisPython's single-input pattern.
-- **[Options bound from configuration](./Flows/DataScience/Steps/split_data.py):** a Python Step can receive an Options Schema whose values come from `appsettings.json` rather than from an upstream Step. `split_data` consumes [`SplitDataOptions`](./Flows/DataScience/Schemas/SplitDataOptions.cs); Python reads `TestSize`, `RandomState`, and `Features` as PascalCase dict keys, mirroring the C# property names.
-- **[PNG visualization output](./Flows/Reporting/Steps/create_confusion_matrix.py):** Python Steps can return raw `bytes` for image outputs. `create_confusion_matrix` renders a matplotlib heatmap to PNG bytes; Flowthru persists the result through a file-backed Catalog Item.
-- **[Plotly JSON serialization](./Flows/Reporting/Steps/compare_passenger_capacity.py):** the same file declares two sibling `@step` functions to demonstrate both Plotly authoring styles — `plotly.express` and `plotly.graph_objects` — each serializing to JSON via `pio.to_json()` for downstream rendering in JS dashboards or notebooks.
+- **[Multi-input Python Step](./Program/Flows/DataProcessing/Steps/create_model_input_table.py):** the `@step(inputs=[...])` decorator accepts a list of Schema names. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) via a pandas `.merge()` chain — the multi-input shape extends IrisPython's single-input pattern.
+- **[Options bound from configuration](./Program/Flows/DataScience/Steps/split_data.py):** a Python Step can receive an Options Schema whose values come from `appsettings.json` rather than from an upstream Step. `split_data` consumes [`SplitDataOptions`](./Program/Flows/DataScience/Schemas/SplitDataOptions.cs); Python reads `TestSize`, `RandomState`, and `Features` as PascalCase dict keys, mirroring the C# property names.
+- **[PNG visualization output](./Program/Flows/Reporting/Steps/create_confusion_matrix.py):** Python Steps can return raw `bytes` for image outputs. `create_confusion_matrix` renders a matplotlib heatmap to PNG bytes; Flowthru persists the result through a file-backed Catalog Item.
+- **[Plotly JSON serialization](./Program/Flows/Reporting/Steps/compare_passenger_capacity.py):** the same file declares two sibling `@step` functions to demonstrate both Plotly authoring styles — `plotly.express` and `plotly.graph_objects` — each serializing to JSON via `pio.to_json()` for downstream rendering in JS dashboards or notebooks.
 
 ## Structure
 
