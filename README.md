@@ -31,4 +31,15 @@ npx skills add chaoticgoodcomputing/flowthru@v0.28.1 --skill flowthru
 
 New projects created from a Flowthru `dotnet new` template already bundle the umbrella skill under `.claude/skills/flowthru/` — no extra step.
 
+## Roadmap
+
+These are the features Flowthru needs before it is a credible default for .NET ETL projects. They are listed in the order they are planned.
+
+1. **Database Items without a `DbContext`.** Read and write a table from a connection string and a Schema type, with no EF Core model required.
+2. **SQL Server as a tested target.** Bulk saves already recognize SQL Server, but only PostgreSQL and SQLite are exercised by tests and examples. SQL Server joins them in the test suite and gets its own example.
+3. **Incremental loads.** A Catalog Item that remembers what it has already read (files seen, or the highest key), so a recurring run processes only new data.
+4. **Azure Blob Storage.** A storage extension alongside S3.
+5. **Scheduling and operations guides.** How to run a Flow from Quartz.NET, Hangfire, and cron, with documented exit codes and retry behavior. Flowthru does not schedule itself.
+6. **Documentation and a getting-started path.** A complete README, published packages, and a tutorial from `dotnet new` to a running Flow.
+
 <!-- TODO -->
