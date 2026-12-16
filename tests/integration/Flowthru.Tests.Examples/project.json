@@ -23,7 +23,7 @@
       "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**" ]
     },
     "test": {
-      "//": "Pass/fail gate: runs only affected example projects via scripts/run-tests.sh, one dotnet test per example against its own copy of the publish output, in parallel. Each example leaves TestResults/{Name}/{Name}.trx and must record exactly one passing test, or the run fails by name. Collects NO coverage; example coverage comes from `nx run tests:test:coverage -- --projects none --examples all`. Publish is an upstream dependency so the shard source is always up-to-date. Inputs include the gated-tier env vars so a cached pass from one environment never stands in for another.",
+      "//": "Pass/fail gate: runs only affected example projects via scripts/run-tests.sh, one dotnet test per example against its own copy of the publish output, in parallel. Each example leaves TestResults/{Name}/{Name}.trx and must record exactly one passing test, or the run fails by name. Collects NO coverage; example coverage comes from `nx run tests:test:coverage -- --projects none --examples all`. Publish is an upstream dependency so the shard source is always up-to-date. Inputs include the gated-tier env vars so a cached pass from one environment never stands in for another, and NX_AFFECTED_PROJECTS so a pass for one list of examples never stands in for another list.",
       "executor": "nx:run-commands",
       "dependsOn": [ "publish" ],
       "options": {
@@ -32,7 +32,7 @@
         "forwardAllArgs": true
       },
       "cache": true,
-      "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**", "testConfig", "testEnvironment" ]
+      "inputs": [ "default", "{workspaceRoot}/src/**", "{workspaceRoot}/examples/**", "testConfig", "testEnvironment", { "env": "NX_AFFECTED_PROJECTS" } ]
     },
     "test:all": {
       "//": "Runs every discovered example (--run-all flag) as a pass/fail gate. Same output as test (TestResults/{Name}/{Name}.trx); no coverage.",
