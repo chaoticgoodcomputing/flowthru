@@ -50,14 +50,16 @@ public class Program
     string outputPath
   )
   {
+    var projectPath = Path.Combine(basePath, "src", "RetailDataSplitFlow");
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(projectPath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
 
-    var dataPath = Path.Combine(basePath, "Data");
+    // Everything the pipeline reads or writes is in data/, beside src/.
+    var dataPath = Path.Combine(basePath, "data");
     var countries =
       configuration.GetSection("Analysis:Countries").Get<string[]>()
       ?? throw new InvalidOperationException(
@@ -95,7 +97,7 @@ public class Program
       {
         http.Cache = new Flowthru.Data.Storage.Http.HttpCacheOptions
         {
-          Directory = Path.Combine(basePath, ".http-cache"),
+          Directory = Path.Combine(dataPath, ".http-cache"),
           MaxAge = TimeSpan.FromHours(24),
         };
       });
@@ -103,13 +105,19 @@ public class Program
 
       flowthru.UsePython(python =>
       {
-        python.ModuleSearchPaths.Add(basePath);
+        // Step modules are named from the project directory down: "Flows.Graphing.Steps.plot_dtu_charts".
+        python.ModuleSearchPaths.Add(projectPath);
         python.ModuleSearchPaths.Add(outputPath);
         python.VenvPath = outputPath;
       });
 
       // CoreCatalog's items are on LocalRoot.Data, under this directory.
       flowthru.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      flowthru.UseCacheStorage(b => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"));
+      flowthru.UseRecordedMetadataStorage(b =>
+        b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog<CoreCatalog>(_ => new CoreCatalog());
 
       flowthru
@@ -137,7 +145,7 @@ public class Program
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });

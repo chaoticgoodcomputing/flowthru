@@ -31,7 +31,7 @@ public class CountryShardCatalog : CatalogAbstract
         .Bind(b =>
           b.Parquet()
             .OnLocal(LocalRoot.Data)
-            .At($"_03_Primary/Datasets/weekly_dtu_{Slugify(Country)}.parquet")
+            .At($"03_Primary/weekly_dtu_{Slugify(Country)}.parquet")
         )
     );
 
