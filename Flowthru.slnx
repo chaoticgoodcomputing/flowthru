@@ -62,7 +62,7 @@
   <Project Path="examples/advanced/FlowthruCoverage/src/FlowthruCoverage/FlowthruCoverage.csproj" />
   <Project Path="examples/advanced/RetailDataSplitFlow/RetailDataSplitFlow.csproj" />
   <Project Path="examples/advanced/StreamingBulkLoad/src/StreamingBulkLoad/StreamingBulkLoad.csproj" />
-  <Project Path="examples/advanced/WideTransformBenchmark/WideTransformBenchmark.csproj" />
+  <Project Path="examples/advanced/WideTransformBenchmark/src/WideTransformBenchmark/WideTransformBenchmark.csproj" />
   <Project Path="examples/advanced/SpaceflightsDistributed/src/SpaceflightsDistributed.DataProcessing/SpaceflightsDistributed.DataProcessing.csproj" />
   <Project Path="examples/advanced/SpaceflightsDistributed/src/SpaceflightsDistributed.DataScience/SpaceflightsDistributed.DataScience.csproj" />
   <Project Path="examples/advanced/SpaceflightsDistributed/src/SpaceflightsDistributed.Reporting/SpaceflightsDistributed.Reporting.csproj" />

@@ -24,6 +24,6 @@ public partial class Catalog
     Declare(
       Item.Of<string>("BenchmarkReportTemplate")
         .CheckConformsToSchema()
-        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Templates/benchmark_report.md"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("01_Raw/benchmark_report.md"))
     );
 }

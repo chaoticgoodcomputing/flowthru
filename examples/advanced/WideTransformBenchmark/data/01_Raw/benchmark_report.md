@@ -38,4 +38,4 @@ gap widens from there. Wall-clock on a shared machine naturally jitters
 between runs; the shape of the table is the result, not any single cell.
 
 <sub>Generated {{generated_utc}} by the WideTransformBenchmark Analyze Flow
-from `Data/_01_Raw/Datasets/benchmark_measurements.csv`.</sub>
+from `data/01_Raw/benchmark_measurements.csv`.</sub>

@@ -11,7 +11,7 @@ namespace WideTransformBenchmark.Data;
 /// RetailDataSplitFlow.
 /// </summary>
 /// <remarks>
-/// Items are on <c>LocalRoot.Data</c>, the <c>Data/</c> tree. Hosted runs bind
+/// Items are on <c>LocalRoot.Data</c>, the <c>data/</c> tree. Hosted runs bind
 /// it with <c>BindRoot</c>; the benchmark harness constructs both catalogs
 /// directly and binds the same directory with
 /// <c>WithBindingContext(new BindingContext().WithRoot(LocalRoot.Data, …))</c>.
@@ -19,5 +19,5 @@ namespace WideTransformBenchmark.Data;
 public partial class Catalog : CatalogAbstract
 {
   /// <summary>Path of <see cref="Measurements"/>, under <c>LocalRoot.Data</c>.</summary>
-  public const string MeasurementsPath = "_01_Raw/Datasets/benchmark_measurements.csv";
+  public const string MeasurementsPath = "01_Raw/benchmark_measurements.csv";
 }

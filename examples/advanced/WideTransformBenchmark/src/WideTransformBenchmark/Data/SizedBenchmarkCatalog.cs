@@ -13,10 +13,10 @@ namespace WideTransformBenchmark.Data;
 /// </summary>
 /// <remarks>
 /// Each (size × path) run writes to its own output file. Combined with the
-/// harness deleting outputs before every measured run and no
-/// <c>UseCacheStorage</c> registration anywhere in this project, this is what
-/// guarantees a "measured run" can never be a cache hit serving a previous
-/// run's output — see <c>Benchmark/BenchmarkRunner.cs</c>.
+/// harness deleting outputs before every measured run and running the flows
+/// outside the host, where there is no step cache, this is what guarantees a
+/// "measured run" can never be a cache hit serving a previous run's output —
+/// see <c>Benchmark/BenchmarkRunner.cs</c>.
 /// </remarks>
 public class SizedBenchmarkCatalog : CatalogAbstract
 {
@@ -72,12 +72,11 @@ public class SizedBenchmarkCatalog : CatalogAbstract
   // "the file the item writes" and "the file the harness deletes before a
   // measured run" can never drift.
 
-  public static string RawReadingsPath(int rowCount) =>
-    $"_01_Raw/Datasets/readings_{rowCount}.parquet";
+  public static string RawReadingsPath(int rowCount) => $"01_Raw/readings_{rowCount}.parquet";
 
   public static string EagerOptimizedPath(int rowCount) =>
-    $"_02_Intermediate/Datasets/optimized_eager_{rowCount}.parquet";
+    $"02_Intermediate/optimized_eager_{rowCount}.parquet";
 
   public static string EngineOptimizedPath(int rowCount) =>
-    $"_02_Intermediate/Datasets/optimized_engine_{rowCount}.parquet";
+    $"02_Intermediate/optimized_engine_{rowCount}.parquet";
 }

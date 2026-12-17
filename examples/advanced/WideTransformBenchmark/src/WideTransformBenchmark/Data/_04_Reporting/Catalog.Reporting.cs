@@ -13,9 +13,7 @@ public partial class Catalog
   public IItem<IEnumerable<BenchmarkComparison>> BenchmarkSummary =>
     Declare(
       Item.Of<IEnumerable<BenchmarkComparison>>("BenchmarkSummary")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/benchmark_summary.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/benchmark_summary.csv"))
     );
 
   /// <summary>
@@ -26,8 +24,6 @@ public partial class Catalog
   public IItem<byte[]> BenchmarkReport =>
     Declare(
       Item.Of<byte[]>("BenchmarkReport")
-        .Bind(b =>
-          b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/benchmark_report.md")
-        )
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/benchmark_report.md"))
     );
 }

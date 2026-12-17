@@ -30,10 +30,11 @@ namespace WideTransformBenchmark.Benchmark;
 /// check. Three deliberate choices keep the measurements honest:
 /// </para>
 /// <list type="number">
-///   <item>Nothing in this project registers <c>UseCacheStorage</c>, and the
-///         flows here are built fresh and run via <c>BuiltFlow.RunAsync()</c>
-///         directly — with no cache manifest there is no cache plan, and the
-///         scheduler runs every step, every time.</item>
+///   <item>The flows here are built fresh and run via
+///         <c>BuiltFlow.RunAsync()</c> directly, not through the host in
+///         <c>Program.cs</c>, which caches steps — with no cache manifest
+///         there is no cache plan, and the scheduler runs every step, every
+///         time.</item>
 ///   <item>Each (size × path) run owns its output file, and
 ///         <see cref="MeasureAsync"/> deletes that file before starting the
 ///         stopwatch — even a hypothetical output-existence shortcut would
@@ -287,10 +288,9 @@ public static class BenchmarkRunner
 
   private static void EnsureDirectories(string dataPath)
   {
-    Directory.CreateDirectory(Path.Combine(dataPath, "_01_Raw", "Datasets"));
-    Directory.CreateDirectory(Path.Combine(dataPath, "_01_Raw", "Templates"));
-    Directory.CreateDirectory(Path.Combine(dataPath, "_02_Intermediate", "Datasets"));
-    Directory.CreateDirectory(Path.Combine(dataPath, "_04_Reporting", "Datasets"));
+    Directory.CreateDirectory(Path.Combine(dataPath, "01_Raw"));
+    Directory.CreateDirectory(Path.Combine(dataPath, "02_Intermediate"));
+    Directory.CreateDirectory(Path.Combine(dataPath, "04_Reporting"));
   }
 
   private static async Task<List<BenchmarkMeasurement>?> TryLoadMeasurementsAsync(

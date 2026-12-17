@@ -56,8 +56,8 @@ public static class Program
 
   /// <summary>
   /// Configures services for hosted runs. Used by the CLI verbs above and by
-  /// the example integration test infrastructure (which passes the project
-  /// directory as <paramref name="basePath"/>).
+  /// the example integration test infrastructure (which passes the example's
+  /// root directory as <paramref name="basePath"/>).
   /// </summary>
   public static IServiceProvider ConfigureServices(string? basePath = null)
   {
@@ -69,7 +69,8 @@ public static class Program
   private static void ConfigureServices(IServiceCollection services, string basePath)
   {
     var sizes = BenchmarkRunner.ResolveSizes();
-    var dataPath = Path.Combine(basePath, "Data");
+    // Everything a run reads or writes is in data/, beside src/.
+    var dataPath = Path.Combine(basePath, "data");
 
     // The staging step, FlowthruCoverage-style: before the hosted flows are
     // even registered, make sure their inputs exist. For this example the
@@ -86,7 +87,7 @@ public static class Program
     // an IConfiguration must exist. No file is required — drop an optional
     // appsettings.json next to the project to tune MemoryLimit and friends.
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(Path.Combine(basePath, "src", "WideTransformBenchmark"))
       .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
@@ -100,21 +101,25 @@ public static class Program
     services.AddFlowthru(flowthru =>
     {
       flowthru.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      // Step caching is on for hosted runs: a second one skips every step
+      // whose inputs and outputs are unchanged. The measured runs don't go
+      // through this host (see BenchmarkRunner), so they never use this cache.
+      flowthru.UseCacheStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json")
+      );
+      flowthru.UseRecordedMetadataStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog<Catalog>();
 
       // Registers the embedded engine and the hermetic pre-flight check that
       // binds the optimize pass's SQL against the declared Schemas.
       flowthru.UseDuckDb();
 
-      // Deliberately NO UseCacheStorage() anywhere in this project: with no
-      // cache manifest there is no cache plan, so hosted runs execute every
-      // step every time — the same guarantee the harness relies on for its
-      // measured runs. Adding caching here would make a second hosted run
-      // serve benchmark outputs without executing the transforms.
-
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         // One merged diagram (rather than per-flow) — the shared raw items
         // feeding both transform paths are the picture worth drawing here.
@@ -155,7 +160,7 @@ public static class Program
   private static async Task<int> RunBenchmarkAsync(string basePath)
   {
     var sizes = BenchmarkRunner.ResolveSizes();
-    var dataPath = Path.Combine(basePath, "Data");
+    var dataPath = Path.Combine(basePath, "data");
     var catalog = new Catalog().WithBindingContext(
       new BindingContext().WithRoot(LocalRoot.Data, dataPath)
     );
@@ -200,10 +205,10 @@ public static class Program
     }
     Console.WriteLine("──────────────────────────────────────────────────────────────────────────");
     Console.WriteLine(
-      $"  Report:  {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_report.md")}"
+      $"  Report:  {Path.Combine(dataPath, "04_Reporting", "benchmark_report.md")}"
     );
     Console.WriteLine(
-      $"  Summary: {Path.Combine(dataPath, "_04_Reporting", "Datasets", "benchmark_summary.csv")}"
+      $"  Summary: {Path.Combine(dataPath, "04_Reporting", "benchmark_summary.csv")}"
     );
     Console.WriteLine();
   }
