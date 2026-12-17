@@ -153,6 +153,23 @@
   </ItemGroup>
 
   <!--
+    Earlier versions copied the project's .venv/**/*.py into the output
+    .venv. They are no longer copied, so IncrementalClean would delete them from that
+    environment as leftovers and break its packages, which uv wouldn't notice. Remove
+    the whole environment instead; the next run makes it again.
+  -->
+  <Target Name="RemoveVenvOfOlderBuild" BeforeTargets="IncrementalClean">
+    <ReadLinesFromFile File="$(IntermediateOutputPath)$(CleanFile)">
+      <Output TaskParameter="Lines" ItemName="_FlowthruPriorWrite" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_FlowthruPriorVenvWrite Include="@(_FlowthruPriorWrite)"
+                               Condition="$([System.String]::Copy('%(Identity)').Replace('\', '/').Contains('/.venv/'))" />
+    </ItemGroup>
+    <RemoveDir Directories="$(OutDir).venv" Condition="'@(_FlowthruPriorVenvWrite->Count())' != '0'" />
+  </Target>
+
+  <!--
     Publish the .py files a build puts in the output directory, including the
     steps of referenced libraries, which CopyToPublishDirectory="Never" (above)
     leaves out.
