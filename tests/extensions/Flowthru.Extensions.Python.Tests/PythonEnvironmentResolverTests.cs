@@ -345,8 +345,8 @@ public class PythonEnvironmentResolverTests
     var dir = MakeUvProject("no-uv");
     MakeSyncedVenv(Path.Combine(dir, ".venv"));
 
-    var ex = Assert.Throws<InvalidOperationException>(() =>
-      PythonEnvironmentResolver.EnsureVenvViaUv(dir, "/definitely/not/a/real/uv/binary")
+    var ex = Assert.Throws<InvalidOperationException>(
+      () => PythonEnvironmentResolver.EnsureVenvViaUv(dir, "/definitely/not/a/real/uv/binary")
     );
 
     Assert.That(ex!.Message, Does.Contain("Install uv").And.Contain("VenvPath"));
@@ -463,10 +463,7 @@ public class PythonEnvironmentResolverTests
 
       var result = PythonEnvironmentResolver.EnsureVenvViaUv(venv.TempProjectDir);
 
-      Assert.That(
-        Directory.GetFiles(result!, "six.py", SearchOption.AllDirectories),
-        Is.Not.Empty
-      );
+      Assert.That(Directory.GetFiles(result!, "six.py", SearchOption.AllDirectories), Is.Not.Empty);
     }
     finally
     {

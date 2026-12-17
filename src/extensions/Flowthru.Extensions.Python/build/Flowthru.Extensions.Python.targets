@@ -298,4 +298,37 @@
       Importance="high" />
   </Target>
 
+  <!--
+    Opt-in self-contained Python.
+
+    With FlowthruBundlePython=true, dotnet publish puts a standalone Python with the
+    packages in uv.lock in the publish directory, under flowthru-python/. The published
+    app runs on it and needs neither Python nor uv. Needs uv and a .python-version at
+    publish time; the platform is the one being published for (dotnet publish -r).
+  -->
+  <PropertyGroup>
+    <!-- In this repo the extension builds to dist/; in a NuGet package it sits in lib/. -->
+    <_FlowthruPythonBundleDll>$(MSBuildThisFileDirectory)..\lib\net10.0\Flowthru.Extensions.Python.dll</_FlowthruPythonBundleDll>
+    <_FlowthruPythonBundleDll Condition="'$(RepoRoot)' != '' AND Exists('$(MSBuildThisFileDirectory)..\Flowthru.Extensions.Python.csproj')">$(RepoRoot)dist\src\extensions\Flowthru.Extensions.Python\$(Configuration)\net10.0\Flowthru.Extensions.Python.dll</_FlowthruPythonBundleDll>
+  </PropertyGroup>
+
+  <UsingTask TaskName="Flowthru.Extensions.Python.Build.PythonBundleTask"
+             AssemblyFile="$(_FlowthruPythonBundleDll)"
+             TaskFactory="TaskHostFactory" />
+
+  <Target Name="BundlePython"
+          AfterTargets="CopyFilesToPublishDirectory"
+          Condition="'$(FlowthruBundlePython)' == 'true'">
+    <PropertyGroup>
+      <FlowthruUvPath Condition="'$(FlowthruUvPath)' == ''">uv</FlowthruUvPath>
+      <_FlowthruBundleRid>$(RuntimeIdentifier)</_FlowthruBundleRid>
+      <_FlowthruBundleRid Condition="'$(_FlowthruBundleRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_FlowthruBundleRid>
+    </PropertyGroup>
+    <PythonBundleTask ProjectDirectory="$(MSBuildProjectDirectory)"
+                      PublishDirectory="$([System.IO.Path]::GetFullPath('$(PublishDir)', '$(MSBuildProjectDirectory)'))"
+                      RuntimeIdentifier="$(_FlowthruBundleRid)"
+                      HostRuntimeIdentifier="$(NETCoreSdkPortableRuntimeIdentifier)"
+                      UvPath="$(FlowthruUvPath)" />
+  </Target>
+
 </Project>

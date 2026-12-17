@@ -25,9 +25,8 @@ internal static class PythonEnvironmentResolver
   // them uv's retries; a long-running host still recovers.
   private static readonly TimeSpan _failureMemory = TimeSpan.FromSeconds(30);
 
-  private static readonly ConcurrentDictionary<string, ProjectEnvironment> _environments = new(
-    StringComparer.Ordinal
-  );
+  private static readonly ConcurrentDictionary<string, ProjectEnvironment> _environments =
+    new(StringComparer.Ordinal);
 
   /// <summary>
   /// Resolves the Python executable path for subprocess execution.
@@ -46,11 +45,20 @@ internal static class PythonEnvironmentResolver
       {
         return exe;
       }
+    }
 
+    var bundle = Path.Combine(AppContext.BaseDirectory, PythonBundle.DirectoryName);
+    if (Directory.Exists(bundle))
+    {
+      return ResolveBundledPython(bundle);
+    }
+
+    if (!string.IsNullOrWhiteSpace(options.VenvPath))
+    {
       var uvVenvPath = EnsureVenvViaUv(options.VenvPath!, options.UvPath);
       if (uvVenvPath != null)
       {
-        exe = FindPythonExeInVenv(uvVenvPath);
+        var exe = FindPythonExeInVenv(uvVenvPath);
         if (exe != null)
         {
           return exe;
@@ -95,6 +103,21 @@ internal static class PythonEnvironmentResolver
   }
 
   // ── Internal helpers ─────────────────────────────────────────────────────────────────
+
+  /// <summary>
+  /// The interpreter of a published bundle. Its packages were fixed at publish
+  /// time, so there is nothing to sync.
+  /// </summary>
+  internal static string ResolveBundledPython(string bundle)
+  {
+    var exe = PythonBundle.Interpreter(bundle, OperatingSystem.IsWindows());
+    return File.Exists(exe)
+      ? exe
+      : throw new InvalidOperationException(
+        $"The Python published in '{bundle}' isn't for this operating system. "
+          + "Publish again with `dotnet publish -r` and this platform's runtime identifier."
+      );
+  }
 
   private static string? FindPythonExeInVenv(string venvPath)
   {

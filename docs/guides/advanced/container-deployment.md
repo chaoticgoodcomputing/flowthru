@@ -153,6 +153,41 @@ docker run \
   my-pipeline:latest
 ```
 
+### Python steps
+
+A pipeline with Python steps can carry its own Python, so the image needs neither Python nor `uv`. Set one property in the project:
+
+```xml
+<PropertyGroup>
+  <FlowthruBundlePython>true</FlowthruBundlePython>
+</PropertyGroup>
+```
+
+`dotnet publish` then puts a standalone Python, with exactly the packages in `uv.lock`, in `flowthru-python/` beside the app, and the app runs on it. `dotnet build` is unaffected. Publishing needs `uv`, and a `.python-version` file with a version such as `3.12`.
+
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+WORKDIR /src
+COPY . .
+RUN dotnet publish MyPipeline.csproj -c Release -r linux-x64 --self-contained -o /app \
+ && mv /app/flowthru-python /flowthru-python
+
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0
+WORKDIR /app
+# Python is hundreds of megabytes and rarely changes, so it gets its own layer.
+COPY --from=build /flowthru-python ./flowthru-python
+COPY --from=build /app .
+ENTRYPOINT ["./MyPipeline"]
+```
+
+- **Platform:** the bundle is for the runtime identifier you publish for, so `-r linux-arm64` works from an x64 machine. Packages that have no wheel for the target can only be bundled on that platform.
+- **Alpine:** `-r linux-musl-x64` works only if every package has a musl wheel. Some, such as scikit-learn 1.5, don't.
+- **System libraries:** the base image must still have any a package loads, such as CUDA drivers.
+- **Read-only file systems:** Flowthru's recorded metadata, cache and lock files need a writable directory.
+
+Without the property, the published app runs `uv sync` when it starts, and stops with an error if the image has no `uv`.
+
 ## Inspecting Results
 
 `ExecutePipelineAsync` returns a `FlowResult` — a structured value object with `Success`, `ExecutionTime`, per-node `StepResults` (including individual timing, I/O counts, and exceptions), and an optional top-level `Exception`. Serialize it to structured output for your runtime's observability:

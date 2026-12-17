@@ -28,6 +28,7 @@ public sealed class PythonRuntimeOptions
   /// <para>
   /// If not set, resolved in order:
   /// <list type="number">
+  /// <item>The Python bundled by <c>FlowthruBundlePython</c> when the app was published</item>
   /// <item>Synced by <c>uv</c> in the output directory, when it has a <c>uv.lock</c></item>
   /// <item><c>VIRTUAL_ENV</c> environment variable</item>
   /// <item>None (uses system Python packages)</item>

@@ -212,6 +212,40 @@ public class PackagingRegressionTests
   }
 
   /// <summary>
+  /// With <c>FlowthruBundlePython</c> the publish directory carries its own
+  /// Python: it runs where there is no uv, from a directory it wasn't built in.
+  /// </summary>
+  [Test]
+  public async Task PythonExample_PublishedWithItsPython_RunsWithoutUv()
+  {
+    using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
+    sandbox.WriteNuGetConfig();
+    var copy = CopyExample("examples/starter/SpaceflightsPython", sandbox);
+    var built = Path.Combine(sandbox.Dir, "built");
+    var deployed = Path.Combine(sandbox.Dir, "deployed");
+
+    var publish = await sandbox.RunDotnetAsync(
+      $"publish src/{copy} -c Release -p:FlowthruBundlePython=true -o \"{built}\"",
+      copy
+    );
+    Assert.That(publish.ExitCode, Is.EqualTo(0), publish.StdOut + publish.StdErr);
+    Directory.Move(built, deployed);
+
+    var result = await sandbox.RunDotnetAsync(
+      $"\"{Path.Combine(deployed, "SpaceflightsPython.dll")}\"",
+      copy,
+      withoutUv: true
+    );
+
+    Assert.That(
+      result.ExitCode,
+      Is.EqualTo(0),
+      $"The published app failed.\nSandbox preserved at: {sandbox.Dir}\n\n"
+        + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
+    );
+  }
+
+  /// <summary>
   /// The template package ships each starter's committable files and nothing a
   /// run generated. The skill files injected at pack time are the one addition.
   /// </summary>
@@ -401,7 +435,11 @@ public class PackagingRegressionTests
       return stripped;
     }
 
-    public async Task<DotnetResult> RunDotnetAsync(string args, string directory = "")
+    public async Task<DotnetResult> RunDotnetAsync(
+      string args,
+      string directory = "",
+      bool withoutUv = false
+    )
     {
       var psi = new ProcessStartInfo
       {
@@ -422,6 +460,17 @@ public class PackagingRegressionTests
       if (directory != "SpaceflightsStagingSchema")
       {
         psi.Environment.Remove("ConnectionStrings__Spaceflights");
+      }
+
+      if (withoutUv)
+      {
+        var uv = OperatingSystem.IsWindows() ? "uv.exe" : "uv";
+        psi.Environment["PATH"] = string.Join(
+          Path.PathSeparator,
+          (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator)
+            .Where(d => !File.Exists(Path.Combine(d, uv)))
+        );
       }
 
       using var p =

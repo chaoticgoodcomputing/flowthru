@@ -82,3 +82,18 @@ def report_accuracy(predictions: pd.DataFrame, test_y: pd.DataFrame) -> dict:
 A key that matches neither fails the step, and so does leaving out a `required` property. A property
 that isn't `required` keeps its default when its key is missing. A record passed *into* a step is a
 `dict` keyed by property name: `options["TestSize"]`.
+
+## Python environment
+
+Declare packages in `pyproject.toml`, lock them with `uv lock`, and copy `pyproject.toml`,
+`uv.lock` and `.python-version` to the output directory. Each run starts with
+`uv sync --frozen --no-dev` there, which takes milliseconds when nothing changed:
+
+- The environment always has exactly what `uv.lock` names. A package installed by hand is
+  removed, and development dependencies are left out.
+- If `uv` is missing or the sync fails, the run stops at pre-flight and says why.
+- To manage the environment yourself, set `VenvPath` to it. Flowthru then uses it as it is.
+
+To deploy without Python or `uv`, set `FlowthruBundlePython` to `true` in the project.
+`dotnet publish` then puts a standalone Python with the locked packages beside the app. See
+[Deploying a Flow in a Container](https://github.com/chaoticgoodcomputing/flowthru/blob/main/docs/guides/advanced/container-deployment.md#python-steps).
