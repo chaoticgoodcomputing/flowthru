@@ -10,7 +10,7 @@ namespace SpaceflightsEnhanced.Flows.DataEvaluation.Steps;
 
 /// <summary>
 /// Evaluates the trained OLS regression model on test data and logs metrics.
-/// Uses Math.NET Numerics GoodnessOfFit.RSquared() matching sklearn's r2_score.
+/// Uses Math.NET Numerics GoodnessOfFit.CoefficientOfDetermination() matching sklearn's r2_score.
 /// </summary>
 [FlowthruStep]
 public static class EvaluateModelStep
@@ -38,10 +38,9 @@ public static class EvaluateModelStep
       var predictions = model.Predict(xTestData);
       var actualValues = yTestData.Select(t => (double)t.Price).ToArray();
 
-      // Calculate R² using Math.NET's GoodnessOfFit.RSquared
-      // This uses the same formula as sklearn's r2_score: 1 - (SS_res / SS_tot)
-      // Note: GoodnessOfFit.RSquared(modeledValues, observedValues)
-      var r2Score = GoodnessOfFit.RSquared(predictions, actualValues);
+      // The same formula as sklearn's r2_score: 1 - (SS_res / SS_tot). GoodnessOfFit.RSquared is
+      // the squared correlation instead, which hides a biased model.
+      var r2Score = GoodnessOfFit.CoefficientOfDetermination(predictions, actualValues);
 
       // Calculate Mean Absolute Error (MAE)
       var mae = predictions.Zip(actualValues, (pred, actual) => Math.Abs(pred - actual)).Average();
