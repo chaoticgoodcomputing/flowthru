@@ -96,8 +96,9 @@ public class PackagingRegressionTests
 
   /// <summary>
   /// An example is sealed: its directory, copied out of the repo as it stands
-  /// (no <c>dotnet new</c>), restores and runs. Only examples split into
-  /// <c>src/</c> and <c>data/</c> are held to it.
+  /// (no <c>dotnet new</c>), restores and runs. SpaceflightsStagingSchema uses
+  /// an empty database that <c>ConnectionStrings__Spaceflights</c> names, or
+  /// starts its own container.
   /// </summary>
   [TestCase("examples/advanced/FlowthruCoverage")]
   [TestCase("examples/advanced/MnistDistributed")]
@@ -338,6 +339,11 @@ public class PackagingRegressionTests
       psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
       // SimpleEffectsExample: the local clock instead of timeapi.io.
       psi.Environment["RemoteTime__Source"] = "SystemClock";
+      // SpaceflightsHybridCatalog reads a connection string of the same name.
+      if (directory != "SpaceflightsStagingSchema")
+      {
+        psi.Environment.Remove("ConnectionStrings__Spaceflights");
+      }
 
       using var p =
         Process.Start(psi) ?? throw new InvalidOperationException("Failed to start dotnet");
