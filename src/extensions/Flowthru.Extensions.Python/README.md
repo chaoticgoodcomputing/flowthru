@@ -68,3 +68,17 @@ def preprocess_companies(companies: pd.DataFrame) -> pd.DataFrame:
     companies["iata_approved"] = companies["iata_approved"] == "t"
     return companies
 ```
+
+A step whose output is a single record returns a `dict`. Its keys are the schema's `[SerializedLabel]`
+labels or its C# property names:
+
+```python
+@step(inputs=["PredictionSchema", "TargetLabelSchema"], outputs="AccuracyReportSchema")
+def report_accuracy(predictions: pd.DataFrame, test_y: pd.DataFrame) -> dict:
+    ...
+    return {"accuracy": accuracy, "total_samples": total}
+```
+
+A key that matches neither fails the step, and so does leaving out a `required` property. A property
+that isn't `required` keeps its default when its key is missing. A record passed *into* a step is a
+`dict` keyed by property name: `options["TestSize"]`.

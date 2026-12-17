@@ -900,7 +900,7 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
   internal static TOutput DecodeValue<TOutput>(string payload, Type type, string kind) =>
     kind switch
     {
-      "scalar" => (TOutput)JsonSerializer.Deserialize(payload, type)!,
+      "scalar" => (TOutput)RecordJson.Deserialize(payload, type)!,
       "bytes" => (TOutput)(object)File.ReadAllBytes(payload),
       "tabular" => DecodeTabular<TOutput>(payload, type),
       "multi" => DecodeMulti<TOutput>(payload, type),
