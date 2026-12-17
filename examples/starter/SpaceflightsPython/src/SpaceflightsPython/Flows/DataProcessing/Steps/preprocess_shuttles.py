@@ -1,26 +1,15 @@
 """Data preprocessing steps for shuttle data."""
 import logging
-import numpy as np
-import pandas as pd
+
+import polars as pl
 from flowthru import step
+from flowthru_schemas import frames
 
 logger = logging.getLogger(__name__)
 
 
-def _is_true(x: pd.Series) -> pd.Series:
-    """Convert 't'/'f' strings to boolean."""
-    return x == "t"
-
-
-def _parse_money(x: pd.Series) -> pd.Series:
-    """Parse money strings to floats (e.g., '$1,234.56' -> 1234.56)."""
-    x = x.str.replace("$", "").str.replace(",", "")
-    x = x.astype(float)
-    return x
-
-
-@step(inputs=["ShuttleSchema"], outputs=["PreprocessedShuttleSchema"], cacheable=True)
-def preprocess_shuttles(shuttles: pd.DataFrame) -> pd.DataFrame:
+@step(cacheable=True)
+def preprocess_shuttles(shuttles: frames.ShuttleSchema) -> frames.PreprocessedShuttleSchema:
     """Preprocesses the data for shuttles.
 
     Args:
@@ -29,38 +18,39 @@ def preprocess_shuttles(shuttles: pd.DataFrame) -> pd.DataFrame:
         Preprocessed data, with `price` converted to a float and `d_check_complete`,
         `moon_clearance_complete` converted to boolean.
     """
-    n_in = len(shuttles)
+    # An empty cell is a missing value. Any other text that isn't a number fails the cast.
+    # Naming each column (id=...) lets the type checker follow it through text functions.
+    cleaned = shuttles.with_columns(
+        id=pl.col("id").replace("", None),
+        company_id=pl.col("company_id").replace("", None),
+        engines=pl.col("engines").replace("", None),
+        passenger_capacity=pl.col("passenger_capacity").replace("", None),
+        crew=pl.col("crew").replace("", None),
+        price=pl.col("price").str.replace_all(r"[$,]", "").replace("", None),
+    )
+    parsed = cleaned.select(
+        pl.col("id").cast(pl.Int32),
+        "shuttle_type",
+        "engine_type",
+        pl.col("company_id").cast(pl.Int32),
+        pl.col("engines").cast(pl.Int32),
+        pl.col("passenger_capacity").cast(pl.Int32),
+        pl.col("crew").cast(pl.Int32),
+        pl.col("price").cast(pl.Float64),
+        pl.col("d_check_complete") == "t",
+        pl.col("moon_clearance_complete") == "t",
+    )
+    result = parsed.drop_nulls(
+        ["id", "company_id", "engines", "passenger_capacity", "crew", "price"]
+    )
 
-    # Convert id fields to int32 (matching C# Int32), handling empty strings
-    shuttles["id"] = shuttles["id"].replace("", np.nan).astype('Int32')
-    shuttles["company_id"] = shuttles["company_id"].replace("", np.nan).astype('Int32')
-
-    # Convert numeric fields to int32, handling empty strings
-    shuttles["engines"] = shuttles["engines"].replace("", np.nan).astype('Int32')
-    shuttles["passenger_capacity"] = shuttles["passenger_capacity"].replace("", np.nan).astype('Int32')
-    shuttles["crew"] = shuttles["crew"].replace("", np.nan).astype('Int32')
-
-    # Convert boolean fields
-    shuttles["d_check_complete"] = _is_true(shuttles["d_check_complete"])
-    shuttles["moon_clearance_complete"] = _is_true(shuttles["moon_clearance_complete"])
-
-    # Parse price strings (may contain empty strings)
-    shuttles["price"] = shuttles["price"].replace("", np.nan).str.replace("$", "").str.replace(",", "").astype(float)
-
-    # Filter out rows with missing required fields (matching C# behavior)
-    shuttles = shuttles.dropna(subset=["id", "company_id", "engines", "passenger_capacity", "crew", "price"]).copy()
-
-    # Convert nullable Int32 to int32 after filtering
-    for col in ("id", "company_id", "engines", "passenger_capacity", "crew"):
-        shuttles[col] = shuttles[col].astype('int32')
-
-    dropped = n_in - len(shuttles)
+    dropped = len(shuttles) - len(result)
     if dropped > 0:
         logger.warning(
             "Dropped %d/%d shuttle rows with invalid numeric/currency fields",
-            dropped, n_in,
+            dropped, len(shuttles),
         )
     else:
-        logger.info("Preprocessed %d shuttle rows", len(shuttles))
+        logger.info("Preprocessed %d shuttle rows", len(result))
 
-    return shuttles
+    return result

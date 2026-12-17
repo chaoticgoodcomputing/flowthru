@@ -15,10 +15,13 @@ from typing import Any, Callable, TypeVar
 # step's own signature.
 _Step = TypeVar("_Step", bound=Callable[..., Any])
 
+# Stands for an omitted argument. None can't: outputs=None means "no outputs".
+_FROM_ANNOTATIONS: Any = object()
+
 
 def step(
-    inputs: Any = None,
-    outputs: Any = None,
+    inputs: Any = _FROM_ANNOTATIONS,
+    outputs: Any = _FROM_ANNOTATIONS,
     services: Any = None,
     cacheable: bool = False,
 ) -> Callable[[_Step], _Step]:
@@ -29,7 +32,8 @@ def step(
     registration time:
 
     * ``__flowthru_inputs__`` — schema names for inputs (matched against
-      C# generic type parameters during pre-flight).
+      C# generic type parameters during pre-flight). ``None`` when omitted:
+      pre-flight then reads them from the function's annotations.
     * ``__flowthru_outputs__`` — schema names for outputs (same).
     * ``__flowthru_services__`` — fully-qualified class paths of services
       this step depends on (e.g., ``"Services.PyannoteDiarizer"``). The
@@ -46,9 +50,13 @@ def step(
         inputs: Single schema type or list of schema types for inputs.
                 For single-input steps: inputs=SchemaType or inputs=[SchemaType]
                 For multi-input steps: inputs=[Schema1, Schema2, ...]
+                Omit it when the parameters are annotated with
+                ``flowthru_schemas`` types, which already name the schemas.
         outputs: Single schema type or list of schema types for outputs.
                  For single-output steps: outputs=SchemaType or outputs=[SchemaType]
                  For multi-output steps: outputs=[Schema1, Schema2, ...]
+                 Omit it when the return type names the schemas; several
+                 outputs are written ``tuple[Schema1, Schema2]``.
         services: Optional list of service classes the step depends on.
                   Each entry should be a class reference (or fully-qualified
                   string). The decorator resolves each to a stable
@@ -68,18 +76,26 @@ def step(
         Decorated function with the metadata attributes above.
 
     Example:
-        With a service dependency:
+        With the schemas in the annotations:
 
             from flowthru import step
-            from flowthru_schemas.frames import NormalizedAudio, DiarizationSegmentSchema
+            from flowthru_schemas import frames
+
+            @step(cacheable=True)
+            def rate(companies: frames.CompanySchema) -> frames.RatedCompanySchema:
+                ...
+
+        With the schemas named, and a service dependency:
+
+            from flowthru import step
             from Services import PyannoteDiarizer
 
             @step(
-                inputs=[NormalizedAudio],
-                outputs=[DiarizationSegmentSchema],
+                inputs=["NormalizedAudio"],
+                outputs=["DiarizationSegmentSchema"],
                 services=[PyannoteDiarizer],
             )
-            def diarize(clips, diarizer):
+            def diarize(clips):
                 ...
 
     Notes:
@@ -90,7 +106,9 @@ def step(
           inspector on the C# side (see ``python.RegisterService(...)``).
     """
     # Normalize inputs to list
-    if inputs is None:
+    if inputs is _FROM_ANNOTATIONS:
+        input_list = None
+    elif inputs is None:
         input_list = []
     elif isinstance(inputs, list):
         input_list = inputs
@@ -98,7 +116,9 @@ def step(
         input_list = [inputs]
 
     # Normalize outputs to list
-    if outputs is None:
+    if outputs is _FROM_ANNOTATIONS:
+        output_list = None
+    elif outputs is None:
         output_list = []
     elif isinstance(outputs, list):
         output_list = outputs
@@ -119,12 +139,8 @@ def step(
         """Inner decorator that attaches metadata to the function."""
         # Extract schema names from type objects
         # For Phase 4, we accept type references or strings
-        func.__flowthru_inputs__ = [
-            _extract_schema_name(schema) for schema in input_list
-        ]
-        func.__flowthru_outputs__ = [
-            _extract_schema_name(schema) for schema in output_list
-        ]
+        func.__flowthru_inputs__ = _extract_schema_names(input_list)
+        func.__flowthru_outputs__ = _extract_schema_names(output_list)
         func.__flowthru_services__ = list(service_paths)
         func.__flowthru_cacheable__ = bool(cacheable)
 
@@ -151,6 +167,10 @@ def _extract_service_path(service):
         f"@step(services=[...]) entries must be class references or strings; "
         f"got {service!r} ({type(service).__name__})."
     )
+
+
+def _extract_schema_names(schemas):
+    return None if schemas is None else [_extract_schema_name(s) for s in schemas]
 
 
 def _extract_schema_name(schema):

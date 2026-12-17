@@ -9,11 +9,11 @@ namespace Flowthru.Step.Python;
 /// hook (schema-name agreement check).
 /// </summary>
 /// <param name="Inputs">
-/// Schema names declared in <c>@step(inputs=[…])</c>. Order is significant —
+/// Schema names declared in <c>@step(inputs=[…])</c> or, without it, by the parameter annotations. Order is significant —
 /// position N corresponds to the N-th element of the C# input tuple.
 /// </param>
 /// <param name="Outputs">
-/// Schema names declared in <c>@step(outputs=[…])</c>. Order is significant.
+/// Schema names declared in <c>@step(outputs=[…])</c> or, without it, by the return annotation. Order is significant.
 /// </param>
 /// <param name="Services">
 /// Fully-qualified Python class paths declared in <c>@step(services=[…])</c>

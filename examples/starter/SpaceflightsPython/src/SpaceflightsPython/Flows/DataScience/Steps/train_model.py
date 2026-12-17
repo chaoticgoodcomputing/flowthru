@@ -1,19 +1,22 @@
 """Model training step using scikit-learn."""
 import logging
-import pandas as pd
-from sklearn.linear_model import LinearRegression
+
 from flowthru import step
+from flowthru_schemas import frames, records
+from sklearn.linear_model import LinearRegression
 
 logger = logging.getLogger(__name__)
 
 
-@step(inputs=["XValues", "YValues"], outputs="LinearRegressionModel")
-def train_model(X_train: pd.DataFrame, y_train: pd.DataFrame) -> dict:
+@step()
+def train_model(
+    X_train: frames.XValues, y_train: frames.YValues
+) -> records.LinearRegressionModel:
     """Trains the linear regression model.
 
     Args:
         X_train: Training data of independent features.
-        y_train: Training data for price (single-column DataFrame).
+        y_train: Training data for price (single column).
 
     Returns:
         Dictionary with model parameters (coefficients, intercept, feature_names).
@@ -24,13 +27,12 @@ def train_model(X_train: pd.DataFrame, y_train: pd.DataFrame) -> dict:
     )
 
     regressor = LinearRegression()
-    y_train_series = y_train.squeeze()
-    regressor.fit(X_train, y_train_series)
+    regressor.fit(X_train, y_train["price"])
 
-    result = {
+    result: records.LinearRegressionModel = {
         "Coefficients": regressor.coef_.tolist(),
         "Intercept": float(regressor.intercept_),
-        "FeatureNames": list(X_train.columns),
+        "FeatureNames": X_train.columns,
     }
     logger.info(
         "Training complete (intercept=%.2f, %d coefficients)",

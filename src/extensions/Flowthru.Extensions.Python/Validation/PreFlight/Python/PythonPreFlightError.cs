@@ -60,7 +60,7 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     /// <inheritdoc/>
     public override string Message =>
       $"Python step '{StepLabel}' {Side.ToString().ToLowerInvariant()} schema count: "
-      + $"C# expects {Expected}, decorator declares {Actual}.";
+      + $"C# expects {Expected}, the step declares {Actual}.";
 
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3007";
@@ -82,7 +82,7 @@ public abstract record PythonPreFlightError : IExtensionPreFlightError
     public override string Message =>
       $"Python step '{StepLabel}' {Side.ToString().ToLowerInvariant()} schema mismatch at "
       + $"position {Position + 1}: C# declares '{ExpectedName}', "
-      + $"decorator declares '{ActualName}'.";
+      + $"the step declares '{ActualName}'.";
 
     /// <inheritdoc/>
     public override string DiagnosticCode => "FTPY3008";

@@ -672,4 +672,95 @@ public class PythonStepFactoryGeneratorTests
     Assert.That(emitted, Does.Contain("public static class PythonSteps"));
     Assert.That(emitted, Does.Contain("namespace Flowthru.Extensions.Python.Generated"));
   }
+
+  // ── Schemas named by annotations ────────────────────────────────────────
+
+  private const string TwoSchemas = """
+    using Flowthru.Data.Schema;
+    namespace Sample;
+    [FlowthruSchema] public partial record Company { public required int Id { get; init; } }
+    [FlowthruSchema] public partial record Rated { public required int Id { get; init; } }
+    """;
+
+  private static GeneratorTestHarness.GeneratorRunResult RunOn(string python) =>
+    GeneratorTestHarness.Run(
+      new PythonStepFactoryGenerator(),
+      source: TwoSchemas,
+      additionalFiles: [new GeneratorTestHarness.InMemoryAdditionalText("Flows/Demo/s.py", python)],
+      assemblyName: "Sample",
+      extraReferences: typeof(FlowthruSchemaAttribute).Assembly
+    );
+
+  [TestCase("@step()\ndef rate(c: frames.Company) -> frames.Rated:")]
+  [TestCase("@step(cacheable=True)\ndef rate(c: Company) -> Rated:")]
+  [TestCase("@flowthru.step()\ndef rate(c: \"frames.Company\") -> 'frames.Rated':")]
+  [TestCase("@step(outputs=['Rated'])\ndef rate(c: frames.Company):")]
+  [TestCase("@step(cacheable=True, outputs=[\"Rated\"], inputs=[\"Company\"])\ndef rate(c):")]
+  [TestCase("@step()\ndef rate(\n    c: frames.Company,  # raw, (unrated\n    sep: str = \",)\",\n    *,\n    loud: bool = False,\n) -> frames.Rated:")]
+  public void SchemasAreReadFromAnnotations(string python)
+  {
+    var result = RunOn(python + "\n    return c\n");
+
+    Assert.That(result.Diagnostics, Is.Empty);
+    Assert.That(
+      result.GeneratedSources.Values.Single(),
+      Does.Contain(
+        "PythonStep<global::System.Collections.Generic.IEnumerable<global::Sample.Company>, "
+          + "global::System.Collections.Generic.IEnumerable<global::Sample.Rated>> Rate("
+      )
+    );
+  }
+
+  [Test]
+  public void AnnotatedTuple_IsSeveralOutputs()
+  {
+    var result = RunOn("@step()\ndef split(c: frames.Company) -> tuple[frames.Rated, bytes]:\n    ...\n");
+
+    Assert.That(result.Diagnostics, Is.Empty);
+    Assert.That(
+      result.GeneratedSources.Values.Single(),
+      Does.Contain("(global::System.Collections.Generic.IEnumerable<global::Sample.Rated>, byte[])> Split(")
+    );
+  }
+
+  [Test]
+  public void CacheableStepWithoutSchemaNames_IsStillRegistered()
+  {
+    var result = RunOn("@step(cacheable=True)\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n");
+
+    Assert.That(
+      result.GeneratedSources.Values.Single(),
+      Does.Contain("PythonStepCacheRegistry.Register(\"Flows.Demo.s\", \"rate\"")
+    );
+  }
+
+  [TestCase("inputs=[\"Rated\"], outputs=[\"Rated\"]", "parameter 'c'", "'Rated'", "'Company'")]
+  [TestCase("inputs=[\"Company\"], outputs=[\"Company\"]", "its return value", "'Company'", "'Rated'")]
+  public void DecoratorThatContradictsAnAnnotation_IsAnError(string arguments, params string[] expected)
+  {
+    var result = RunOn($"@step({arguments})\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n");
+
+    var error = result.Diagnostics.Where("FTPY2011").Single();
+    foreach (var part in expected)
+      Assert.That(error.GetMessage(), Does.Contain(part));
+  }
+
+  [Test]
+  public void AnnotationThatIsNotASchema_DoesNotContradictTheDecorator()
+  {
+    var result = RunOn(
+      "@step(inputs=[\"Company\"], outputs=[\"Rated\"])\ndef rate(c: pd.DataFrame) -> pd.DataFrame:\n    ...\n"
+    );
+
+    Assert.That(result.Diagnostics, Is.Empty);
+  }
+
+  [TestCase("def rate(c) -> frames.Rated:", "parameter 'c' has no type annotation")]
+  [TestCase("def rate(c: frames.Company):", "it has no return annotation")]
+  public void SchemaNamedNowhere_IsAnError(string signature, string expected)
+  {
+    var result = RunOn($"@step()\n{signature}\n    ...\n");
+
+    Assert.That(result.Diagnostics.Where("FTPY2012").Single().GetMessage(), Does.Contain(expected));
+  }
 }

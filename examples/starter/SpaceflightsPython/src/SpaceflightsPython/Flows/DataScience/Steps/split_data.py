@@ -1,23 +1,21 @@
 """Data splitting step for train/test split.
 
-Phase 9: parameters arrive as a singleton ``SplitDataOptions`` input
-marshalled from C# via the JSON scalar path. ``options`` is a dict
-with keys matching the C# record's property names (PascalCase).
+``options`` is a single C# record rather than a table, so it arrives as a
+dict whose keys are the record's property names (PascalCase).
 """
 import logging
-import pandas as pd
-from sklearn.model_selection import train_test_split
+
 from flowthru import step
+from flowthru_schemas import frames, records
+from sklearn.model_selection import train_test_split
 
 logger = logging.getLogger(__name__)
 
 
-@step(
-    inputs=["ModelInputTableSchema", "SplitDataOptions"],
-    outputs=["XValues", "XValues", "YValues", "YValues"],
-    cacheable=True,
-)
-def split_data(data: pd.DataFrame, options: dict) -> tuple:
+@step(cacheable=True)
+def split_data(
+    data: frames.ModelInputTableSchema, options: records.SplitDataOptions
+) -> tuple[frames.XValues, frames.XValues, frames.YValues, frames.YValues]:
     """Splits data into features and targets training and test sets.
 
     Args:
@@ -28,10 +26,11 @@ def split_data(data: pd.DataFrame, options: dict) -> tuple:
     """
     test_size = options["TestSize"]
     random_state = options["RandomState"]
-    features = options["Features"]
 
-    X = data[features]
-    y = data[["price"]]
+    X = data.select(options["Features"])
+    y = data.select("price")
+    # scikit-learn's results are untyped, and the feature columns come from configuration,
+    # so Flowthru checks these tables against XValues and YValues when the step returns.
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state
     )

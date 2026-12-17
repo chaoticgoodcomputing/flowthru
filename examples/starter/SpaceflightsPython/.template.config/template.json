@@ -55,7 +55,7 @@
         {
           "exclude": [
             ".venv/**/*",
-            "_generated/**/*",
+            "**/_generated/**",
             "**/__pycache__/**"
           ]
         }

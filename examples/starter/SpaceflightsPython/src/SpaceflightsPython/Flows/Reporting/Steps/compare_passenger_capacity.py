@@ -1,16 +1,18 @@
 """Passenger capacity comparison visualization steps."""
 import logging
-import pandas as pd
+
 import plotly.express as px
 import plotly.graph_objs as go
 import plotly.io as pio
+import polars as pl
 from flowthru import step
+from flowthru_schemas import frames
 
 logger = logging.getLogger(__name__)
 
 
-@step(inputs=["PreprocessedShuttleSchema"], outputs="CapacityPlotExpress")
-def compare_passenger_capacity_exp(preprocessed_shuttles: pd.DataFrame) -> str:
+@step()
+def compare_passenger_capacity_exp(preprocessed_shuttles: frames.PreprocessedShuttleSchema) -> str:
     """Create passenger capacity comparison using plotly.express.
     
     Args:
@@ -23,9 +25,9 @@ def compare_passenger_capacity_exp(preprocessed_shuttles: pd.DataFrame) -> str:
     
     # Group by shuttle type and calculate mean passenger capacity
     data_frame = (
-        preprocessed_shuttles.groupby(["shuttle_type"])
-        .mean(numeric_only=True)
-        .reset_index()
+        preprocessed_shuttles.group_by("shuttle_type")
+        .agg(pl.col("passenger_capacity").mean())
+        .sort("shuttle_type")
     )
     
     logger.info(f"[compare_passenger_capacity_exp] Grouped into {len(data_frame)} shuttle types")
@@ -48,8 +50,8 @@ def compare_passenger_capacity_exp(preprocessed_shuttles: pd.DataFrame) -> str:
     return pio.to_json(fig, pretty=True)
 
 
-@step(inputs=["PreprocessedShuttleSchema"], outputs="CapacityPlotGraphObj")
-def compare_passenger_capacity_go(preprocessed_shuttles: pd.DataFrame) -> str:
+@step()
+def compare_passenger_capacity_go(preprocessed_shuttles: frames.PreprocessedShuttleSchema) -> str:
     """Create passenger capacity comparison using plotly.graph_objects.
     
     Args:
@@ -62,9 +64,9 @@ def compare_passenger_capacity_go(preprocessed_shuttles: pd.DataFrame) -> str:
     
     # Group by shuttle type and calculate mean passenger capacity
     data_frame = (
-        preprocessed_shuttles.groupby(["shuttle_type"])
-        .mean(numeric_only=True)
-        .reset_index()
+        preprocessed_shuttles.group_by("shuttle_type")
+        .agg(pl.col("passenger_capacity").mean())
+        .sort("shuttle_type")
     )
     
     logger.info(f"[compare_passenger_capacity_go] Grouped into {len(data_frame)} shuttle types")

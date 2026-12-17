@@ -287,8 +287,17 @@ def _handle_validate(msg: dict) -> dict:
                     "Decorate the function with @flowthru.step(inputs=[...], outputs=[...])."
                 ),
             }
-        inputs = list(getattr(func, "__flowthru_inputs__", []))
-        outputs = list(getattr(func, "__flowthru_outputs__", []))
+        inputs = func.__flowthru_inputs__
+        outputs = func.__flowthru_outputs__
+        if inputs is None or outputs is None:
+            try:
+                annotated_inputs, annotated_outputs = _annotated_schemas(
+                    func, inputs is None, outputs is None
+                )
+            except _UnreadableSignature as exc:
+                return {"status": "error", "message": f"{msg['module']}.{fn}: {exc}"}
+            inputs = annotated_inputs if inputs is None else inputs
+            outputs = annotated_outputs if outputs is None else outputs
         services = list(getattr(func, "__flowthru_services__", []))
         return {
             "status": "ok",
@@ -298,6 +307,64 @@ def _handle_validate(msg: dict) -> dict:
         }
     except Exception:
         return {"status": "error", "message": traceback.format_exc()}
+
+
+class _UnreadableSignature(Exception):
+    """A step leaves out its schema names and its annotations don't give them."""
+
+
+def _annotated_schemas(func, need_inputs: bool, need_outputs: bool):
+    """Schema names of a step's inputs and outputs, from its annotations.
+
+    PythonStepParser.cs reads the same names from the source at build time; keep
+    the two in step."""
+    try:
+        hints = typing.get_type_hints(func, include_extras=True)
+    except Exception as exc:
+        raise _UnreadableSignature(
+            f"its type annotations can't be evaluated ({exc}), so its schemas are unknown. "
+            "Import the types they use, or name the schemas with inputs= and outputs=."
+        ) from None
+
+    inputs, outputs = [], []
+    if need_inputs:
+        # A parameter with a default is the step's own, not a wired input.
+        for p in inspect.signature(func).parameters.values():
+            if p.default is not p.empty or p.kind not in (
+                p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD
+            ):
+                continue
+            if p.name not in hints:
+                raise _UnreadableSignature(
+                    f"parameter '{p.name}' has no type annotation, so its schema is unknown. "
+                    "Annotate it, or name the schemas with inputs=."
+                )
+            inputs.append(_annotated_schema(hints[p.name]))
+    if need_outputs:
+        if "return" not in hints:
+            raise _UnreadableSignature(
+                "it has no return annotation, so its output schemas are unknown. "
+                "Annotate it, or name the schemas with outputs=."
+            )
+        returned = hints["return"]
+        if typing.get_origin(returned) is tuple:
+            outputs = [_annotated_schema(t) for t in typing.get_args(returned)]
+        elif returned is not type(None):
+            outputs = [_annotated_schema(returned)]
+    return inputs, outputs
+
+
+def _annotated_schema(annotation) -> str:
+    # flowthru_schemas.frames.Foo is Annotated[pl.DataFrame, _Foo], or
+    # Annotated[pl.DataFrame, "Foo"] when its columns can't be typed.
+    for extra in getattr(annotation, "__metadata__", ()):
+        if isinstance(extra, str):
+            return extra
+        if getattr(extra, "__module__", "") == "flowthru_schemas.frames":
+            return extra.__name__[1:]
+    if isinstance(annotation, type) and not typing.get_args(annotation):
+        return annotation.__name__
+    return str(annotation)
 
 
 # ---------------------------------------------------------------------------

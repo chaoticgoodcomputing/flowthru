@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Flowthru.Step.Python.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -25,12 +24,15 @@ namespace Flowthru.Extensions.Python.SourceGenerators;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Decorator authoring grammar — both forms accepted:
+/// Decorator authoring grammar — all forms accepted:
 /// </para>
 /// <code>
 /// @step(inputs=[FeatureVectorSchema], outputs=[ModelWeightsSchema])
 /// @step(inputs=["FeatureVectorSchema"], outputs=["ModelWeightsSchema"])
 /// </code>
+/// <para>
+/// Names left out are read from the function's annotations.
+/// </para>
 /// <para>
 /// <strong>Generated factory shape:</strong>
 /// </para>
@@ -60,9 +62,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
   private static readonly DiagnosticDescriptor SchemaNotFound =
     new(
       id: "FTPY2007",
-      title: "Python decorator references unknown schema",
+      title: "Python step references unknown schema",
       // `{{X}}` escapes a literal `{X}` for string.Format — without the escape the formatter trips on `{X}` (X isn't a valid argument index), the substitution throws, and Roslyn surfaces the raw unformatted template so consumers see a literal `{0}` instead of the schema name. Reported by MagicAtlas in 0.18.2.
-      messageFormat: "Schema '{0}' referenced in @step decorator is not a [FlowthruSchema]-decorated type in the consuming compilation. Named-factory consumers (PythonSteps.{{X}}) will see a downstream compile error.",
+      messageFormat: "Schema '{0}' referenced by a Python step is not a [FlowthruSchema]-decorated type in the consuming compilation. Named-factory consumers (PythonSteps.{{X}}) will see a downstream compile error.",
       category: "Flowthru.Python",
       DiagnosticSeverity.Warning,
       isEnabledByDefault: true
@@ -100,6 +102,31 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       id: "FTPY2009",
       title: "Python step type argument contains a property type Arrow cannot marshal",
       messageFormat: "Type argument '{0}' on AddPythonStep contains property '{1}' of type '{2}', which the Python extension's Arrow marshaller cannot encode. Supported types: int, long, float, double, bool, string, DateTime, DateTimeOffset, TimeSpan, Guid, byte[], enum, list/array of any supported type, and their nullable variants.",
+      category: "Flowthru.Python",
+      DiagnosticSeverity.Error,
+      isEnabledByDefault: true
+    );
+
+  /// <summary>
+  /// The decorator's name is what pre-flight compares with C#, and the annotation is what
+  /// Pyrefly checks the body against, so a step that has both must agree with itself.
+  /// </summary>
+  private static readonly DiagnosticDescriptor SchemaDisagreesWithAnnotation =
+    new(
+      id: "FTPY2011",
+      title: "Python step's decorator and annotations name different schemas",
+      messageFormat: "@step on '{0}' names schema '{1}' for {2}, which is annotated with '{3}'. Remove the names from @step to use the annotations.",
+      category: "Flowthru.Python",
+      DiagnosticSeverity.Error,
+      isEnabledByDefault: true
+    );
+
+  /// <summary>Pre-flight would reject the step; this says so at build time.</summary>
+  private static readonly DiagnosticDescriptor SchemaUnnamed =
+    new(
+      id: "FTPY2012",
+      title: "Python step doesn't name its schemas",
+      messageFormat: "@step on '{0}' leaves out schema names, but {1}. Add the annotation, or name the schemas with inputs= and outputs=.",
       category: "Flowthru.Python",
       DiagnosticSeverity.Error,
       isEnabledByDefault: true
@@ -231,99 +258,60 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
 
   // ── Decorator parsing ─────────────────────────────────────────────────
 
-  /// <summary>
-  /// Parse every <c>@step(...)</c>-decorated function in <paramref name="content"/>.
-  /// A single <c>.py</c> file can host multiple decorators (MagicAtlas's
-  /// embed_oracle_text.py defines an <c>embed_default</c> and an
-  /// <c>embed_finetuned</c> in one module, for example) — the previous
-  /// implementation returned only the first match via <c>Regex.Match</c>
-  /// and silently dropped every subsequent decorator, which left those
-  /// steps uncacheable at runtime with no diagnostic.
-  /// </summary>
   private static IEnumerable<PythonStepInfo> ParsePythonSteps(string filePath, string content)
   {
-    // Match @step(inputs=..., outputs=...) with optional services=[...]
-    // and optional cacheable=True/False.
-    //
-    // Inputs/outputs accept three shapes, mirroring the Python
-    // decorator's runtime tolerance:
-    //   - bracketed list: outputs=["X", "Y"]
-    //   - bare string:    outputs="X"          (sugar for ["X"])
-    //   - None:           outputs=None         (no outputs)
-    //
-    // Whichever capture is non-empty is fed to ParseSchemaList, which
-    // accepts string literals, bare identifiers, and dotted forms.
-    // The bare-string sugar was supported by the Python @step decorator
-    // from day one but was previously absent from the C# regex —
-    // decorators using it (e.g. FlowthruCoverage's
-    // `outputs="CoverageHeatmap"`) silently never matched, so the
-    // generator emitted no factory/registration for those steps.
-    var decoratorPattern =
-      @"@step\s*\(\s*inputs\s*=\s*(?:(\[[^\]]*\])|(""[^""]+"")|None)"
-      + @"\s*,\s*outputs\s*=\s*(?:(\[[^\]]*\])|(""[^""]+"")|None)"
-      + @"(?:\s*,\s*services\s*=\s*\[[^\]]*\])?"
-      + @"(?:\s*,\s*cacheable\s*=\s*(True|False))?"
-      // Trailing comma before the closing paren is valid Python and
-      // common when decorators span multiple lines.
-      + @"\s*,?\s*\)";
-    var functionPattern = @"def\s+(\w+)\s*\(";
     var modulePath = DeriveModulePath(filePath);
-
-    foreach (Match decoratorMatch in Regex.Matches(content, decoratorPattern))
+    foreach (var step in PythonStepParser.Parse(content))
     {
-      // Each decorator's `def` is the FIRST `def` that follows the
-      // decorator's closing paren (not just its start), so we search
-      // from after the match's end. Searching from `decoratorMatch.Index`
-      // would re-attach a downstream decorator's def to an upstream
-      // decorator when both live in the same file.
-      var searchStart = decoratorMatch.Index + decoratorMatch.Length;
-      var functionMatch = Regex.Match(content.Substring(searchStart), functionPattern);
-      if (!functionMatch.Success)
-        continue;
-
-      var functionName = functionMatch.Groups[1].Value;
-      // Groups 1 + 2 → inputs (bracketed list or bare string). Group 3 + 4
-      // → outputs (same). Group 5 → cacheable. An empty capture means the
-      // other alternative matched, OR the value was `None` (no captures).
-      var inputsBracketed = decoratorMatch.Groups[1].Value;
-      var inputsBareString = decoratorMatch.Groups[2].Value;
-      var outputsBracketed = decoratorMatch.Groups[3].Value;
-      var outputsBareString = decoratorMatch.Groups[4].Value;
-      var cacheableRaw = decoratorMatch.Groups[5].Value;
-
-      var inputsRaw = !string.IsNullOrEmpty(inputsBracketed) ? inputsBracketed : inputsBareString;
-      var outputsRaw = !string.IsNullOrEmpty(outputsBracketed)
-        ? outputsBracketed
-        : outputsBareString;
-
-      // Both inputs and outputs collapse to an empty schema list when the
-      // captured text is empty — the only way that happens is the
-      // `inputs=None` / `outputs=None` branch of the regex's alternation
-      // (which captures nothing in either bracketed or bare-string group).
-      var inputs = ParseSchemaList(inputsRaw);
-      var outputs = ParseSchemaList(outputsRaw);
-      var cacheable = string.Equals(cacheableRaw, "True", StringComparison.Ordinal);
-
-      // Per-decorator Location so FTPY2007 (and any future per-decorator
-      // diagnostic) points the IDE at the exact @step(...) span, not the
-      // project root. Without this, a consumer with N broken decorators
-      // sees N project-level warnings with no file/line to navigate to.
-      var decoratorLocation = ComputeLocation(
+      // Per-decorator Location so a diagnostic points the IDE at the exact
+      // @step(...) span, not the project root.
+      var location = ComputeLocation(
         filePath,
         content,
-        decoratorMatch.Index,
-        decoratorMatch.Length
+        step.DecoratorStart,
+        step.DecoratorLength
       );
 
+      // A parameter with a default is the step's own, not a wired input.
+      var wired = step.Parameters.Where(p => !p.HasDefault).ToList();
+      string? unnamed = null;
+      if (step.Inputs is null && wired.FirstOrDefault(p => p.Schema is null) is { } bare)
+        unnamed = $"parameter '{bare.Name}' has no type annotation";
+      else if (step.Outputs is null && step.Returns is null)
+        unnamed = "it has no return annotation";
+
       yield return new PythonStepInfo(
-        functionName,
+        step.FunctionName,
         modulePath,
-        inputs,
-        outputs,
-        cacheable,
+        step.Inputs ?? wired.Select(p => p.Schema ?? "object").ToList(),
+        step.Outputs ?? step.Returns ?? new List<string>(),
+        step.Cacheable,
         filePath,
-        decoratorLocation
+        location,
+        unnamed,
+        FindDisagreements(step).ToList()
       );
+    }
+  }
+
+  /// <summary>Positions where the decorator and the annotations each name a schema.</summary>
+  private static IEnumerable<SchemaDisagreement> FindDisagreements(ParsedStep step)
+  {
+    if (step.Inputs is { } inputs)
+    {
+      foreach (var (named, parameter) in inputs.Zip(step.Parameters, (n, p) => (n, p)))
+      {
+        if (parameter.Schema is { } annotated && annotated != named)
+          yield return new SchemaDisagreement($"parameter '{parameter.Name}'", named, annotated);
+      }
+    }
+    if (step.Outputs is { } outputs && step.Returns is { } returns)
+    {
+      foreach (var (named, annotated) in outputs.Zip(returns, (n, r) => (n, r)))
+      {
+        if (annotated != named)
+          yield return new SchemaDisagreement("its return value", named, annotated);
+      }
     }
   }
 
@@ -374,41 +362,6 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
         new LinePosition(endLine, endColumn)
       )
     );
-  }
-
-  /// <summary>
-  /// Extract identifier or string-literal entries from the
-  /// bracket-delimited decorator argument. Accepts both
-  /// <c>["FeatureVectorSchema"]</c> and <c>[FeatureVectorSchema]</c>
-  /// forms; the resulting list contains schema names regardless of
-  /// authoring style.
-  /// </summary>
-  private static List<string> ParseSchemaList(string raw)
-  {
-    // Match either a quoted string or a bare identifier (incl. dotted).
-    var pattern = @"""([^""]+)""|([A-Za-z_][A-Za-z0-9_\.]*)";
-    var matches = Regex.Matches(raw, pattern);
-    var result = new List<string>();
-    foreach (Match m in matches)
-    {
-      if (m.Groups[1].Success)
-      {
-        var s = m.Groups[1].Value;
-        if (!string.IsNullOrWhiteSpace(s))
-          result.Add(s);
-      }
-      else if (m.Groups[2].Success)
-      {
-        var s = m.Groups[2].Value;
-        // Skip None and reserved-ish words.
-        if (s == "None" || s == "True" || s == "False")
-          continue;
-        // Take the rightmost segment so `Module.Schema` resolves to `Schema`.
-        var dotIdx = s.LastIndexOf('.');
-        result.Add(dotIdx < 0 ? s : s.Substring(dotIdx + 1));
-      }
-    }
-    return result;
   }
 
   private static string DeriveModulePath(string filePath)
@@ -598,6 +551,31 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     Dictionary<string, INamedTypeSymbol> schemaIndex
   )
   {
+    if (step.Unnamed is not null)
+    {
+      ctx.ReportDiagnostic(
+        Diagnostic.Create(SchemaUnnamed, step.DecoratorLocation, step.FunctionName, step.Unnamed)
+      );
+      return;
+    }
+    foreach (var d in step.Disagreements)
+    {
+      // Only a C# schema's name is a claim about schemas: 'DataFrame' or 'dict' isn't.
+      if (schemaIndex.ContainsKey(d.Annotated))
+      {
+        ctx.ReportDiagnostic(
+          Diagnostic.Create(
+            SchemaDisagreesWithAnnotation,
+            step.DecoratorLocation,
+            step.FunctionName,
+            d.Named,
+            d.Position,
+            d.Annotated
+          )
+        );
+      }
+    }
+
     var inputTypes = new List<string>();
     var anyMissing = false;
     foreach (var schemaName in step.Inputs)
@@ -1121,6 +1099,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     return false;
   }
 
+  /// <summary>A position the decorator names one way and the annotation another.</summary>
+  internal sealed record SchemaDisagreement(string Position, string Named, string Annotated);
+
   /// <summary>Information about a Python step parsed from source.</summary>
   internal sealed class PythonStepInfo
   {
@@ -1155,6 +1136,12 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     /// </summary>
     public Location DecoratorLocation { get; }
 
+    /// <summary>Why the step's schemas are unknown, or null when they are known.</summary>
+    public string? Unnamed { get; }
+
+    /// <summary>Where the decorator and an annotation differ, schema or not.</summary>
+    public List<SchemaDisagreement> Disagreements { get; }
+
     public PythonStepInfo(
       string functionName,
       string modulePath,
@@ -1162,7 +1149,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       List<string> outputs,
       bool cacheable,
       string pyFilePath,
-      Location? decoratorLocation = null
+      Location decoratorLocation,
+      string? unnamed,
+      List<SchemaDisagreement> disagreements
     )
     {
       FunctionName = functionName;
@@ -1171,7 +1160,9 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
       Outputs = outputs;
       Cacheable = cacheable;
       PyFilePath = pyFilePath;
-      DecoratorLocation = decoratorLocation ?? Location.None;
+      DecoratorLocation = decoratorLocation;
+      Unnamed = unnamed;
+      Disagreements = disagreements;
     }
   }
 }

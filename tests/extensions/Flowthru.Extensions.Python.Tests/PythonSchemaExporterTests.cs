@@ -119,7 +119,7 @@ public class PythonSchemaExporterTests
     var frames = PythonSchemaExporter.RenderFrames([typeof(AwkwardNames)], notices);
     var records = PythonSchemaExporter.RenderRecords([typeof(AwkwardNames)]);
 
-    Assert.That(frames, Does.Contain("AwkwardNames = pl.DataFrame\n"));
+    Assert.That(frames, Does.Contain("AwkwardNames = Annotated[pl.DataFrame, \"AwkwardNames\"]\n"));
     Assert.That(notices, Has.Count.EqualTo(1));
     Assert.That(records, Does.Contain("\"total price\": \"int\","));
   }

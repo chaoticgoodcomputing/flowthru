@@ -1,29 +1,16 @@
 """Data preprocessing steps for companies data."""
 import logging
-import numpy as np
-import pandas as pd
+
+import polars as pl
 from flowthru import step
+from flowthru_schemas import frames
 
 logger = logging.getLogger(__name__)
 
 
-def _is_true(x: pd.Series) -> pd.Series:
-    """Convert 't'/'f' strings to boolean."""
-    return x == "t"
-
-
-def _parse_percentage(x: pd.Series) -> pd.Series:
-    """Parse percentage strings to floats (e.g., '100%' -> 1.0)."""
-    x = x.str.replace("%", "")
-    # Convert empty strings to NaN so they can be handled as missing values
-    x = x.replace("", np.nan)
-    x = x.astype(float) / 100
-    return x
-
-
 # region docs:step-python-def
-@step(inputs=["CompanySchema"], outputs=["PreprocessedCompanySchema"], cacheable=True)
-def preprocess_companies(companies: pd.DataFrame) -> pd.DataFrame:
+@step(cacheable=True)
+def preprocess_companies(companies: frames.CompanySchema) -> frames.PreprocessedCompanySchema:
     # endregion
     """Preprocesses the data for companies.
 
@@ -33,22 +20,28 @@ def preprocess_companies(companies: pd.DataFrame) -> pd.DataFrame:
         Preprocessed data, with `company_rating` converted to a float and
         `iata_approved` converted to boolean.
     """
-    n_in = len(companies)
-    companies["id"] = companies["id"].astype('int32')
-    companies["iata_approved"] = _is_true(companies["iata_approved"])
-    companies["company_rating"] = _parse_percentage(companies["company_rating"])
-    companies["total_fleet_count"] = companies["total_fleet_count"].replace("", np.nan).astype(float)
+    # An empty cell is a missing value. Any other text that isn't a number fails the cast.
+    # Naming each column (company_rating=...) lets the type checker follow it through text functions.
+    cleaned = companies.with_columns(
+        company_rating=pl.col("company_rating").str.replace("%", "").replace("", None),
+        total_fleet_count=pl.col("total_fleet_count").replace("", None),
+    )
+    parsed = cleaned.select(
+        pl.col("id").cast(pl.Int32),
+        pl.col("company_rating").cast(pl.Float64) / 100,
+        pl.col("iata_approved") == "t",
+        "company_location",
+        pl.col("total_fleet_count").cast(pl.Float64),
+    )
+    result = parsed.drop_nulls("company_rating")
 
-    # Filter out rows with missing company_rating (matches C# behavior)
-    companies = companies.dropna(subset=["company_rating"])
-
-    dropped = n_in - len(companies)
+    dropped = len(companies) - len(result)
     if dropped > 0:
         logger.warning(
             "Dropped %d/%d company rows with invalid rating percentages",
-            dropped, n_in,
+            dropped, len(companies),
         )
     else:
-        logger.info("Preprocessed %d company rows", len(companies))
+        logger.info("Preprocessed %d company rows", len(result))
 
-    return companies
+    return result

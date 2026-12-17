@@ -9,7 +9,7 @@ This project:
 
 - Mirrors vanilla Spaceflights's Flow structure — same three Flows, Steps, Schemas, and Catalog.
 - Implements every Step in Python instead of C# — same `@step` decorator and `uv`-managed environment as IrisPython.
-- Adds a 3-way pandas merge in `create_model_input_table.py`, configuration-bound options in `split_data.py`, a confusion-matrix PNG export in `create_confusion_matrix.py`, and dual Plotly serializations in `compare_passenger_capacity.py`.
+- Adds a 3-way Polars join in `create_model_input_table.py`, configuration-bound options in `split_data.py`, a confusion-matrix PNG export in `create_confusion_matrix.py`, and dual Plotly serializations in `compare_passenger_capacity.py`.
 - Lands reports as PNG bytes and Plotly JSON in `data/08_Reporting/`.
 
 Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights) and [IrisPython](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/IrisPython). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
@@ -27,7 +27,7 @@ The confusion matrix PNG lands at [`data/08_Reporting/confusion_matrix.png`](./d
 
 ## Concepts
 
-- **[Multi-input Python Step](./src/SpaceflightsPython/Flows/DataProcessing/Steps/create_model_input_table.py):** the `@step(inputs=[...])` decorator accepts a list of Schema names. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) via a pandas `.merge()` chain — the multi-input shape extends IrisPython's single-input pattern.
+- **[Multi-input Python Step](./src/SpaceflightsPython/Flows/DataProcessing/Steps/create_model_input_table.py):** each parameter's annotation names the Schema it receives, using Python types the build generates from the C# Schemas. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) with Polars, and `dotnet build` checks its columns — the multi-input shape extends IrisPython's single-input pattern.
 - **[Options bound from configuration](./src/SpaceflightsPython/Flows/DataScience/Steps/split_data.py):** a Python Step can receive an Options Schema whose values come from `appsettings.json` rather than from an upstream Step. `split_data` consumes [`SplitDataOptions`](./src/SpaceflightsPython/Flows/DataScience/Schemas/SplitDataOptions.cs); Python reads `TestSize`, `RandomState`, and `Features` as PascalCase dict keys, mirroring the C# property names.
 - **[PNG visualization output](./src/SpaceflightsPython/Flows/Reporting/Steps/create_confusion_matrix.py):** Python Steps can return raw `bytes` for image outputs. `create_confusion_matrix` renders a matplotlib heatmap to PNG bytes; Flowthru persists the result through a file-backed Catalog Item.
 - **[Plotly JSON serialization](./src/SpaceflightsPython/Flows/Reporting/Steps/compare_passenger_capacity.py):** the same file declares two sibling `@step` functions to demonstrate both Plotly authoring styles — `plotly.express` and `plotly.graph_objects` — each serializing to JSON via `pio.to_json()` for downstream rendering in JS dashboards or notebooks.

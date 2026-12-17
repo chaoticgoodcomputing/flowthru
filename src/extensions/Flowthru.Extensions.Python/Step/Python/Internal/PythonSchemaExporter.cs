@@ -94,7 +94,8 @@ internal static class PythonSchemaExporter
           $"{schema.Name}: column name(s) {string.Join(", ", unnamed)} can't be written as Python "
             + "attributes, so its columns aren't type-checked."
         );
-        sb.Append($"\n\n{schema.Name} = pl.DataFrame\n");
+        // The name is for Flowthru: a step may take its schema names from its annotations.
+        sb.Append($"\n\n{schema.Name} = Annotated[pl.DataFrame, \"{schema.Name}\"]\n");
         continue;
       }
 

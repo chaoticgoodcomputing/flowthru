@@ -107,7 +107,7 @@ a column renamed only in C# becomes a build error at its line in the `.py` file.
    from flowthru import step
    from flowthru_schemas import frames, records
 
-   @step(inputs=["CompanySchema", "FilterOptions"], outputs=["RatedCompanySchema"])
+   @step()
    def rate(companies: frames.CompanySchema, options: records.FilterOptions) -> frames.RatedCompanySchema:
        return companies.filter(pl.col("rating") >= options["MinimumRating"]).select("id", "rating")
    ```
@@ -117,12 +117,21 @@ a column renamed only in C# becomes a build error at its line in the `.py` file.
 still receive pandas, whose columns no type checker verifies. `records.X` is the `dict` a
 singleton Item arrives as.
 
+The annotations also name the Step's Schemas, so `@step` doesn't have to. Several outputs are
+written `tuple[frames.A, frames.B]`, and a parameter with a default isn't counted as an input.
+`inputs=` and `outputs=` still work, and are how a pandas Step names its Schemas. A Step that
+names a different Schema in each place fails the build (`FTPY2011`), as does one that names none
+(`FTPY2012`).
+
 Pyrefly's DataFrame support is experimental, so pin its version. As of 1.5.3:
 
 - `join` keeps its columns only with `on=`; with `left_on`/`right_on` or `maintain_order`, rename
   the key or sort afterwards instead. A table it loses track of fails at the typed return, so
   this shows up as an error, never as a silent pass.
 - A misspelled column inside `filter(pl.col(...))` isn't caught until the Step runs.
+- Text functions and `replace` hide a column's type, and the whole table's unless the result is
+  named: write `with_columns(price=pl.col("price").str.replace(...))`, then `cast` it in a second
+  call.
 - A `decimal` or list column stops it checking every column of that table. The build says which
   Schemas this affects.
 

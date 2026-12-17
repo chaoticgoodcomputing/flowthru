@@ -9,9 +9,9 @@ namespace SpaceflightsPython.Flows.DataScience.Schemas;
 /// and marshalled into Python as a JSON scalar (Phase 9 singleton path).
 /// </summary>
 /// <remarks>
-/// The record carries <c>[FlowthruSchema]</c> so the Python source
-/// generator can resolve the schema name referenced from the
-/// <c>@step(inputs=["SplitDataOptions"])</c> decorator. At runtime the
+/// The record carries <c>[FlowthruSchema]</c> so the build generates the
+/// <c>records.SplitDataOptions</c> type that <c>split_data</c> annotates
+/// its parameter with. At runtime the
 /// executor's <c>ClassifyType</c> returns <c>scalar</c> because the
 /// record is not <c>IEnumerable</c>; encoding then flows through the
 /// JSON path rather than Arrow IPC. Property names round-trip

@@ -8,11 +8,7 @@ from flowthru_schemas import frames
 logger = logging.getLogger(__name__)
 
 
-@step(
-    inputs=["PreprocessedShuttleSchema", "PreprocessedCompanySchema", "ReviewSchema"],
-    outputs=["ModelInputTableSchema"],
-    cacheable=True,
-)
+@step(cacheable=True)
 def create_model_input_table(
     shuttles: frames.PreprocessedShuttleSchema,
     companies: frames.PreprocessedCompanySchema,

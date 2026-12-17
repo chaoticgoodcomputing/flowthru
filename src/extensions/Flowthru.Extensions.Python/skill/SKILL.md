@@ -29,6 +29,7 @@ flowthru.UsePython(python =>
 {
   // Step modules are named from the project directory down: "Flows.DataScience.Steps.split_data".
   python.ModuleSearchPaths.Add(projectPath);
+  // The build output also has flowthru_schemas, the Python types of the C# schemas.
   python.ModuleSearchPaths.Add(outputPath);
   python.VenvPath = outputPath;
 });
@@ -56,12 +57,12 @@ pipeline.AddPythonStep(
 _(source: [`SpaceflightsPython/DataProcessingFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/src/SpaceflightsPython/Flows/DataProcessing/DataProcessingFlow.cs))_
 <!-- flowthru:snippet:docs:step-python-wire:end -->
 
-The Python side declares its input/output schemas on the `@step` decorator — the names must match the Catalog Items wired on the C# side, and the pre-flight check verifies it. The body is ordinary `pandas`:
+The Python side names its input/output schemas in its annotations, with types the build generates from the C# schemas (`FlowthruPythonTypeCheck`) — they must match the Catalog Items wired on the C# side, and the pre-flight check verifies it. These Steps receive Polars; a `pandas` Step names its schemas on the decorator instead, as `@step(inputs=["CompanySchema"], outputs=["PreprocessedCompanySchema"])`:
 
 <!-- flowthru:snippet:docs:step-python-def:start -->
 ```python
-@step(inputs=["CompanySchema"], outputs=["PreprocessedCompanySchema"], cacheable=True)
-def preprocess_companies(companies: pd.DataFrame) -> pd.DataFrame:
+@step(cacheable=True)
+def preprocess_companies(companies: frames.CompanySchema) -> frames.PreprocessedCompanySchema:
 ```
 _(source: [`SpaceflightsPython/preprocess_companies.py`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsPython/src/SpaceflightsPython/Flows/DataProcessing/Steps/preprocess_companies.py))_
 <!-- flowthru:snippet:docs:step-python-def:end -->

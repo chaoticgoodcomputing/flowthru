@@ -7,12 +7,13 @@ import numpy as np
 import pandas as pd
 import seaborn as sn
 from flowthru import step
+from flowthru_schemas import frames
 
 logger = logging.getLogger(__name__)
 
 
-@step(inputs=["ModelPredictions"], outputs="ConfusionMatrix")
-def create_confusion_matrix(predictions: pd.DataFrame) -> bytes:
+@step()
+def create_confusion_matrix(predictions: frames.ModelPredictions) -> bytes:
     """Create a confusion matrix from regression predictions binned into categories.
     
     Args:
@@ -26,9 +27,12 @@ def create_confusion_matrix(predictions: pd.DataFrame) -> bytes:
     # Use non-interactive backend for server/headless environments
     matplotlib.use('Agg')
     
+    # pandas from here on: binning and crosstab are its own, and seaborn plots its tables.
     # Define price bins (Low/Medium/High based on quartiles)
     logger.info("[create_confusion_matrix] Computing price quantiles for binning")
-    all_prices = pd.concat([predictions['Actual'], predictions['Predicted']])
+    actual = predictions['Actual'].to_pandas()
+    predicted = predictions['Predicted'].to_pandas()
+    all_prices = pd.concat([actual, predicted])
     q25, q75 = all_prices.quantile([0.25, 0.75])
     
     logger.info(f"[create_confusion_matrix] Bin thresholds: Low<{q25:.2f}, {q25:.2f}<=Medium<{q75:.2f}, High>={q75:.2f}")
@@ -42,8 +46,8 @@ def create_confusion_matrix(predictions: pd.DataFrame) -> bytes:
         )
     
     # Bin actual and predicted values
-    actuals_binned = bin_prices(predictions['Actual'])
-    predicted_binned = bin_prices(predictions['Predicted'])
+    actuals_binned = bin_prices(actual)
+    predicted_binned = bin_prices(predicted)
     
     logger.info(f"[create_confusion_matrix] Binned {len(actuals_binned)} predictions")
     logger.info(f"[create_confusion_matrix] Actual distribution: {actuals_binned.value_counts().to_dict()}")

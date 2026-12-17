@@ -40,6 +40,13 @@ public class PolarsStepIntegrationTests
     public required int Id { get; init; }
   }
 
+  [FlowthruSchema]
+  public partial record Spaced
+  {
+    [SerializedLabel("not an identifier")]
+    public required int Id { get; init; }
+  }
+
   private const string Steps = """
     import pandas as pd
     import polars as pl
@@ -90,6 +97,37 @@ public class PolarsStepIntegrationTests
         return rows.select(pl.lit(None, dtype=pl.Int32).alias("Id"))
     """;
 
+  private const string AnnotatedSteps = """
+    from __future__ import annotations
+    from typing import TYPE_CHECKING
+    import polars as pl
+    from flowthru import step
+    from flowthru_schemas import frames, records
+    from flowthru_schemas.frames import Row as Renamed
+    if TYPE_CHECKING:
+        from flowthru_schemas.frames import Wide
+
+    @step()
+    def many(a: Renamed, b: records.Row, c: frames.Spaced, sep: str = ",") -> tuple[frames.Row, bytes]:
+        return a, b""
+
+    @step(outputs=None)
+    def sink(a: frames.Row):
+        pass
+
+    @step()
+    def bare(a) -> frames.Row:
+        return a
+
+    @step()
+    def no_return(a: frames.Row):
+        return a
+
+    @step()
+    def unresolved(a: Wide) -> frames.Row:
+        return a
+    """;
+
   private HermeticVenv _venv = null!;
   private SubprocessPythonExecutor _executor = null!;
 
@@ -103,6 +141,18 @@ public class PolarsStepIntegrationTests
       "pyarrow>=18.0.0"
     );
     File.WriteAllText(Path.Combine(_venv.TempProjectDir, "polars_steps.py"), Steps);
+    File.WriteAllText(Path.Combine(_venv.TempProjectDir, "annotated_steps.py"), AnnotatedSteps);
+    var schemas = Directory.CreateDirectory(Path.Combine(_venv.TempProjectDir, "flowthru_schemas"));
+    Type[] types = [typeof(Row), typeof(Spaced), typeof(Wide)];
+    File.WriteAllText(Path.Combine(schemas.FullName, "__init__.py"), "");
+    File.WriteAllText(
+      Path.Combine(schemas.FullName, "frames.py"),
+      PythonSchemaExporter.RenderFrames(types, [])
+    );
+    File.WriteAllText(
+      Path.Combine(schemas.FullName, "records.py"),
+      PythonSchemaExporter.RenderRecords(types)
+    );
     _executor = new SubprocessPythonExecutor(
       Options.Create(
         new PythonRuntimeOptions
@@ -209,6 +259,38 @@ public class PolarsStepIntegrationTests
     Assert.That(result, Is.InstanceOf<EffResult<IEnumerable<Row>>.Failure>());
     var failure = (EffResult<IEnumerable<Row>>.Failure)result;
     Assert.That(failure.Error.Message, Does.Contain(expected));
+  }
+
+  [Test]
+  public async Task OmittedSchemaNames_ComeFromTheAnnotations()
+  {
+    var many = await Validate("many");
+    Assert.That(many.Inputs, Is.EqualTo(new[] { "Row", "Row", "Spaced" }));
+    Assert.That(many.Outputs, Is.EqualTo(new[] { "Row", "bytes" }));
+
+    var sink = await Validate("sink");
+    Assert.That(sink.Inputs, Is.EqualTo(new[] { "Row" }));
+    Assert.That(sink.Outputs, Is.Empty);
+  }
+
+  [TestCase("bare", "parameter 'a' has no type annotation")]
+  [TestCase("no_return", "it has no return annotation")]
+  [TestCase("unresolved", "name 'Wide' is not defined")]
+  public async Task SchemaNamedNowhere_FailsPreFlightSayingWhy(string function, string expected)
+  {
+    var result = await _executor.ValidateStep("annotated_steps", function).Run();
+    Assert.That(
+      ((EffResult<PythonStepMetadata>.Failure)result).Error.Message,
+      Does.Contain(expected)
+    );
+  }
+
+  private async Task<PythonStepMetadata> Validate(string function)
+  {
+    var result = await _executor.ValidateStep("annotated_steps", function).Run();
+    if (result is EffResult<PythonStepMetadata>.Failure failure)
+      Assert.Fail(failure.Error.Message);
+    return ((EffResult<PythonStepMetadata>.Success)result).Value;
   }
 
   private static Row[] Rows(params int[] ids) => ids.Select(id => new Row { Id = id }).ToArray();
