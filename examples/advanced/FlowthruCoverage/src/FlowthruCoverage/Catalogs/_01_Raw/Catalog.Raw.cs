@@ -4,6 +4,7 @@ using Flowthru.Data.Catalog;
 using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Flows.Reporting.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif
@@ -52,6 +53,7 @@ public partial class Catalog
 
   private static readonly Regex Sha1 = new("^[0-9a-f]{40}$", RegexOptions.Compiled);
   private static readonly Regex Sha256 = new("^[0-9a-f]{64}$", RegexOptions.Compiled);
+  private static readonly Regex TemplateToken = new("{{(.*?)}}", RegexOptions.Compiled);
 
   /// <summary>
   /// The staged record: overlay or single run, the staged tree, the reference
@@ -528,6 +530,15 @@ public partial class Catalog
     Declare(
       Item.Of<string>("UnitCoverageReportTemplate")
         .CheckConformsToSchema()
+        // The step leaves a token it doesn't know as it is, so a misspelt one
+        // would be published in the report.
+        .Check(
+          condition: t =>
+            TemplateToken
+              .Matches(t)
+              .All(m => BuildUnitCoverageReportStep.SupportedTokens.Contains(m.Groups[1].Value)),
+          label: "every token should be one the report step fills"
+        )
         .Bind(b => b.Text().OnLocal(Roots.Templates).At("unit_coverage_report.md"))
     );
 
@@ -1314,6 +1325,21 @@ public partial class Catalog
     [JsonFixture("Fixtures/contract/src_inventory/duplicate_path.json")]
     [Fails(label: "repo paths should be unique")]
     public void DuplicatePath_Fails() { }
+  }
+
+  [FUnitItemTests(nameof(UnitCoverageReportTemplate))]
+  public class UnitCoverageReportTemplateTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void SupportedTokens_Pass() =>
+      Assert.That(EvaluateValue("{{report_header}} at {{threshold_pct}}%").Failures, Is.Empty);
+
+    [FUnitItemTest]
+    public void MisspeltToken_Fails() =>
+      Assert.That(
+        EvaluateValue("{{report_header}} at {{treshold_pct}}%")
+          .Failed(label: "every token should be one the report step fills")
+      );
   }
 #endif
 }

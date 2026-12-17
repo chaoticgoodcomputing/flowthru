@@ -1,5 +1,8 @@
 using Flowthru.Data.Catalog;
 using FlowthruCoverage.Flows.Reporting.Steps;
+#if FUNIT_ENABLED
+using Flowthru.Step.Testing;
+#endif
 
 namespace FlowthruCoverage.Catalogs;
 
@@ -31,8 +34,30 @@ public partial class Catalog : CatalogAbstract
   public IItem<BuildUnitCoverageReportStep.Options> UnitCoverageReportOptions =>
     Declare(
       Item.Of<BuildUnitCoverageReportStep.Options>("UnitCoverageReportOptions")
+        .Check(
+          condition: o => o.UnitThreshold is > 0 and <= 1,
+          label: "unit threshold should be a fraction, not a percent"
+        )
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:UnitCoverageReportOptions")
         )
     );
+
+#if FUNIT_ENABLED
+  [FUnitItemTests(nameof(UnitCoverageReportOptions))]
+  public class UnitCoverageReportOptionsTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void Defaults_PassEveryRule() =>
+      Assert.That(EvaluateValue(new BuildUnitCoverageReportStep.Options()).Failures, Is.Empty);
+
+    /// <summary>80 for 80% would put every library below the threshold.</summary>
+    [FUnitItemTest]
+    public void ThresholdAsAPercent_Fails() =>
+      Assert.That(
+        EvaluateValue(new BuildUnitCoverageReportStep.Options { UnitThreshold = 80 })
+          .Failed(label: "unit threshold should be a fraction, not a percent")
+      );
+  }
+#endif
 }

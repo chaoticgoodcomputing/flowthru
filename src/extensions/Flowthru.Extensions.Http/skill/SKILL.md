@@ -55,6 +55,25 @@ public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
   Declare(
     Item.Of<IEnumerable<RetailTransactionSchema>>("RetailTransactionsRaw")
       .CheckConformsToSchema()
+      .CheckEach(
+        condition: t => int.TryParse(t.Quantity, CultureInfo.InvariantCulture, out _),
+        label: "quantity should be a whole number"
+      )
+      .CheckEach(
+        condition: t => DateTime.TryParse(t.InvoiceDate, CultureInfo.InvariantCulture, out _),
+        label: "invoice date should be a date"
+      )
+      .CheckEach(
+        condition: t => decimal.TryParse(t.UnitPrice, CultureInfo.InvariantCulture, out _),
+        label: "unit price should be a number"
+      )
+      // A quarter of the rows are guest sales, which have no customer.
+      .CheckEach(
+        condition: t =>
+          string.IsNullOrWhiteSpace(t.CustomerID)
+          || double.TryParse(t.CustomerID, CultureInfo.InvariantCulture, out _),
+        label: "customer id should be a number or blank"
+      )
       .Bind(b =>
         b.Csv()
           .OnHttp(

@@ -12,8 +12,6 @@ namespace RetailDataMultipipeline.Catalogs._02_Intermediate.Schemas;
 /// <item><c>Quantity</c> is <c>int</c> and can be negative — negative quantities represent returns.</item>
 /// <item><c>CustomerId</c> is nullable — guest transactions have no customer identifier.</item>
 /// <item><c>Description</c> is nullable — a small number of rows have a blank description.</item>
-/// <item>CustomerID arrives in the raw CSV as <c>"17850.0"</c> (float string); the consolidation
-///   node casts via <c>double → int</c> to strip the spurious decimal.</item>
 /// </list>
 /// </remarks>
 [FlowthruSchema]

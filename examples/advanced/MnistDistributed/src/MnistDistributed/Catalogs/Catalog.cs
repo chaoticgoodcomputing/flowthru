@@ -3,8 +3,8 @@ using Flowthru.Data.Catalog;
 namespace MnistDistributed.Catalogs;
 
 /// <summary>
-/// Catalog for the MnistDistributed example. Two items only — the
-/// training config (singleton, configuration-bound) and the trained
-/// model (binary blob, on-disk file).
+/// Catalog for the MnistDistributed example. Three items: the
+/// training config (singleton, configuration-bound), and the trained
+/// model and the verification result (binary blobs, on-disk files).
 /// </summary>
 public partial class Catalog : CatalogAbstract { }

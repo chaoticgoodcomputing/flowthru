@@ -14,11 +14,11 @@ namespace RetailDataMultipipeline.Flows.DataIngestion.Steps;
 /// Parsing rules:
 /// <list type="bullet">
 /// <item><c>Quantity</c> — <c>int.Parse</c>; negative values represent returns.</item>
-/// <item><c>InvoiceDate</c> — parsed with <c>InvariantCulture</c> from
-///   <c>"yyyy-MM-dd HH:mm:ss"</c> format.</item>
+/// <item><c>InvoiceDate</c> — parsed with <c>InvariantCulture</c>,
+///   month first: <c>"12/1/2010 8:26"</c> is 1 December.</item>
 /// <item><c>UnitPrice</c> — <c>decimal.Parse</c> with <c>InvariantCulture</c>.</item>
-/// <item><c>CustomerId</c> — nullable; source encodes as <c>"17850.0"</c> (float string),
-///   so parsed as <c>double</c> then cast to <c>int</c>.</item>
+/// <item><c>CustomerId</c> — nullable; blank for guest sales. Parsed as <c>double</c> then
+///   cast to <c>int</c>, so a float string such as <c>"17850.0"</c> also reads.</item>
 /// <item><c>Description</c> — nullable; empty strings are stored as <c>null</c>.</item>
 /// </list>
 /// </remarks>

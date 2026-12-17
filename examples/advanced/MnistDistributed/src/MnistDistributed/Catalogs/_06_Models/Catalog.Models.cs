@@ -12,6 +12,7 @@ public partial class Catalog
   public IItem<byte[]> ModelWeights =>
     Declare(
       Item.Of<byte[]>("ModelWeights")
+        .Check(condition: IsPickle, label: "should be rank 0's pickled weights")
         .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("06_Models/model.pkl"))
     );
 
@@ -26,6 +27,14 @@ public partial class Catalog
   public IItem<byte[]> VerificationOutput =>
     Declare(
       Item.Of<byte[]>("VerificationOutput")
+        .Check(condition: IsPickle, label: "should be rank 0's pickled result")
         .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("06_Models/verification.pkl"))
     );
+
+  /// <summary>
+  /// Whether the bytes are framed like a pickle: a protocol marker, then a
+  /// final stop opcode. Every other rank returns empty bytes, so this fails if
+  /// one of those ever reaches the catalog. The content isn't unpickled.
+  /// </summary>
+  private static bool IsPickle(byte[] blob) => blob is [0x80, .., (byte)'.'];
 }

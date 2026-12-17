@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using RetailDataMultipipeline.Catalogs._03_Primary.Schemas;
 
 namespace RetailDataMultipipeline.Catalogs;
@@ -28,6 +29,26 @@ public class CountryShardCatalog : CatalogAbstract
   public IItem<IEnumerable<WeeklyDtuSchema>> WeeklyDtu =>
     Declare(
       Item.Of<IEnumerable<WeeklyDtuSchema>>($"WeeklyDtu_{Slugify(Country)}")
+        // Declared once, checked on every shard. A country in appsettings.json
+        // that matches no transaction gives an empty shard, not an error.
+        .Check(
+          condition: r => r.RowCount().MustBeGreaterThan(0),
+          label: "country should have transactions"
+        )
+        .CheckEach(
+          condition: w => w.Country == Country,
+          label: "every row should be for the shard's country"
+        )
+        .CheckEach(
+          condition: w =>
+            w.WeekStartDate.DayOfWeek == DayOfWeek.Monday
+            && w.WeekStartDate == w.WeekStartDate.Date,
+          label: "weeks should start on a Monday"
+        )
+        .CheckEach(
+          condition: w => w.UniqueCustomers <= w.TransactionCount,
+          label: "customers should not outnumber transactions"
+        )
         .Bind(b =>
           b.Parquet()
             .OnLocal(LocalRoot.Data)

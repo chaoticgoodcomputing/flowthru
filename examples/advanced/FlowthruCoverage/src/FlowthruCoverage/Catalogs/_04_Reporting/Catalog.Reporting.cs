@@ -18,6 +18,18 @@ public partial class Catalog
   public IItem<IEnumerable<PivotCoverageRow>> PivotCoverage =>
     Declare(
       Item.Of<IEnumerable<PivotCoverageRow>>("PivotCoverage")
+        // The heatmap keeps the highest of two cells in one place, so a
+        // duplicate would be hidden rather than drawn.
+        .Check(
+          condition: r => r.DuplicateValues(c => (c.TestProject, c.Library)).MustBe(0),
+          label: "each entry and library should have one cell"
+        )
+        // The colour scale draws -1 grey, for "not measured".
+        .CheckEach(
+          condition: c =>
+            c.IsGhost ? c.CoveragePercent == -1 : c.CoveragePercent is >= 0 and <= 100,
+          label: "only a ghost should have a percent outside 0 to 100"
+        )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.csv"))
     );
 
@@ -35,6 +47,15 @@ public partial class Catalog
   public IItem<IEnumerable<ProvenanceIcicleNode>> ProvenanceIcicleCoverage =>
     Declare(
       Item.Of<IEnumerable<ProvenanceIcicleNode>>("ProvenanceIcicleCoverage")
+        // Plotly draws only one of two nodes that share an id, without an error.
+        .Check(
+          condition: r => r.DuplicateValues(n => n.Id).MustBe(0),
+          label: "node ids should be unique"
+        )
+        .CheckEach(
+          condition: n => (n.ParentId.Length == 0) == (n.Level == "Project"),
+          label: "only a library should have no parent"
+        )
         .Bind(b =>
           b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/icicle_coverage_provenance.csv")
         )
@@ -197,6 +218,91 @@ public partial class Catalog
     [FUnitItemTest]
     public void LibraryTwice_Fails() =>
       Assert.That(Evaluate([Row(), Row()]).FailedOnly(label: "each library should be one row"));
+  }
+
+  [FUnitItemTests(nameof(PivotCoverage))]
+  public class PivotCoverageTests : FUnitCatalogContext
+  {
+    private static PivotCoverageRow Cell(string library = "Pkg") =>
+      new()
+      {
+        RunId = "lib",
+        Section = "Library Tests",
+        Subgroup = "Core",
+        SrcSubgroup = "Core",
+        SrcDependentCount = 0,
+        TestProject = "Pkg.Tests",
+        Library = library,
+        CoveredLines = 1,
+        TotalLines = 2,
+        CoveragePercent = 50,
+        IsGhost = false,
+        GhostReason = "",
+      };
+
+    private static PivotCoverageRow Ghost() =>
+      Cell("Dark") with
+      {
+        CoveredLines = 0,
+        TotalLines = 0,
+        CoveragePercent = -1,
+        IsGhost = true,
+        GhostReason = "not measured: no report instrumented this library",
+      };
+
+    [FUnitItemTest]
+    public void CellAndGhost_PassEveryRule() =>
+      Assert.That(Evaluate([Cell(), Ghost()]).Failures, Is.Empty);
+
+    [FUnitItemTest]
+    public void CellTwice_Fails() =>
+      Assert.That(
+        Evaluate([Cell(), Cell() with { CoveragePercent = 40 }])
+          .FailedOnly(label: "each entry and library should have one cell")
+      );
+
+    [FUnitItemTest]
+    public void MeasuredCellDrawnGrey_Fails() =>
+      Assert.That(
+        Evaluate([Cell() with { CoveragePercent = -1 }])
+          .FailedOnly(label: "only a ghost should have a percent outside 0 to 100")
+      );
+
+    [FUnitItemTest]
+    public void GhostDrawnAsZero_Fails() =>
+      Assert.That(
+        Evaluate([Ghost() with { CoveragePercent = 0 }])
+          .FailedOnly(label: "only a ghost should have a percent outside 0 to 100")
+      );
+  }
+
+  [FUnitItemTests(nameof(ProvenanceIcicleCoverage))]
+  public class ProvenanceIcicleCoverageTests : FUnitCatalogContext
+  {
+    /// <summary>A library, its file and the file's method, as the step builds them.</summary>
+    private static List<ProvenanceIcicleNode> Nodes()
+    {
+      LineFact[] facts = [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "Pkg.Tests")];
+      return BuildProvenanceIcicleStep
+        .Create()((facts, [BuildProvenanceIcicleStep.Tests.Library(facts)], []))
+        .ToList();
+    }
+
+    [FUnitItemTest]
+    public void BuiltTree_PassesEveryRule() => Assert.That(Evaluate(Nodes()).Failures, Is.Empty);
+
+    [FUnitItemTest]
+    public void NodeTwice_Fails() =>
+      Assert.That(
+        Evaluate(Nodes().Append(Nodes().Last())).FailedOnly(label: "node ids should be unique")
+      );
+
+    [FUnitItemTest]
+    public void FileWithoutAParent_Fails() =>
+      Assert.That(
+        Evaluate(Nodes().Select(n => n.Level == "File" ? n with { ParentId = "" } : n))
+          .FailedOnly(label: "only a library should have no parent")
+      );
   }
 #endif
 }
