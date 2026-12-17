@@ -19,5 +19,10 @@ public partial class Catalog
   /// Test dataset split from the model input table. Transient (memory only).
   /// </summary>
   public IItem<IEnumerable<TestData>> TestSplit =>
-    Declare(Item.Of<IEnumerable<TestData>>("XTest").Bind(b => b.Memory()));
+    Declare(
+      Item.Of<IEnumerable<TestData>>("XTest")
+        // EvaluateModel scores an empty test set as zero error, so an empty split would look perfect.
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .Bind(b => b.Memory())
+    );
 }

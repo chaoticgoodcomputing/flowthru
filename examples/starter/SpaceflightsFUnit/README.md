@@ -29,7 +29,7 @@ The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](
 - **[Options-bound Step testing](./src/SpaceflightsFUnit/Flows/DataScience/Steps/SplitDataStep.cs):** when a Step consumes a Catalog Item backed by `appsettings.json` configuration, the test constructs the options inline and passes them as part of the input tuple — the same shape FlowBuilder uses at runtime.
 - **[Pragmatic coverage for opaque outputs](./src/SpaceflightsFUnit/Flows/Reporting/Steps/GeneratePassengerCapacityChartStep.cs):** Reporting Steps that produce chart objects get thinner coverage (1–2 tests each), since their outputs aren't amenable to value assertions.
 - **[Item tests](./src/SpaceflightsFUnit/Catalogs/_01_Raw/Catalog.Raw.cs):** an `[FUnitItemTests(nameof(Companies))]` class nested in the Catalog binds the item to one fixture file per test (`[CsvFixture]`, `[JsonFixture]`) and declares each check's outcome by its label: `[Fails]`, `[Passes]`, `[Skips]`. A fixture that doesn't load fails its test, unless the test declares `[FailsToLoad]`.
-- **Fixtures in another format:** [`PreprocessedCompanies`](./src/SpaceflightsFUnit/Catalogs/_02_Intermediate/Catalog.Intermediate.cs) is stored as Parquet and tested with JSON fixtures, and [`Shuttles`](./src/SpaceflightsFUnit/Catalogs/_01_Raw/Catalog.Raw.cs) is stored as Excel and tested with a CSV fixture. Stacked fixture attributes run one test case per file.
+- **Fixtures in another format:** [`PreprocessedCompanies`](./src/SpaceflightsFUnit/Catalogs/_02_Intermediate/Catalog.Intermediate.cs) is stored as Parquet and tested with JSON fixtures, and [`Shuttles`](./src/SpaceflightsFUnit/Catalogs/_01_Raw/Catalog.Raw.cs) is stored as Excel and tested with CSV fixtures. Stacked fixture attributes run one test case per file.
 - **[Observations](./src/SpaceflightsFUnit/Catalogs/_02_Intermediate/Catalog.Intermediate.cs):** values an item records rather than passes or fails, asserted in a test body with `report.Observed<T>(label:)`.
 - **[In-memory item tests](./src/SpaceflightsFUnit/Catalogs/_07_ModelOutput/Catalog.ModelOutput.cs):** `[FUnitItemTest]` evaluates the checks against rows or a single value built in the test (`Evaluate`, `EvaluateValue`), for edge cases that aren't worth a fixture file.
 
@@ -132,13 +132,23 @@ SpaceflightsFUnit/
         │   │   │   ├── companies_malformed_rating.csv
         │   │   │   ├── companies_missing_iata_column.csv
         │   │   │   ├── companies_typical.csv
-        │   │   │   └── shuttles_duplicate_id.csv
+        │   │   │   ├── reviews_duplicate_shuttle.csv
+        │   │   │   ├── reviews_empty.csv
+        │   │   │   ├── reviews_malformed_score.csv
+        │   │   │   ├── reviews_typical.csv
+        │   │   │   ├── shuttles_duplicate_id.csv
+        │   │   │   ├── shuttles_malformed_price.csv
+        │   │   │   ├── shuttles_typical.csv
+        │   │   │   └── shuttles_unknown_flag.csv
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs
         │   │       ├── ReviewSchema.cs
         │   │       └── ShuttleSchema.cs
         │   ├── ...
         │   └── _08_Reporting/
+        │       ├── Fixtures/
+        │       │   ├── shuttle_capacity_report_duplicate_type.json
+        │       │   └── shuttle_capacity_report_typical.json
         │       └── Schemas/
         │           └── ShuttleCapacityReport.cs
         └── Flows/

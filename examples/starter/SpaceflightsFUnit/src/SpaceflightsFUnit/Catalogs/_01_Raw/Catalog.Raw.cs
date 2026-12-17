@@ -12,6 +12,7 @@ namespace SpaceflightsFUnit.Catalogs;
 public partial class Catalog
 {
   private static readonly Regex Percent = new(@"^\d{1,3}%$", RegexOptions.Compiled);
+  private static readonly Regex Dollars = new(@"^\$[\d,]+(\.\d+)?$", RegexOptions.Compiled);
 
   /// <summary>Raw company records.</summary>
   /// <remarks>
@@ -101,6 +102,16 @@ public partial class Catalog
         .ReadOnly()
         .CheckConformsToSchema()
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .CheckEach(
+          condition: r =>
+            r.ReviewScoresRating.Length == 0 || decimal.TryParse(r.ReviewScoresRating, out _),
+          label: "review score should be a number or blank"
+        )
+        // The join gives a shuttle one model input row per review.
+        .Check(
+          condition: r => r.DuplicateValues(review => review.ShuttleId).MustBe(0),
+          label: "shuttle ids should be unique"
+        )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
@@ -113,6 +124,16 @@ public partial class Catalog
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
+        )
+        .CheckEach(
+          condition: s => Dollars.IsMatch(s.Price),
+          label: "price should be a dollar amount"
+        )
+        // Preprocessing reads anything but "t" as incomplete.
+        .CheckEach(
+          condition: s =>
+            (s.DCheckComplete is "t" or "f") && (s.MoonClearanceComplete is "t" or "f"),
+          label: "completion flags should be t or f"
         )
         .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
@@ -213,9 +234,39 @@ public partial class Catalog
   [FUnitItemTests(nameof(Shuttles))]
   public class ShuttlesTests : FUnitCatalogContext
   {
+    [CsvFixture("Fixtures/shuttles_typical.csv")]
+    public void Typical_PassesEveryCheck() { }
+
     [CsvFixture("Fixtures/shuttles_duplicate_id.csv")]
     [Fails(label: "ids should be unique")]
     public void DuplicateId_FailsUniqueness() { }
+
+    [CsvFixture("Fixtures/shuttles_malformed_price.csv")]
+    [Fails(label: "price should be a dollar amount")]
+    public void MalformedPrice_FailsDollarCheck() { }
+
+    [CsvFixture("Fixtures/shuttles_unknown_flag.csv")]
+    [Fails(label: "completion flags should be t or f")]
+    public void UnknownFlag_FailsFlagCheck() { }
+  }
+
+  [FUnitItemTests(nameof(Reviews))]
+  public class ReviewsTests : FUnitCatalogContext
+  {
+    [CsvFixture("Fixtures/reviews_typical.csv")]
+    public void Typical_PassesEveryCheck() { }
+
+    [CsvFixture("Fixtures/reviews_empty.csv")]
+    [Fails(label: "should not be empty")]
+    public void NoRows_FailsNotEmpty() { }
+
+    [CsvFixture("Fixtures/reviews_malformed_score.csv")]
+    [Fails(label: "review score should be a number or blank")]
+    public void MalformedScore_FailsNumberCheck() { }
+
+    [CsvFixture("Fixtures/reviews_duplicate_shuttle.csv")]
+    [Fails(label: "shuttle ids should be unique")]
+    public void DuplicateShuttle_FailsUniqueness() { }
   }
 #endif
 }

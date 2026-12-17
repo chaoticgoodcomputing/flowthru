@@ -10,6 +10,14 @@ public partial class Catalog
   public IItem<CrossValidationResults> CrossValidationResults =>
     Declare(
       Item.Of<CrossValidationResults>("CrossValidationResults")
+        .Check(
+          condition: c => c.FoldMetrics.Count == c.NumFolds,
+          label: "every fold should have a result"
+        )
+        .Check(
+          condition: c => c.FoldMetrics.All(f => f.R2Score <= 1),
+          label: "fold r2 scores should be at most 1"
+        )
         .Bind(b =>
           b.Json().OnLocal(LocalRoot.Data).At("06_Reporting/cross_validation_results.json")
         )

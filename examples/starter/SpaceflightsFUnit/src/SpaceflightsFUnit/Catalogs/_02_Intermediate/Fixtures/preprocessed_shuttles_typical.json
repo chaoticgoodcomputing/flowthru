@@ -1,0 +1,24 @@
+[
+  {
+    "id": "45163",
+    "shuttle_type": "Type V5",
+    "company_id": "34618",
+    "engines": 2,
+    "passenger_capacity": 4,
+    "crew": 2,
+    "price": 1715.0,
+    "d_check_complete": false,
+    "moon_clearance_complete": false
+  },
+  {
+    "id": "49438",
+    "shuttle_type": "Type V2",
+    "company_id": "2859",
+    "engines": 0,
+    "passenger_capacity": 1,
+    "crew": 0,
+    "price": 3405.0,
+    "d_check_complete": true,
+    "moon_clearance_complete": false
+  }
+]

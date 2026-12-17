@@ -1,0 +1,4 @@
+id,shuttle_type,company_id,engines,passenger_capacity,crew,d_check_complete,moon_clearance_complete,price
+45163,Type V5,32413,2,4,2,f,f,"$1,715.0"
+49438,Type V2,14122,3,5,3,f,f,3405 credits
+4146,Type V2,26648,,2,1,t,f,$980.0

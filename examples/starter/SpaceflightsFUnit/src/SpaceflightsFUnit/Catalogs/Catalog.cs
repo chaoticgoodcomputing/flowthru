@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Step.Testing;
 using SpaceflightsFUnit.Flows.DataScience.Steps;
 using SpaceflightsFUnit.Flows.Reporting.Steps;
 
@@ -54,4 +55,42 @@ public partial class Catalog : CatalogAbstract
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
         )
     );
+
+#if FUNIT_ENABLED
+  [FUnitItemTests(nameof(ModelOptions))]
+  public class ModelOptionsTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void Typical_PassesEveryCheck() =>
+      Assert.That(
+        EvaluateValue(new SplitDataStep.ModelOptions { TestSize = 0.2 }).Failures,
+        Is.Empty
+      );
+
+    [FUnitItemTest]
+    public void WholeSetAsTest_FailsTestSizeCheck() =>
+      Assert.That(
+        EvaluateValue(new SplitDataStep.ModelOptions { TestSize = 1.0 })
+          .FailedOnly(label: "test size should be between 0 and 1")
+      );
+  }
+
+  [FUnitItemTests(nameof(ConfusionMatrixOptions))]
+  public class ConfusionMatrixOptionsTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void Typical_PassesEveryCheck() =>
+      Assert.That(
+        EvaluateValue(new CreateConfusionMatrixStep.Options { NumBins = 5 }).Failures,
+        Is.Empty
+      );
+
+    [FUnitItemTest]
+    public void OneBin_FailsBinCountCheck() =>
+      Assert.That(
+        EvaluateValue(new CreateConfusionMatrixStep.Options { NumBins = 1 })
+          .FailedOnly(label: "bin count should be at least 2")
+      );
+  }
+#endif
 }

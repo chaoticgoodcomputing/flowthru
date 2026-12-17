@@ -9,6 +9,11 @@ public partial class Catalog
   public IItem<IEnumerable<ModelInputSchema>> ModelInputTable =>
     Declare(
       Item.Of<IEnumerable<ModelInputSchema>>("ModelInputTable")
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .Check(
+          condition: r => r.DuplicateValues(m => m.ShuttleId).MustBe(0),
+          label: "shuttle ids should be unique"
+        )
         .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("03_Primary/model_input_table.parquet"))
     );
 
@@ -34,6 +39,7 @@ public partial class Catalog
   public IItem<IEnumerable<FeatureRow>> XTest =>
     Declare(
       Item.Of<IEnumerable<FeatureRow>>("XTest")
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
         .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("03_Primary/x_test.parquet"))
     );
 

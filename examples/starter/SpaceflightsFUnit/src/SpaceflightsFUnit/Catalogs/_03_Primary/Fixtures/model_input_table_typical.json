@@ -1,0 +1,30 @@
+[
+  {
+    "shuttle_id": "45163",
+    "shuttle_type": "Type V5",
+    "company_id": "34618",
+    "engines": 2,
+    "passenger_capacity": 4,
+    "crew": 2,
+    "d_check_complete": false,
+    "moon_clearance_complete": false,
+    "price": 1715.0,
+    "iata_approved": false,
+    "company_rating": 0.38,
+    "review_scores_rating": 91.0
+  },
+  {
+    "shuttle_id": "49438",
+    "shuttle_type": "Type V2",
+    "company_id": "2859",
+    "engines": 0,
+    "passenger_capacity": 1,
+    "crew": 0,
+    "d_check_complete": true,
+    "moon_clearance_complete": false,
+    "price": 3405.0,
+    "iata_approved": true,
+    "company_rating": 0.9,
+    "review_scores_rating": 100.0
+  }
+]

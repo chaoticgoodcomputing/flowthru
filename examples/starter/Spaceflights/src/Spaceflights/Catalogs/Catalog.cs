@@ -14,6 +14,10 @@ public partial class Catalog : CatalogAbstract
   public IItem<SplitDataStep.ModelOptions> ModelOptions =>
     Declare(
       Item.Of<SplitDataStep.ModelOptions>("ModelOptions")
+        .Check(
+          condition: o => o.TestSize is > 0 and < 1,
+          label: "test size should be between 0 and 1"
+        )
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelOptions"))
     );
 
@@ -21,6 +25,7 @@ public partial class Catalog : CatalogAbstract
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
     Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
+        .Check(condition: o => o.NumBins >= 2, label: "bin count should be at least 2")
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
         )

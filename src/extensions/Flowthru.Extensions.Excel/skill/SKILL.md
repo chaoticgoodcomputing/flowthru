@@ -32,6 +32,20 @@ public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
   Declare(
     Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
       .CheckConformsToSchema()
+      .Check(
+        condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+        label: "ids should be unique"
+      )
+      .CheckEach(
+        condition: s => Dollars.IsMatch(s.Price),
+        label: "price should be a dollar amount"
+      )
+      // Preprocessing reads anything but "t" as incomplete.
+      .CheckEach(
+        condition: s =>
+          (s.DCheckComplete is "t" or "f") && (s.MoonClearanceComplete is "t" or "f"),
+        label: "completion flags should be t or f"
+      )
       .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
   );
 ```

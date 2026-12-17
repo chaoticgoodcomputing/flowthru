@@ -135,5 +135,24 @@ public partial class Catalog
     [Fails(label: BuiltinChecks.EveryRowShouldDeserialize)]
     public void MissingRequiredField_FailsDeserialization() { }
   }
+
+  [FUnitItemTests(nameof(PreprocessedShuttles))]
+  public class PreprocessedShuttlesTests : FUnitCatalogContext
+  {
+    [JsonFixture("Fixtures/preprocessed_shuttles_typical.json")]
+    public void Typical_PassesEveryCheck() { }
+
+    [JsonFixture("Fixtures/preprocessed_shuttles_no_seats.json")]
+    [Fails(label: "passenger capacity should be positive")]
+    public void NoSeats_FailsCapacityCheck() { }
+
+    [JsonFixture("Fixtures/preprocessed_shuttles_negative_price.json")]
+    [Fails(label: "price should not be negative")]
+    public void NegativePrice_FailsPriceCheck() { }
+
+    [JsonFixture("Fixtures/preprocessed_shuttles_duplicate_id.json")]
+    [Fails(label: "ids should be unique")]
+    public void DuplicateId_FailsUniqueness() { }
+  }
 #endif
 }

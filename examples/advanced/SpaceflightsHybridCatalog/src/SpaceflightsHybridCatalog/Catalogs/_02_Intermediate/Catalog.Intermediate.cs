@@ -53,6 +53,7 @@ public partial class Catalog
           condition: s => s.PassengerCapacity > 0,
           label: "passenger capacity should be positive"
         )
+        .CheckEach(condition: s => s.Price >= 0m, label: "price should not be negative")
         .Check(
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"

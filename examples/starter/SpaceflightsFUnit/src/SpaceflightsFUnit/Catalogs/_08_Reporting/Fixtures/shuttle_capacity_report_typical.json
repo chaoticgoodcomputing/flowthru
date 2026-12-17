@@ -1,0 +1,10 @@
+[
+  {
+    "shuttle_type": "Type V5",
+    "avg_passenger_capacity": 3.4
+  },
+  {
+    "shuttle_type": "Type V2",
+    "avg_passenger_capacity": 5.1
+  }
+]

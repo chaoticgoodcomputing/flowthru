@@ -219,11 +219,35 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
+      // About half of upstream ratings are blank; the preprocessing step drops those rows.
+      .CheckEach(
+        condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+        label: "rating should be a percentage or blank"
+      )
+      .Check(
+        condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+        label: "ids should be unique"
+      )
+      // Two of about 10,000 rows are blank, and preprocessing reads blank as false, so the
+      // blanks are tolerated but bounded.
+      .Check(
+        condition: r =>
+          r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
+            .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+        label: "iata flag should almost always be present"
+      )
       .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```
 _(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
+
+There's more here than the pattern above. After `.CheckConformsToSchema()` come three **checks** of our own, which say what the data itself should look like:
+
+- `.CheckEach` judges one row at a time. Here, a rating is either blank or a percentage. `Percent` is a regular expression, declared at the top of the file you'll see below.
+- `.Check` on a table judges all of its rows together. Here, no two companies share an id, and no more than 0.1% of the rows have a blank IATA flag.
+
+Each check has a `label`, a sentence that says what should be true. If one fails, the run stops and prints its label before any Step uses the bad data. Since every column in our raw files is text, this is how we find out that a price isn't a price before we try to do math with it.
 
 The shuttles table is an Excel file, and the starter only includes the CSV format. Each format is its own package, so add Excel's to the project:
 
@@ -235,18 +259,40 @@ We use the same pattern to add all three entries for our input tables. Note that
 
 <!-- flowthru:snippet:docs:catalog-raw-all:start -->
 ```csharp
+using System.Text.RegularExpressions;
 using Flowthru.Data.Catalog;
+using Flowthru.Data.Quality;
 using Spaceflights.Catalogs._01_Raw.Schemas;
 
 namespace Spaceflights.Catalogs;
 
 public partial class Catalog
 {
+  private static readonly Regex Percent = new(@"^\d{1,3}%$", RegexOptions.Compiled);
+  private static readonly Regex Dollars = new(@"^\$[\d,]+(\.\d+)?$", RegexOptions.Compiled);
+
   /// <summary>Raw company data imported from external sources.</summary>
   public IItem<IEnumerable<CompanySchema>> Companies =>
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("Companies")
         .CheckConformsToSchema()
+        // About half of upstream ratings are blank; the preprocessing step drops those rows.
+        .CheckEach(
+          condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+          label: "rating should be a percentage or blank"
+        )
+        .Check(
+          condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        // Two of about 10,000 rows are blank, and preprocessing reads blank as false, so the
+        // blanks are tolerated but bounded.
+        .Check(
+          condition: r =>
+            r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
+              .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+          label: "iata flag should almost always be present"
+        )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
@@ -255,6 +301,17 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .CheckEach(
+          condition: r =>
+            r.ReviewScoresRating.Length == 0 || decimal.TryParse(r.ReviewScoresRating, out _),
+          label: "review score should be a number or blank"
+        )
+        // The join gives a shuttle one model input row per review.
+        .Check(
+          condition: r => r.DuplicateValues(review => review.ShuttleId).MustBe(0),
+          label: "shuttle ids should be unique"
+        )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
@@ -263,6 +320,20 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
         .CheckConformsToSchema()
+        .Check(
+          condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
+          label: "ids should be unique"
+        )
+        .CheckEach(
+          condition: s => Dollars.IsMatch(s.Price),
+          label: "price should be a dollar amount"
+        )
+        // Preprocessing reads anything but "t" as incomplete.
+        .CheckEach(
+          condition: s =>
+            (s.DCheckComplete is "t" or "f") && (s.MoonClearanceComplete is "t" or "f"),
+          label: "completion flags should be t or f"
+        )
         .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
 }

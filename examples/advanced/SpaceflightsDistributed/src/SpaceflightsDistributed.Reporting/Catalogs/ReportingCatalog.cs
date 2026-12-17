@@ -1,4 +1,5 @@
 using Flowthru.Data.Catalog;
+using Flowthru.Step.Testing;
 using SpaceflightsDistributed.Reporting.Flows.Reporting.Steps;
 
 namespace SpaceflightsDistributed.Reporting.Catalogs;
@@ -15,8 +16,29 @@ public partial class ReportingCatalog : CatalogAbstract
   public IItem<CreateConfusionMatrixStep.Options> ConfusionMatrixOptions =>
     Declare(
       Item.Of<CreateConfusionMatrixStep.Options>("ConfusionMatrixOptions")
+        .Check(condition: o => o.NumBins >= 2, label: "bin count should be at least 2")
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:Reporting:ConfusionMatrixOptions")
         )
     );
+
+#if FUNIT_ENABLED
+  [FUnitItemTests(nameof(ConfusionMatrixOptions))]
+  public class ConfusionMatrixOptionsTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void Typical_PassesEveryCheck() =>
+      Assert.That(
+        EvaluateValue(new CreateConfusionMatrixStep.Options { NumBins = 5 }).Failures,
+        Is.Empty
+      );
+
+    [FUnitItemTest]
+    public void OneBin_FailsBinCountCheck() =>
+      Assert.That(
+        EvaluateValue(new CreateConfusionMatrixStep.Options { NumBins = 1 })
+          .FailedOnly(label: "bin count should be at least 2")
+      );
+  }
+#endif
 }

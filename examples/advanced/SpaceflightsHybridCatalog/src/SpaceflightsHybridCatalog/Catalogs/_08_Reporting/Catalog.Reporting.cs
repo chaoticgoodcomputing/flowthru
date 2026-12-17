@@ -12,6 +12,10 @@ public partial class Catalog
   public IItem<IEnumerable<ShuttleCapacityReport>> ShuttleCapacityReport =>
     Declare(
       Item.Of<IEnumerable<ShuttleCapacityReport>>("ShuttleCapacityReport")
+        .Check(
+          condition: r => r.DuplicateValues(s => s.ShuttleType).MustBe(0),
+          label: "shuttle types should be unique"
+        )
         .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("08_Reporting/shuttle_capacity_report.json"))
     );
 

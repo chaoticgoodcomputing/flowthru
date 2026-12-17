@@ -1,0 +1,16 @@
+[
+  {
+    "company_id": "34618",
+    "shuttle_count": 3,
+    "avg_price": 1715.0,
+    "avg_review_score": 91.0,
+    "total_passenger_capacity": 12
+  },
+  {
+    "company_id": "2859",
+    "shuttle_count": 1,
+    "avg_price": 3405.0,
+    "avg_review_score": 100.0,
+    "total_passenger_capacity": 1
+  }
+]

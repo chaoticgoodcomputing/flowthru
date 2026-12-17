@@ -17,7 +17,8 @@ This project:
 ## Getting Started
 
 ```bash
-dotnet run --project src/SpaceflightsDistributed
+dotnet run --project src/SpaceflightsDistributed   # run the Flows
+dotnet test                                        # run each library's Step tests and item tests
 ```
 
 The harness orchestrates all three Flows in dependency order. The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](./data/08_Reporting/shuttle_capacity_report.json). All four projects share the one `data/` directory: the libraries' Catalogs put their Items on `LocalRoot.Data`, and the harness says where that is. The C# `Catalogs/` folder in each library holds schema and catalog code only.
@@ -124,12 +125,30 @@ SpaceflightsDistributed/
     │   ├── Catalogs/
     │   │   ├── DataProcessingCatalog.cs
     │   │   ├── _01_Raw/
+    │   │   │   ├── Fixtures/
+    │   │   │   │   ├── companies_blank_iata.csv
+    │   │   │   │   ├── companies_duplicate_id.csv
+    │   │   │   │   ├── companies_malformed_rating.csv
+    │   │   │   │   ├── companies_typical.csv
+    │   │   │   │   ├── reviews_duplicate_shuttle.csv
+    │   │   │   │   ├── reviews_empty.csv
+    │   │   │   │   ├── reviews_malformed_score.csv
+    │   │   │   │   ├── reviews_typical.csv
+    │   │   │   │   ├── shuttles_duplicate_id.csv
+    │   │   │   │   ├── shuttles_malformed_price.csv
+    │   │   │   │   ├── shuttles_typical.csv
+    │   │   │   │   └── shuttles_unknown_flag.csv
     │   │   │   └── Schemas/
     │   │   │       ├── CompanySchema.cs
     │   │   │       ├── ReviewSchema.cs
     │   │   │       └── ShuttleSchema.cs
     │   │   ├── ...
     │   │   └── _03_Primary/
+    │   │       ├── Fixtures/
+    │   │       │   ├── model_input_table_duplicate_shuttle.json
+    │   │       │   ├── model_input_table_empty.json
+    │   │       │   ├── model_input_table_score_over_100.json
+    │   │       │   └── model_input_table_typical.json
     │   │       └── Schemas/
     │   │           └── ModelInputTableSchema.cs
     │   └── Flows/
@@ -159,6 +178,9 @@ SpaceflightsDistributed/
         ├── Catalogs/
         │   ├── ReportingCatalog.cs
         │   └── _08_Reporting/
+        │       ├── Fixtures/
+        │       │   ├── shuttle_capacity_report_duplicate_type.json
+        │       │   └── shuttle_capacity_report_typical.json
         │       └── Schemas/
         │           └── ShuttleCapacityReport.cs
         └── Flows/

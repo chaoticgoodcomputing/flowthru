@@ -28,6 +28,8 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<TestData>>("XTest")
         .CheckWriteTarget()
+        // EvaluateModel scores an empty test set as zero error, so an empty split would look perfect.
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
         .Bind(
           (env, b) =>
             env switch

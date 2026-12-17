@@ -28,6 +28,10 @@ public partial class Catalog : CatalogAbstract
   public IItem<CreateTestTrainSplitStep.TestTrainSplitParams> ModelParams =>
     Declare(
       Item.Of<CreateTestTrainSplitStep.TestTrainSplitParams>("ModelParams")
+        .Check(
+          condition: o => o.TestSize is > 0 and < 1,
+          label: "test size should be between 0 and 1"
+        )
         .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataScience:ModelParams"))
     );
 
@@ -35,6 +39,11 @@ public partial class Catalog : CatalogAbstract
   public IItem<CrossValidateModelStep.Params> CrossValidationParams =>
     Declare(
       Item.Of<CrossValidateModelStep.Params>("CrossValidationParams")
+        .Check(condition: p => p.NumFolds >= 2, label: "fold count should be at least 2")
+        .Check(
+          condition: p => p.MlNetIterations >= 1,
+          label: "iteration count should be at least 1"
+        )
         .Bind(b =>
           b.FromConfiguration().AtSection("Flowthru:Flows:DataEvaluation:CrossValidationParams")
         )

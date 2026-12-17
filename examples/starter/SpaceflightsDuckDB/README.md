@@ -10,6 +10,7 @@ This project:
 - Preprocesses the raw CSV inputs into typed Parquet Items with three narrow C# Steps via `DataProcessing`.
 - Joins shuttles, companies, and reviews into the model input table with SQL — the joined rows never enter the .NET process.
 - Aggregates per-company summaries engine-side and formats a small top-rated-companies JSON report via `Reporting`.
+- Declares quality checks on its Catalog Items, including the ones SQL writes, and tests them with FUnit item tests.
 - Schema-checks every SQL query before any Step runs, and again from `dotnet test`, so a schema-breaking SQL edit fails fast.
 
 Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
@@ -18,7 +19,7 @@ Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcompu
 
 ```bash
 dotnet run --project src/SpaceflightsDuckDB   # run the Flows
-dotnet test                                   # run the FUnit tests, including the SQL schema checks
+dotnet test                                   # run the Step tests, the item tests and the SQL schema checks
 ```
 
 The report lands at [`data/08_Reporting/company_rating_report.json`](./data/08_Reporting/company_rating_report.json).
@@ -126,12 +127,32 @@ SpaceflightsDuckDB/
         ├── Program.cs  # entry point
         ├── Catalogs/
         │   ├── _01_Raw/
+        │   │   ├── Fixtures/
+        │   │   │   ├── companies_blank_iata.csv
+        │   │   │   ├── companies_duplicate_id.csv
+        │   │   │   ├── companies_malformed_rating.csv
+        │   │   │   ├── companies_typical.csv
+        │   │   │   ├── reviews_duplicate_shuttle.csv
+        │   │   │   ├── reviews_empty.csv
+        │   │   │   ├── reviews_malformed_score.csv
+        │   │   │   ├── reviews_typical.csv
+        │   │   │   ├── shuttles_duplicate_id.csv
+        │   │   │   ├── shuttles_malformed_price.csv
+        │   │   │   ├── shuttles_typical.csv
+        │   │   │   └── shuttles_unknown_flag.csv
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs
         │   │       ├── ReviewSchema.cs
         │   │       └── ShuttleSchema.cs
         │   ├── ...
         │   └── _08_Reporting/
+        │       ├── Fixtures/
+        │       │   ├── company_rating_report_duplicate_rank.json
+        │       │   ├── company_rating_report_too_few_shuttles.json
+        │       │   ├── company_rating_report_typical.json
+        │       │   ├── company_summaries_duplicate_company.json
+        │       │   ├── company_summaries_score_over_100.json
+        │       │   └── company_summaries_typical.json
         │       └── Schemas/
         │           ├── CompanyRatingReport.cs
         │           └── CompanySummarySchema.cs

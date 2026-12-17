@@ -75,6 +75,10 @@ public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
   Declare(
     Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
       .CheckWriteTarget()
+      .CheckEach(
+        condition: p => double.IsFinite(p.Actual) && double.IsFinite(p.Predicted),
+        label: "predictions should be finite"
+      )
       .Bind(b =>
         b.Using<ProductionDbContext>()
           .EFCoreQuery()

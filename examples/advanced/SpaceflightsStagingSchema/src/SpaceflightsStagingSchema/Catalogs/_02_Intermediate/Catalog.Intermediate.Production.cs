@@ -40,6 +40,16 @@ public partial class ProductionCatalog
     Declare(
       Item.Of<IEnumerable<PreprocessedShuttleSchema>>("ProductionShuttles")
         .CheckWriteTarget()
+        .CheckEach(
+          condition: s => s.PassengerCapacity > 0,
+          label: "passenger capacity should be positive",
+          at: CheckAt.AfterWrite
+        )
+        .CheckEach(
+          condition: s => s.Price >= 0m,
+          label: "price should not be negative",
+          at: CheckAt.AfterWrite
+        )
         .Staged()
         .Bind(b =>
           b.Using<ProductionDbContext>()
@@ -56,6 +66,11 @@ public partial class ProductionCatalog
     Declare(
       Item.Of<IEnumerable<PreprocessedReviewSchema>>("ProductionReviews")
         .CheckWriteTarget()
+        .CheckEach(
+          condition: r => r.ReviewScoresRating is >= 0m and <= 100m,
+          label: "review score should be between 0 and 100",
+          at: CheckAt.AfterWrite
+        )
         .Staged()
         .Bind(b =>
           b.Using<ProductionDbContext>()

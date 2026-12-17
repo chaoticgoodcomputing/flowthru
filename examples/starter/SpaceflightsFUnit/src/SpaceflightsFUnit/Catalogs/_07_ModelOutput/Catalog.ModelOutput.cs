@@ -35,6 +35,10 @@ public partial class Catalog
   public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
     Declare(
       Item.Of<IEnumerable<ModelPredictions>>("ModelPredictions")
+        .CheckEach(
+          condition: p => double.IsFinite(p.Actual) && double.IsFinite(p.Predicted),
+          label: "predictions should be finite"
+        )
         .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("07_ModelOutput/model_predictions.json"))
     );
 
@@ -83,6 +87,24 @@ public partial class Catalog
             }
           )
           .FailedOnly(label: "r2 score should be at most 1")
+      );
+  }
+
+  [FUnitItemTests(nameof(ModelPredictions))]
+  public class ModelPredictionsTests : FUnitCatalogContext
+  {
+    [FUnitItemTest]
+    public void Typical_PassesEveryCheck() =>
+      Assert.That(
+        Evaluate(Samples.Of(new ModelPredictions { Actual = 1715, Predicted = 1650.5 })).Failures,
+        Is.Empty
+      );
+
+    [FUnitItemTest]
+    public void NaNPrediction_FailsFiniteCheck() =>
+      Assert.That(
+        Evaluate(Samples.Of(new ModelPredictions { Actual = 1715, Predicted = double.NaN }))
+          .FailedOnly(label: "predictions should be finite")
       );
   }
 #endif

@@ -18,6 +18,10 @@ public partial class Catalog
           condition: r => r.DuplicateValues(m => m.ShuttleId).MustBe(0),
           label: "shuttle ids should be unique"
         )
+        .CheckEach(
+          condition: m => m.ReviewScoresRating is >= 0m and <= 100m,
+          label: "review score should be between 0 and 100"
+        )
         .Bind(
           (env, b) =>
             env switch

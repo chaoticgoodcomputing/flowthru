@@ -53,6 +53,23 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(
     Item.Of<IEnumerable<CompanySchema>>("Companies")
       .CheckConformsToSchema()
+      // About half of upstream ratings are blank; the preprocessing step drops those rows.
+      .CheckEach(
+        condition: c => c.CompanyRating.Length == 0 || Percent.IsMatch(c.CompanyRating),
+        label: "rating should be a percentage or blank"
+      )
+      .Check(
+        condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
+        label: "ids should be unique"
+      )
+      // Two of about 10,000 rows are blank, and preprocessing reads blank as false, so the
+      // blanks are tolerated but bounded.
+      .Check(
+        condition: r =>
+          r.InvalidValues(c => c.IataApproved, validValues: ["t", "f"])
+            .MustBeLessOrEqualTo(0.1, unit: CheckUnit.Percent),
+        label: "iata flag should almost always be present"
+      )
       .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```

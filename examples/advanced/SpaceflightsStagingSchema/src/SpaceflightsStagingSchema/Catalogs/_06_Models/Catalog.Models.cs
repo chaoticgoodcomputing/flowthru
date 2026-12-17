@@ -13,6 +13,14 @@ public partial class ProductionCatalog
     Declare(
       Item.Of<LinearRegressionModel>("Regressor")
         .CheckWriteTarget()
+        .Check(
+          condition: m => m.Coefficients.Count == m.FeatureNames.Count,
+          label: "should have one coefficient per feature"
+        )
+        .Check(
+          condition: m => double.IsFinite(m.Intercept) && m.Coefficients.All(double.IsFinite),
+          label: "intercept and coefficients should be finite"
+        )
         .Bind(b => b.Using<ProductionDbContext>().EFCoreEntity())
     );
 }
