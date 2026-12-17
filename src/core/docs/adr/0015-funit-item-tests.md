@@ -73,6 +73,6 @@ Each format extension ships a `FixtureAttribute` subclass with its options as na
 
 ## Consequences
 
-- **Flow / Catalog developer**: checks get unit tests next to them, readable as scenarios. Example projects un-ignore fixture folders (`!Data/*/Fixtures/`), which the `dotnet new` templates follow.
+- **Flow / Catalog developer**: checks get unit tests next to them, readable as scenarios. Example projects keep fixtures beside the C#, in `src/<Name>/Catalogs/_NN_<Name>/Fixtures/`, so the rules that ignore run outputs in `data/` never reach them; the `dotnet new` templates follow.
 - **Extension developer**: one attribute per format.
 - **Core developer**: FUnit's generated runner injects fixture bindings and evaluates checks. `[FixtureHolds]` and `FixtureShapes` are public Core types, so format extensions can declare their rule. The item-test analyzers (FU200–FU207) join FUnit's analyzer package.
