@@ -18,7 +18,9 @@
 #
 # Inputs:
 #   NX_AFFECTED_PROJECTS env var (CI) or `nx show projects --affected --base=HEAD`
-#     determines which examples to run.
+#     determines which examples to run. On CI (CI=true) the variable is required:
+#     comparing a commit with itself would find nothing, and pass without running
+#     an example.
 #   FLOWTHRU_TEST_PARALLEL env var caps concurrent shards (default: nproc).
 #
 # Flags:
@@ -88,6 +90,12 @@ else
   if [[ -n "${NX_AFFECTED_PROJECTS:-}" ]]; then
     echo "Source: NX_AFFECTED_PROJECTS env var (CI)"
     read -ra AFFECTED <<< "$NX_AFFECTED_PROJECTS"
+  elif [[ "${CI:-}" == "true" || "${CI:-}" == "1" ]]; then
+    # Empty is an error too: when this suite is affected, the list has at least
+    # this project in it.
+    echo "ERROR: NX_AFFECTED_PROJECTS is not set, so no example would run." >&2
+    echo "Set it to the affected nx projects, separated by spaces, or pass --run-all." >&2
+    exit 1
   else
     echo "Source: computing from HEAD (local)"
     NX_BASE="HEAD"

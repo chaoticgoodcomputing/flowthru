@@ -41,6 +41,17 @@ jobs:
             --base=${{ github.event.pull_request.base.sha }} --head=HEAD \
             --output-style=stream
 
+      # The example suite picks its examples from this list. `nx affected` doesn't
+      # tell a target what its base was. `shell: bash` sets pipefail, so a failing
+      # nx fails the step instead of leaving the list empty.
+      - name: List affected projects
+        shell: bash
+        run: |
+          AFFECTED=$(pnpm --silent nx show projects --affected \
+            --base=${{ github.event.pull_request.base.sha }} --head=HEAD --json \
+            | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('/dev/stdin','utf8')).join(' '))")
+          echo "NX_AFFECTED_PROJECTS=${AFFECTED}" >> "$GITHUB_ENV"
+
       - name: Run affected tests
         env:
           CI: "true"
