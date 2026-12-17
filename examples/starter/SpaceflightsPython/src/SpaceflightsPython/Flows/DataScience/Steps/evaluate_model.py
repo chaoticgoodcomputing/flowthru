@@ -21,7 +21,7 @@ def evaluate_model(regressor_params: dict, X_test: pd.DataFrame, y_test: pd.Data
         Dictionary with metrics (r2_score, mae, max_error).
     """
     # Convert single-column DataFrame to Series
-    y_test_series = y_test.squeeze()
+    y_test_series = y_test.iloc[:, 0]
 
     # Reconstruct predictions from model parameters: y = X @ coef + intercept
     coefficients = np.array(regressor_params['Coefficients'])

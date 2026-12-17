@@ -78,6 +78,7 @@
              Link="flowthru\config.py"
              Pack="true"
              PackagePath="build\flowthru\" />
+    <None Include="build\flowthru\py.typed" Pack="true" PackagePath="build\flowthru\" />
   </ItemGroup>
 
   <ItemGroup>

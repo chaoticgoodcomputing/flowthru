@@ -245,6 +245,7 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
     if (outputKind == "tabular")
     {
       req["output_dtype_spec"] = BuildDtypeSpecJson(typeof(TOutput));
+      req["output_arrow_schema"] = BuildArrowSchemaBase64(typeof(TOutput));
     }
     else if (outputKind == "multi")
     {
@@ -754,6 +755,20 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
   }
 
   /// <summary>
+  /// The Arrow schema C# expects back for a tabular output, as a base64 IPC stream with no
+  /// batches. The worker casts a Polars result to it; pandas results use the dtype spec.
+  /// </summary>
+  internal static string BuildArrowSchemaBase64(Type collectionType)
+  {
+    var schema = ArrowSchemaMapper.BuildArrowSchema(collectionType.GetGenericArguments()[0]);
+    using var stream = new MemoryStream();
+    using var writer = new Apache.Arrow.Ipc.ArrowStreamWriter(stream, schema);
+    writer.WriteStart();
+    writer.WriteEnd();
+    return Convert.ToBase64String(stream.ToArray());
+  }
+
+  /// <summary>
   /// Builds the output_directory_spec object for <see cref="Flowthru.Data.Storage.DirectoryOf{T}"/>
   /// outputs. Tells the worker the inner kind (and dtype spec when inner is tabular) so it can
   /// encode each dict entry correctly.
@@ -764,7 +779,10 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
     var innerKind = ClassifyType(innerType);
     var spec = new JsonObject { ["inner_kind"] = innerKind };
     if (innerKind == "tabular")
+    {
       spec["dtype_spec"] = BuildDtypeSpecJson(innerType);
+      spec["arrow_schema"] = BuildArrowSchemaBase64(innerType);
+    }
     return spec;
   }
 
@@ -783,6 +801,7 @@ internal sealed class SubprocessPythonExecutor : IPythonExecutor, IFlowResourceP
       if (kind == "tabular")
       {
         spec["dtype_spec"] = BuildDtypeSpecJson(elemType);
+        spec["arrow_schema"] = BuildArrowSchemaBase64(elemType);
       }
 
       arr.Add(spec);

@@ -7,7 +7,21 @@ functions and C# pipeline registrations.
 """
 
 
-def step(inputs=None, outputs=None, services=None, cacheable=False):
+from __future__ import annotations
+
+from typing import Any, Callable, TypeVar
+
+# The decorator returns the function it was given, so a type checker keeps the
+# step's own signature.
+_Step = TypeVar("_Step", bound=Callable[..., Any])
+
+
+def step(
+    inputs: Any = None,
+    outputs: Any = None,
+    services: Any = None,
+    cacheable: bool = False,
+) -> Callable[[_Step], _Step]:
     """
     Declares the input/output schemas and service dependencies for a Python step.
 
@@ -57,7 +71,7 @@ def step(inputs=None, outputs=None, services=None, cacheable=False):
         With a service dependency:
 
             from flowthru import step
-            from flowthru_schemas import NormalizedAudio, DiarizationSegmentSchema
+            from flowthru_schemas.frames import NormalizedAudio, DiarizationSegmentSchema
             from Services import PyannoteDiarizer
 
             @step(
@@ -101,7 +115,7 @@ def step(inputs=None, outputs=None, services=None, cacheable=False):
         service_iter = services if isinstance(services, list) else [services]
         service_paths = [_extract_service_path(s) for s in service_iter]
 
-    def decorator(func):
+    def decorator(func: _Step) -> _Step:
         """Inner decorator that attaches metadata to the function."""
         # Extract schema names from type objects
         # For Phase 4, we accept type references or strings

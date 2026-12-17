@@ -83,6 +83,49 @@ A key that matches neither fails the step, and so does leaving out a `required` 
 that isn't `required` keeps its default when its key is missing. A record passed *into* a step is a
 `dict` keyed by property name: `options["TestSize"]`.
 
+## Type-check Steps against your C# Schemas
+
+With checking on, `dotnet build` turns every `[FlowthruSchema]` into a Python type and runs
+[Pyrefly](https://pyrefly.org) over your Steps. A misspelled column, a forgotten output column, or
+a column renamed only in C# becomes a build error at its line in the `.py` file.
+
+1. Add the packages: `uv add polars` and `uv add --dev pyrefly==1.5.3`, then `uv sync`.
+2. Add a `pyrefly.toml` beside your `.csproj`:
+
+   ```toml
+   preset = "default"
+   project-includes = ["Flows"]
+   search-path = ["_generated", "."]
+   ```
+
+3. Set `<FlowthruPythonTypeCheck>error</FlowthruPythonTypeCheck>` in the `.csproj` (`off` by
+   default; `warn` reports without failing the build), and git-ignore `_generated/`.
+4. Annotate the Step with the generated types:
+
+   ```python
+   import polars as pl
+   from flowthru import step
+   from flowthru_schemas import frames, records
+
+   @step(inputs=["CompanySchema", "FilterOptions"], outputs=["RatedCompanySchema"])
+   def rate(companies: frames.CompanySchema, options: records.FilterOptions) -> frames.RatedCompanySchema:
+       return companies.filter(pl.col("rating") >= options["MinimumRating"]).select("id", "rating")
+   ```
+
+`frames.X` is a Polars DataFrame, and annotating a parameter with it (or with `pl.DataFrame` or
+`pl.LazyFrame`) is what makes Flowthru pass Polars. Unannotated and `pd.DataFrame` parameters
+still receive pandas, whose columns no type checker verifies. `records.X` is the `dict` a
+singleton Item arrives as.
+
+Pyrefly's DataFrame support is experimental, so pin its version. As of 1.5.3:
+
+- `join` keeps its columns only with `on=`; with `left_on`/`right_on` or `maintain_order`, rename
+  the key or sort afterwards instead. A table it loses track of fails at the typed return, so
+  this shows up as an error, never as a silent pass.
+- A misspelled column inside `filter(pl.col(...))` isn't caught until the Step runs.
+- A `decimal` or list column stops it checking every column of that table. The build says which
+  Schemas this affects.
+
 ## Python environment
 
 Declare packages in `pyproject.toml`, lock them with `uv lock`, and copy `pyproject.toml`,

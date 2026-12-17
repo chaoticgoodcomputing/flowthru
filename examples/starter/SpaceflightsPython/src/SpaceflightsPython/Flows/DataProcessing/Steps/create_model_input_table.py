@@ -1,7 +1,9 @@
 """Data joining step to create model input table."""
 import logging
-import pandas as pd
+
+import polars as pl
 from flowthru import step
+from flowthru_schemas import frames
 
 logger = logging.getLogger(__name__)
 
@@ -12,8 +14,10 @@ logger = logging.getLogger(__name__)
     cacheable=True,
 )
 def create_model_input_table(
-    shuttles: pd.DataFrame, companies: pd.DataFrame, reviews: pd.DataFrame
-) -> pd.DataFrame:
+    shuttles: frames.PreprocessedShuttleSchema,
+    companies: frames.PreprocessedCompanySchema,
+    reviews: frames.ReviewSchema,
+) -> frames.ModelInputTableSchema:
     """Combines all data to create a model input table.
 
     Args:
@@ -23,56 +27,46 @@ def create_model_input_table(
     Returns:
         Model input table.
     """
-    n_shuttles = len(shuttles)
-    n_companies = len(companies)
-    n_reviews_in = len(reviews)
-
-    reviews["shuttle_id"] = pd.to_numeric(reviews["shuttle_id"], errors="coerce").astype(int)
-    reviews["review_scores_rating"] = pd.to_numeric(reviews["review_scores_rating"], errors="coerce")
-    dropped_reviews = n_reviews_in - reviews["review_scores_rating"].notna().sum()
-    if dropped_reviews > 0:
+    ratings = reviews.select(
+        pl.col("shuttle_id").cast(pl.Int32).alias("id"),
+        pl.col("review_scores_rating").cast(pl.Float64, strict=False),
+    )
+    unrated = ratings["review_scores_rating"].null_count()
+    if unrated > 0:
         logger.warning(
-            "Dropped %d/%d reviews with unparseable rating scores",
-            int(dropped_reviews), n_reviews_in,
+            "Dropped %d/%d reviews with unparseable rating scores", unrated, len(reviews)
         )
 
-    rated_shuttles = shuttles.merge(reviews, left_on="id", right_on="shuttle_id", suffixes=("", "_review"))
-    model_input_table = rated_shuttles.merge(
-        companies, left_on="company_id", right_on="id", suffixes=("", "_company")
+    # The company key is renamed so both sides share it: with left_on/right_on,
+    # Pyrefly loses track of the joined table's columns. Joins don't promise a
+    # row order, so the sort keeps the step's output the same on every run.
+    joined = (
+        shuttles.join(ratings, on="id")
+        .join(companies.rename({"id": "company_id"}), on="company_id")
+        .drop_nulls()
+        .sort("id")
     )
-    model_input_table = model_input_table.dropna()
 
-    # Convert all integer columns explicitly to int32 (C# Int32 type)
-    # After dropna(), we can safely cast without null issues
-    for col in ["id", "engines", "passenger_capacity", "crew", "company_id"]:
-        model_input_table[col] = model_input_table[col].astype('int32')
-
-    # Convert id fields to strings to match ModelInputTableSchema
-    model_input_table["id"] = model_input_table["id"].astype(str)
-    model_input_table["company_id"] = model_input_table["company_id"].astype(str)
-
-    # Select and rename columns to match ModelInputTableSchema exactly
-    # All fields use snake_case SerializedLabel attributes
-    result = pd.DataFrame({
-        "shuttle_id": model_input_table["id"],
-        "shuttle_type": model_input_table["shuttle_type"],
-        "engine_type": model_input_table["engine_type"],
-        "company_id": model_input_table["company_id"],
-        "engines": model_input_table["engines"],
-        "passenger_capacity": model_input_table["passenger_capacity"],
-        "crew": model_input_table["crew"],
-        "d_check_complete": model_input_table["d_check_complete"],
-        "moon_clearance_complete": model_input_table["moon_clearance_complete"],
-        "price": model_input_table["price"],
-        "iata_approved": model_input_table["iata_approved"],
-        "company_rating": model_input_table["company_rating"],
-        "company_location": model_input_table["company_location"],
-        "total_fleet_count": model_input_table["total_fleet_count"],
-        "review_scores_rating": model_input_table["review_scores_rating"],
-    })
+    result = joined.select(
+        pl.col("id").cast(pl.String).alias("shuttle_id"),
+        "shuttle_type",
+        "engine_type",
+        pl.col("company_id").cast(pl.String),
+        "engines",
+        "passenger_capacity",
+        "crew",
+        "d_check_complete",
+        "moon_clearance_complete",
+        "price",
+        "iata_approved",
+        "company_rating",
+        "company_location",
+        "total_fleet_count",
+        "review_scores_rating",
+    )
 
     logger.info(
         "Joined %d shuttle rows × %d company rows × %d reviews → %d model-input rows",
-        n_shuttles, n_companies, n_reviews_in, len(result),
+        len(shuttles), len(companies), len(reviews), len(result),
     )
     return result

@@ -44,7 +44,7 @@
     <_StarterGenerated Include="$(RepoRoot)examples/starter/*/data/**/*"
                        Exclude="$(RepoRoot)examples/starter/*/data/**/.gitkeep;$(RepoRoot)examples/starter/*/data/01_Raw/**/*;$(RepoRoot)examples/starter/Minimal/data/names.csv" />
     <Content Include="$(RepoRoot)examples/starter/**/*"
-             Exclude="$(RepoRoot)examples/starter/**/bin/**;$(RepoRoot)examples/starter/**/obj/**;$(RepoRoot)examples/starter/**/.vs/**;$(RepoRoot)examples/starter/**/.vscode/**;$(RepoRoot)examples/starter/**/*.user;$(RepoRoot)examples/starter/**/.venv/**;$(RepoRoot)examples/starter/**/__pycache__/**;@(_StarterGenerated)"
+             Exclude="$(RepoRoot)examples/starter/**/bin/**;$(RepoRoot)examples/starter/**/obj/**;$(RepoRoot)examples/starter/**/.vs/**;$(RepoRoot)examples/starter/**/.vscode/**;$(RepoRoot)examples/starter/**/*.user;$(RepoRoot)examples/starter/**/.venv/**;$(RepoRoot)examples/starter/**/__pycache__/**;$(RepoRoot)examples/starter/**/_generated/**;@(_StarterGenerated)"
              Pack="true"
              PackagePath="content/" />
     <Content Include="$(RepoRoot)examples/item-templates/**/*"

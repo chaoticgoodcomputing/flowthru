@@ -21,15 +21,32 @@ DataFrame conversion leverages pyarrow's optimized pandas integration.
 import io
 
 
-def df_from_ipc(ipc_bytes: bytes):
+def _polars_frame_type(annotation):
     """
-    Convert Arrow IPC buffer to pandas DataFrame.
+    Return the Polars frame class an annotation names, or None.
+
+    A step opts into Polars by annotating a parameter with ``pl.DataFrame``,
+    ``pl.LazyFrame`` or a generated ``flowthru_schemas.frames`` alias. Anything
+    else, including no annotation, keeps the pandas default.
+    """
+    module = getattr(annotation, "__module__", "") or ""
+    name = getattr(annotation, "__name__", "")
+    if module.split(".")[0] == "polars" and name in ("DataFrame", "LazyFrame"):
+        return name
+    return None
+
+
+def df_from_ipc(ipc_bytes: bytes, annotation=None):
+    """
+    Convert Arrow IPC buffer to the DataFrame type the step asked for.
 
     Args:
         ipc_bytes: Arrow IPC stream buffer from C# (ArrowMarshaller.ToIpcBuffer)
+        annotation: The step parameter's resolved type annotation, if any
 
     Returns:
-        pandas DataFrame with columns matching Arrow schema
+        polars DataFrame/LazyFrame when the annotation names one, otherwise a
+        pandas DataFrame, with columns matching the Arrow schema
 
     Raises:
         pyarrow.ArrowInvalid: If buffer is corrupted or invalid
@@ -56,6 +73,18 @@ def df_from_ipc(ipc_bytes: bytes):
             "Install it with: pip install pyarrow"
         ) from e
 
+    # Deserialize Arrow IPC stream to Table
+    buffer = io.BytesIO(ipc_bytes)
+    reader = pa.ipc.open_stream(buffer)
+    table = reader.read_all()
+
+    polars_type = _polars_frame_type(annotation)
+    if polars_type is not None:
+        import polars as pl
+
+        frame = pl.from_arrow(table)
+        return frame.lazy() if polars_type == "LazyFrame" else frame
+
     try:
         import pandas as pd
     except ImportError as e:
@@ -64,11 +93,6 @@ def df_from_ipc(ipc_bytes: bytes):
             "Install it with: pip install pandas"
         ) from e
 
-    # Deserialize Arrow IPC stream to Table
-    buffer = io.BytesIO(ipc_bytes)
-    reader = pa.ipc.open_stream(buffer)
-    table = reader.read_all()
-
     # Convert to pandas DataFrame
     # Note: Uses Arrow-backed dtypes when possible (pandas 2.0+)
     df = table.to_pandas()
@@ -76,12 +100,69 @@ def df_from_ipc(ipc_bytes: bytes):
     return df
 
 
-def df_to_ipc(df, dtype_spec=None) -> bytes:
+def _polars_to_ipc(df, arrow_schema_b64) -> bytes:
     """
-    Convert pandas DataFrame to Arrow IPC buffer with optional dtype normalization.
+    Serialize a Polars frame against the exact Arrow schema C# declared.
+
+    The cast is strict: a missing column, an out-of-range integer, a truncated
+    float, or a null in a non-nullable column raises here, naming the column,
+    rather than reaching C#.
+    """
+    import base64
+
+    import pyarrow as pa
+
+    if hasattr(df, "collect"):
+        df = df.collect()
+    table = df.to_arrow()
+
+    if arrow_schema_b64 is not None:
+        target = pa.ipc.open_stream(base64.b64decode(arrow_schema_b64)).schema
+        missing = [name for name in target.names if name not in table.column_names]
+        if missing:
+            raise ValueError(
+                f"Step output is missing column(s) {missing} declared by the C# schema. "
+                f"Returned columns: {table.column_names}"
+            )
+        arrays = []
+        for field in target:
+            column = table.column(field.name)
+            if column.null_count > 0 and not field.nullable:
+                raise ValueError(
+                    f"Column '{field.name}' contains {column.null_count} null(s), "
+                    "but the C# schema declares it non-nullable."
+                )
+            try:
+                arrays.append(column.cast(field.type))
+            except (pa.ArrowInvalid, pa.ArrowNotImplementedError) as e:
+                raise TypeError(
+                    f"Cannot convert column '{field.name}' from {column.type} to {field.type}: {e}"
+                ) from e
+        table = pa.Table.from_arrays(arrays, schema=target)
+
+    # C# reads exactly one record batch. Polars tables can hold several chunks
+    # (after a concat, say), and writing those as-is would lose every batch
+    # after the first.
+    batches = table.combine_chunks().to_batches()
+    if len(batches) > 1:
+        raise ValueError("Step output is too large to send as a single Arrow record batch.")
+    if not batches:
+        batches = [pa.RecordBatch.from_pylist([], schema=table.schema)]
+
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_stream(sink, table.schema) as writer:
+        writer.write_batch(batches[0])
+    return sink.getvalue().to_pybytes()
+
+
+def df_to_ipc(df, dtype_spec=None, arrow_schema_b64=None) -> bytes:
+    """
+    Convert a pandas or polars DataFrame to an Arrow IPC buffer.
 
     Args:
-        df: pandas DataFrame to serialize
+        df: DataFrame to serialize. Polars frames are cast to arrow_schema_b64;
+            pandas frames are normalized with dtype_spec.
+        arrow_schema_b64: Base64 Arrow IPC stream holding only the target schema
         dtype_spec: Optional dict mapping column names to target Arrow types.
                    If provided, performs safe type coercion before serialization.
                    Example: {'id': 'int32', 'score': 'float32'}
@@ -105,6 +186,9 @@ def df_to_ipc(df, dtype_spec=None) -> bytes:
     """
     if df is None:
         raise ValueError("DataFrame cannot be None")
+
+    if _polars_frame_type(type(df)) is not None:
+        return _polars_to_ipc(df, arrow_schema_b64)
 
     try:
         import pyarrow as pa

@@ -98,6 +98,7 @@ public class Program
       {
         // Step modules are named from the project directory down: "Flows.DataScience.Steps.split_data".
         python.ModuleSearchPaths.Add(projectPath);
+        // The build output also has flowthru_schemas, the Python types of the C# schemas.
         python.ModuleSearchPaths.Add(outputPath);
         python.VenvPath = outputPath;
       });

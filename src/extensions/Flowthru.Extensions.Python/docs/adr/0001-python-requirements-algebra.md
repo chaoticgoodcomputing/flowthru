@@ -28,6 +28,15 @@ Marshallers added later (e.g., a Parquet streaming marshaller) declare their own
 1. **Constraint intersection.** Two declarers asking for the same package collapse to the tighter constraint — `pyarrow>=14` ∩ `pyarrow>=15` → `pyarrow>=15`. Constraints follow PEP 440; `NuGet.Versioning` does not map cleanly (PEP 440 prereleases like `1.0a1` parse differently), so the algebra ships a small dedicated parser rather than coercing through a NuGet representation.
 2. **Conflict detection.** Unsatisfiable intersections fail with both contributing capabilities named — *"AccelerateLauncher requires `pyarrow<16` but PythonStepExtension requires `pyarrow>=17`; these capabilities cannot coexist in the same configuration."* This is the killer feature: today, version-conflicting deps surface as cryptic `ImportError` at minute 47 of a flow.
 
+## Development-only tools
+
+Pyrefly, the type checker behind `FlowthruPythonTypeCheck`, is not a capability requirement. Every requirement in the algebra is checked against the environment that runs the flow, and a type checker has no business there. It belongs in the project's `dev` dependency group, pinned by `uv.lock`:
+
+- The build uses the Pyrefly in the project's own `.venv`, and reports a missing one (`FTPY1503`) with the `uv add --dev` command to run.
+- The runtime environment is synced with `uv sync --frozen --no-dev`, so development tools never reach it. A package a step imports must therefore be in `dependencies`.
+
+The non-goals below hold for it too: Flowthru neither installs it nor edits `pyproject.toml`.
+
 ## Two-layer enforcement
 
 Same algebra, two backstops, errors caught at whichever phase has enough information:

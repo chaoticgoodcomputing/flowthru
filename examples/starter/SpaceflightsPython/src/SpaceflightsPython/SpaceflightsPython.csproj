@@ -8,6 +8,8 @@
     <RootNamespace>SpaceflightsPython</RootNamespace>
     <!-- `dotnet run` starts in the example's root directory, beside data/, wherever it is called from -->
     <RunWorkingDirectory>$(MSBuildProjectDirectory)/../..</RunWorkingDirectory>
+    <!-- Type-check Python steps against the C# schemas: off, warn or error -->
+    <FlowthruPythonTypeCheck>error</FlowthruPythonTypeCheck>
   </PropertyGroup>
 
   <ItemGroup>

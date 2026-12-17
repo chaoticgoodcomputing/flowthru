@@ -60,11 +60,13 @@ import sys
 import os
 import json
 import importlib
+import inspect
 import logging
 import tempfile
 import threading
 import time
 import traceback
+import typing
 import contextlib
 
 # Module cache — avoids re-importing on every invocation
@@ -250,6 +252,12 @@ def _handle_init(msg: dict) -> None:
     for p in reversed(incoming):
         if p not in sys.path:
             sys.path.insert(0, p)
+    # A project directory holds its flowthru_schemas package under _generated/.
+    # Appended, so nothing in there can shadow a module found elsewhere.
+    for p in incoming:
+        generated = os.path.join(p, "_generated")
+        if os.path.isdir(generated) and generated not in sys.path:
+            sys.path.append(generated)
 
 
 # ---------------------------------------------------------------------------
@@ -367,7 +375,20 @@ def _handle_inspect(msg: dict) -> dict:
 # Input decoding
 # ---------------------------------------------------------------------------
 
-def _decode(input_type: str, encoded: str):
+def _input_annotations(func) -> list:
+    """Resolved annotations of the step's positional parameters, in order.
+
+    ``get_type_hints`` strips ``Annotated``, so a generated frame alias resolves
+    to the plain frame class. Annotations that can't be resolved only cost the
+    step its Polars opt-in, so they don't fail the invoke."""
+    try:
+        hints = typing.get_type_hints(func)
+        return [hints.get(name) for name in inspect.signature(func).parameters]
+    except Exception:
+        return []
+
+
+def _decode(input_type: str, encoded: str, annotation=None):
     if input_type == "scalar":
         return json.loads(encoded)
     if input_type == "bytes":
@@ -380,14 +401,21 @@ def _decode(input_type: str, encoded: str):
                 "Ensure pyarrow is listed in pyproject.toml."
             )
         with open(encoded, "rb") as f:
-            return _flowthru_arrow.df_from_ipc(f.read())
+            return _flowthru_arrow.df_from_ipc(f.read(), annotation)
     if input_type == "multi":
         elements = json.loads(encoded)
-        return [_decode(e["kind"], e["value"]) for e in elements]
+        hints = annotation or []
+        return [
+            _decode(e["kind"], e["value"], hints[i] if i < len(hints) else None)
+            for i, e in enumerate(elements)
+        ]
     if input_type == "directory":
         envelope = json.loads(encoded)
         inner_kind = envelope["inner_kind"]
-        return {k: _decode(inner_kind, v) for k, v in envelope["entries"].items()}
+        # Directory inputs arrive as dict[str, T]; T carries the frame type.
+        args = typing.get_args(annotation)
+        inner = args[1] if len(args) == 2 else None
+        return {k: _decode(inner_kind, v, inner) for k, v in envelope["entries"].items()}
     raise ValueError(f"Unknown input_type: {input_type!r}")
 
 
@@ -396,7 +424,8 @@ def _decode(input_type: str, encoded: str):
 # ---------------------------------------------------------------------------
 
 def _encode(output_type: str, value, transit_dir: str, file_prefix: str = "output",
-            dtype_spec=None, element_specs=None, directory_spec=None) -> str:
+            dtype_spec=None, element_specs=None, directory_spec=None,
+            arrow_schema=None) -> str:
     if output_type == "scalar":
         return json.dumps(value)
     if output_type == "bytes":
@@ -410,7 +439,7 @@ def _encode(output_type: str, value, transit_dir: str, file_prefix: str = "outpu
                 "pyarrow / _flowthru_arrow not available. "
                 "Ensure pyarrow is listed in pyproject.toml."
             )
-        ipc_bytes = _flowthru_arrow.df_to_ipc(value, dtype_spec)
+        ipc_bytes = _flowthru_arrow.df_to_ipc(value, dtype_spec, arrow_schema)
         file_path = os.path.join(transit_dir, f"{file_prefix}.arrow")
         with open(file_path, "wb") as f:
             f.write(ipc_bytes)
@@ -425,7 +454,8 @@ def _encode(output_type: str, value, transit_dir: str, file_prefix: str = "outpu
                 "kind": kind,
                 "value": _encode(kind, item, transit_dir,
                                  file_prefix=f"{file_prefix}_{idx}",
-                                 dtype_spec=spec.get("dtype_spec")),
+                                 dtype_spec=spec.get("dtype_spec"),
+                                 arrow_schema=spec.get("arrow_schema")),
             })
         return json.dumps(result)
     if output_type == "directory":
@@ -442,7 +472,8 @@ def _encode(output_type: str, value, transit_dir: str, file_prefix: str = "outpu
         os.makedirs(entry_dir, exist_ok=True)
         entries = {
             k: _encode(inner_kind, v, entry_dir, file_prefix=k,
-                       dtype_spec=inner_dtype) for k, v in value.items()
+                       dtype_spec=inner_dtype,
+                       arrow_schema=directory_spec.get("arrow_schema")) for k, v in value.items()
         }
         return json.dumps({"inner_kind": inner_kind, "entries": entries})
     raise ValueError(f"Unknown output_type: {output_type!r}")
@@ -457,7 +488,10 @@ def _handle_invoke(msg: dict) -> dict:
         mod = _get_module(msg["module"])
         func = getattr(mod, msg["function"])
 
-        decoded = _decode(msg["input_type"], msg["input"])
+        hints = _input_annotations(func)
+        if msg["input_type"] != "multi":
+            hints = hints[0] if hints else None
+        decoded = _decode(msg["input_type"], msg["input"], hints)
 
         transit_dir = msg.get("transit_dir", "")
 
@@ -497,6 +531,7 @@ def _handle_invoke(msg: dict) -> dict:
             dtype_spec=msg.get("output_dtype_spec"),
             element_specs=msg.get("output_element_specs"),
             directory_spec=msg.get("output_directory_spec"),
+            arrow_schema=msg.get("output_arrow_schema"),
         )
         return {"status": "ok", "output": encoded}
     except Exception:

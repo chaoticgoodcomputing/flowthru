@@ -23,7 +23,7 @@ def generate_predictions(regressor_params: dict, X_test: pd.DataFrame, y_test: p
     logger.info(f"[generate_predictions] Model has {len(regressor_params['Coefficients'])} coefficients")
     
     # Convert single-column DataFrame to Series
-    y_test_series = y_test.squeeze()
+    y_test_series = y_test.iloc[:, 0]
     
     # Reconstruct predictions from model parameters: y = X @ coef + intercept
     logger.info("[generate_predictions] Making predictions using model parameters")

@@ -1,0 +1,10 @@
+# Pyrefly type-checks the Python steps during `dotnet build` (see
+# FlowthruPythonTypeCheck in the .csproj) and in your editor.
+preset = "default"
+project-includes = ["Flows"]
+# _generated holds the flowthru package and the schemas exported from C#.
+search-path = ["_generated", "."]
+
+[errors]
+# Some plotting libraries ship no type stubs; that isn't a problem in a step.
+untyped-import = "ignore"
