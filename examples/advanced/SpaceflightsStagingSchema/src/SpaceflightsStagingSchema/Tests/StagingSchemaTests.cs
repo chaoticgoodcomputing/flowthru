@@ -24,9 +24,13 @@ public class StagingSchemaTests
 
   private string _connectionString = null!;
 
-  /// <summary>The example's project directory: its data and settings are read from there.</summary>
-  private static string ProjectDirectory([CallerFilePath] string thisFile = "") =>
-    Path.GetDirectoryName(Path.GetDirectoryName(thisFile))!;
+  /// <summary>
+  /// The example's root directory, four levels up from this file
+  /// (<c>src/SpaceflightsStagingSchema/Tests/</c>): its data and settings are
+  /// found from there.
+  /// </summary>
+  private static string ExampleDirectory([CallerFilePath] string thisFile = "") =>
+    Path.GetFullPath(Path.Combine(thisFile, "..", "..", "..", ".."));
 
   [SetUp]
   public async Task SetUp()
@@ -51,7 +55,7 @@ public class StagingSchemaTests
   private ServiceProvider Host()
   {
     var services = new ServiceCollection();
-    Program.ConfigureServices(services, ProjectDirectory(), _connectionString);
+    Program.ConfigureServices(services, ExampleDirectory(), _connectionString);
     return services.BuildServiceProvider();
   }
 

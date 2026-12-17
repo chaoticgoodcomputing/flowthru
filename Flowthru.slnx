@@ -71,7 +71,7 @@
   <Project Path="examples/advanced/SpaceflightsGQL/src/SpaceflightsGQL/SpaceflightsGQL.csproj" />
   <Project Path="examples/advanced/SpaceflightsHybridCatalog/SpaceflightsHybridCatalog.csproj" />
   <Project Path="examples/advanced/SpaceflightsPythonEFCore/SpaceflightsPythonEFCore.csproj" />
-  <Project Path="examples/advanced/SpaceflightsStagingSchema/SpaceflightsStagingSchema.csproj" />
+  <Project Path="examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/SpaceflightsStagingSchema.csproj" />
   <Project Path="examples/starter/Iris/src/Iris/Iris.csproj" />
   <Project Path="examples/starter/IrisFUnit/src/IrisFUnit/IrisFUnit.csproj" />
   <Project Path="examples/starter/IrisPython/src/IrisPython/IrisPython.csproj" />

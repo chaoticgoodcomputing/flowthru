@@ -62,10 +62,11 @@ public class Program
     string? connectionString = null
   )
   {
-    var dataPath = Path.Combine(basePath, "Data");
+    // Every file the pipeline reads or writes is in data/, beside src/.
+    var dataPath = Path.Combine(basePath, "data");
 
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(Path.Combine(basePath, "src", "SpaceflightsStagingSchema"))
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .AddEnvironmentVariables()
@@ -91,7 +92,8 @@ public class Program
       // UseConfiguration registers the IConfiguration so the Catalog's
       // configuration-bound options items can resolve their sections.
       flowthru.UseConfiguration(configuration);
-      // The catalogs' items are on LocalRoot.Data, under this directory.
+      // The catalogs' file items are on LocalRoot.Data, so their .At(…) paths
+      // are under this directory.
       flowthru.BindRoot(LocalRoot.Data, dataPath);
       // Flowthru's own state lives in the production database, in the
       // flowthru_state table ProductionDbContext maps with AddFlowthruState():
@@ -110,7 +112,7 @@ public class Program
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });

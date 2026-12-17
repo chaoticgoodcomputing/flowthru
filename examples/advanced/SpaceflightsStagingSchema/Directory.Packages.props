@@ -1,0 +1,54 @@
+<!--
+  Directory.Packages.props — Central Package Management for this example.
+
+  The csproj uses <PackageReference Include="X" /> (no Version) and resolves
+  against the PackageVersion entries below, so a copy of this directory
+  restores as it stands.
+
+  In the Flowthru repository, this file is shadowed by the repo-root
+  Directory.Packages.props (Directory.Build.props sets
+  DirectoryPackagesPropsPath to it), which declares the same versions.
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
+    <PackageVersion Include="NUnit" Version="4.2.2" />
+    <PackageVersion Include="NUnit.Analyzers" Version="4.4.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="4.6.0" />
+    <PackageVersion Include="Plotly.NET" Version="5.1.0" />
+    <PackageVersion Include="Plotly.NET.CSharp" Version="0.13.0" />
+    <PackageVersion Include="Plotly.NET.ImageExport" Version="6.1.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+  </ItemGroup>
+
+  <!-- Flowthru* packages. The version is the release this example was written
+       against. -->
+  <PropertyGroup>
+    <FlowthruVersion>0.31.0</FlowthruVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Flowthru.Cli" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Core" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Csv" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.EFCore" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Excel" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Json" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Mermaid" Version="$(FlowthruVersion)" />
+  </ItemGroup>
+
+</Project>
