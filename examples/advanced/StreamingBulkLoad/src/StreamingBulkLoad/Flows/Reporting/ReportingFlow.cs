@@ -9,7 +9,7 @@ namespace StreamingBulkLoad.Flows.Reporting;
 /// <summary>
 /// The example proving its own thesis: read the memory samples the harness
 /// measured (a Raw CSV), summarise the eager-vs-streaming verdict, and render it
-/// into <c>Data/_04_Reporting/memory_report.md</c>. Pure Flowthru C# Steps — the
+/// into <c>data/04_Reporting/memory_report.md</c>. Pure Flowthru C# Steps — the
 /// analytical workload here is the example's own instrumentation.
 /// </summary>
 public static class ReportingFlow

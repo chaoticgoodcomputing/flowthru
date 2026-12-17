@@ -41,7 +41,8 @@ public static class Program
     var generateOnly = args.Contains("--generate");
     var dryRun = args.Contains("--dry-run");
 
-    var dataDir = Path.Combine(Directory.GetCurrentDirectory(), "Data");
+    // Everything a run reads or writes is in data/, beside src/.
+    var dataDir = Path.Combine(Directory.GetCurrentDirectory(), "data");
     EnsureDirectories(dataDir);
 
     if (dryRun)
@@ -82,7 +83,7 @@ public static class Program
 
   /// <summary>
   /// Hosted-run seam, discovered and run by the example integration harness
-  /// (which passes the project directory as <paramref name="basePath"/>).
+  /// (which passes the example's root directory as <paramref name="basePath"/>).
   /// </summary>
   /// <remarks>
   /// Stages the inputs first, the way <c>dotnet run</c> would: generate the
@@ -95,13 +96,20 @@ public static class Program
   /// </remarks>
   public static IServiceProvider ConfigureServices(string? basePath = null)
   {
-    var dataDir = Path.Combine(basePath ?? Directory.GetCurrentDirectory(), "Data");
+    var dataDir = Path.Combine(basePath ?? Directory.GetCurrentDirectory(), "data");
     EnsureDirectories(dataDir);
 
     var services = new ServiceCollection().AddTransactionsDb(dataDir);
     services.AddFlowthru(flowthru =>
     {
       flowthru.BindRoot(LocalRoot.Data, dataDir);
+      // Flowthru's own state goes there too, not in the working directory.
+      flowthru.UseCacheStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json")
+      );
+      flowthru.UseRecordedMetadataStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog<Catalog>();
       flowthru
         .RegisterFlow<Catalog, IDbContextFactory<TransactionsDbContext>>(
@@ -127,7 +135,7 @@ public static class Program
     string dataDir
   )
   {
-    var dbPath = Path.Combine(dataDir, "_02_Intermediate", "transactions.db");
+    var dbPath = Path.Combine(dataDir, "02_Intermediate", "transactions.db");
     return services.AddDbContextFactory<TransactionsDbContext>(options =>
       options.UseSqlite($"Data Source={dbPath}")
     );
@@ -143,7 +151,7 @@ public static class Program
       await GenerateDatasetAsync(catalog, rows);
     }
 
-    if (!File.Exists(Path.Combine(dataDir, "_01_Raw", "Datasets", "memory_samples.csv")))
+    if (!File.Exists(Path.Combine(dataDir, "01_Raw", "memory_samples.csv")))
     {
       await MeasureAsync(catalog, contexts, rows);
     }
@@ -153,7 +161,7 @@ public static class Program
   }
 
   private static string ParquetPath(string dataDir) =>
-    Path.Combine(dataDir, "_01_Raw", "Datasets", "transactions.parquet");
+    Path.Combine(dataDir, "01_Raw", "transactions.parquet");
 
   /// <summary>
   /// Warms up, measures Streaming then Eager ingest, and writes the samples to
@@ -313,7 +321,7 @@ public static class Program
       catalog.RawTransactions.Save(GenerateRows(rows)),
       "generate transactions.parquet"
     );
-    Console.WriteLine("Dataset written to Data/_01_Raw/Datasets/transactions.parquet");
+    Console.WriteLine("Dataset written to data/01_Raw/transactions.parquet");
   }
 
   private static IEnumerable<TransactionRecord> GenerateRows(int count)
@@ -404,10 +412,9 @@ public static class Program
 
   private static void EnsureDirectories(string dataDir)
   {
-    Directory.CreateDirectory(Path.Combine(dataDir, "_01_Raw", "Datasets"));
-    Directory.CreateDirectory(Path.Combine(dataDir, "_01_Raw", "Templates"));
-    Directory.CreateDirectory(Path.Combine(dataDir, "_02_Intermediate"));
-    Directory.CreateDirectory(Path.Combine(dataDir, "_04_Reporting", "Datasets"));
+    Directory.CreateDirectory(Path.Combine(dataDir, "01_Raw"));
+    Directory.CreateDirectory(Path.Combine(dataDir, "02_Intermediate"));
+    Directory.CreateDirectory(Path.Combine(dataDir, "04_Reporting"));
   }
 
   private static async Task RunFlowOrThrow(BuiltFlow flow, string what)
@@ -456,9 +463,7 @@ public static class Program
       $"  Streaming held peak to {ratio:N1}% of eager (both loaded {eager.RowCount:N0} rows)."
     );
     Console.WriteLine("──────────────────────────────────────────────────────────────");
-    Console.WriteLine(
-      $"  Report: {Path.Combine(dataDir, "_04_Reporting", "Datasets", "memory_report.md")}"
-    );
+    Console.WriteLine($"  Report: {Path.Combine(dataDir, "04_Reporting", "memory_report.md")}");
     Console.WriteLine();
   }
 

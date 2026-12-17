@@ -26,7 +26,7 @@ public partial class Catalog
               new ParquetItemOptions<TransactionRecord> { RowGroupSize = WriteRowGroupSize }
             )
             .OnLocal(LocalRoot.Data)
-            .At("_01_Raw/Datasets/transactions.parquet")
+            .At("01_Raw/transactions.parquet")
         )
     );
 
@@ -46,7 +46,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<MemorySample>>("MemorySamples")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/memory_samples.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/memory_samples.csv"))
     );
 
   /// <summary>Markdown template for the memory report — <c>{{token}}</c> placeholders filled by the renderer step.</summary>
@@ -54,6 +54,6 @@ public partial class Catalog
     Declare(
       Item.Of<string>("MemoryReportTemplate")
         .CheckConformsToSchema()
-        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("_01_Raw/Templates/memory_report.md"))
+        .Bind(b => b.Text().OnLocal(LocalRoot.Data).At("01_Raw/memory_report.md"))
     );
 }

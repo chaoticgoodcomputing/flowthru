@@ -1,15 +1,15 @@
 {
   "name": "StreamingBulkLoad",
-  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "sourceRoot": "examples/advanced/StreamingBulkLoad",
+  "sourceRoot": "examples/advanced/StreamingBulkLoad/src/StreamingBulkLoad",
   "tags": [ "scope:examples", "scope:advanced" ],
   "targets": {
     "generate": {
       "//": "Regenerate the synthetic multi-row-group Parquet dataset. Row count via --rows or the STREAMINGBULKLOAD_ROWS env var.",
       "executor": "nx:run-commands",
       "options": {
-        "commands": [ "dotnet run -- --generate" ],
+        "commands": [ "dotnet run --project src/StreamingBulkLoad -- --generate" ],
         "cwd": "examples/advanced/StreamingBulkLoad",
         "parallel": false
       }
@@ -18,7 +18,7 @@
       "//": "Generate the dataset if missing, measure eager vs streaming ingest into SQLite, and render memory_report.md.",
       "executor": "nx:run-commands",
       "options": {
-        "commands": [ "dotnet run" ],
+        "commands": [ "dotnet run --project src/StreamingBulkLoad" ],
         "cwd": "examples/advanced/StreamingBulkLoad",
         "parallel": false
       }

@@ -1,0 +1,37 @@
+<!--
+  Directory.Packages.props — this example's own Central Package Management.
+
+  It makes the example sealed: a copy of the directory restores outside the
+  Flowthru repo. The csproj uses <PackageReference Include="X" /> (no Version)
+  and resolves against the PackageVersion entries below.
+
+  In the Flowthru repo, the root Directory.Packages.props is used instead
+  (Directory.Build.props points every project at it), and Flowthru packages
+  are built from source.
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.4" />
+    <!-- Fixes GHSA-2m69-gcr7-jv3q; Microsoft.EntityFrameworkCore.Sqlite 10.0.4 brings 2.1.11 -->
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <!-- Flowthru* packages. The version is the release this example was written
+       against, so a copy of the directory restores as it stands. -->
+  <PropertyGroup>
+    <FlowthruVersion>0.31.0</FlowthruVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Flowthru.Core" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Csv" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.EFCore" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Parquet" Version="$(FlowthruVersion)" />
+  </ItemGroup>
+
+</Project>
