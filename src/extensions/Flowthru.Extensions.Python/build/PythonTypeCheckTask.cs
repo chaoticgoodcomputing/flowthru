@@ -29,6 +29,12 @@ public class PythonTypeCheckTask : Microsoft.Build.Utilities.Task
   [Required]
   public string Mode { get; set; } = string.Empty;
 
+  /// <summary>
+  /// Whether this is a CI build, where a check that can't run has to fail: nobody reads
+  /// the warning there, and the steps would pass unchecked.
+  /// </summary>
+  public bool IsCI { get; set; }
+
   /// <inheritdoc/>
   public override bool Execute()
   {
@@ -42,10 +48,11 @@ public class PythonTypeCheckTask : Microsoft.Build.Utilities.Task
     var venv = Path.Combine(ProjectDirectory, ".venv");
     if (!Directory.Exists(venv))
     {
-      // A fresh clone has no environment yet, and its C# should still build.
-      Report(false, SetupCode, null, 0, 0, 0, 0,
-        "Python steps weren't type-checked: the project has no .venv. Run `uv sync` in the project directory.");
-      return true;
+      // On a developer's machine a fresh clone has no environment yet, and its C# should still build.
+      Report(isError && IsCI, SetupCode, null, 0, 0, 0, 0,
+        $"Python steps weren't type-checked: the project has no .venv. Run `uv sync --project \"{ProjectDirectory}\"`"
+          + (IsCI ? " before the build." : "."));
+      return !Log.HasLoggedErrors;
     }
 
     var pyrefly = OperatingSystem.IsWindows()

@@ -233,7 +233,8 @@
          and copies the flowthru package beside it so Pyrefly and editors resolve both;
       2. runs the Pyrefly in the project's .venv, reporting findings as FTPY2010.
 
-    Neither step installs anything. Pyrefly's own settings (pyrefly.toml) must put
+    Neither step installs anything. Without a .venv the steps aren't checked: a warning,
+    or in error mode on CI (CI or ContinuousIntegrationBuild is true) an error. Pyrefly's own settings (pyrefly.toml) must put
     _generated on its search path.
   -->
   <PropertyGroup>
@@ -257,6 +258,8 @@
           Condition="'$(FlowthruPythonTypeCheck)' != 'off' AND '$(MSBuildProjectName)' != 'Flowthru.Extensions.Python'">
     <PropertyGroup>
       <_FlowthruGeneratedPython>$(MSBuildProjectDirectory)\_generated</_FlowthruGeneratedPython>
+      <_FlowthruIsCI>false</_FlowthruIsCI>
+      <_FlowthruIsCI Condition="'$(CI)' == 'true' OR '$(CI)' == '1' OR '$(ContinuousIntegrationBuild)' == 'true'">true</_FlowthruIsCI>
     </PropertyGroup>
     <ItemGroup>
       <_FlowthruPythonPackage Include="$(MSBuildThisFileDirectory)flowthru\*" />
@@ -277,7 +280,8 @@
           SkipUnchangedFiles="true" />
 
     <PythonTypeCheckTask ProjectDirectory="$(MSBuildProjectDirectory)"
-                         Mode="$(FlowthruPythonTypeCheck)" />
+                         Mode="$(FlowthruPythonTypeCheck)"
+                         IsCI="$(_FlowthruIsCI)" />
   </Target>
 
   <!--

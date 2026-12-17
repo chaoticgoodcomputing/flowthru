@@ -112,6 +112,10 @@ a column renamed only in C# becomes a build error at its line in the `.py` file.
        return companies.filter(pl.col("rating") >= options["MinimumRating"]).select("id", "rating")
    ```
 
+On CI, run `uv sync` before `dotnet build`. Pyrefly runs from the project's `.venv`, and without one
+the build can't check your Steps. That's a warning on your machine, so a fresh clone still builds. In
+`error` mode it fails a CI build (`CI` or `ContinuousIntegrationBuild` is `true`).
+
 `frames.X` is a Polars DataFrame, and annotating a parameter with it (or with `pl.DataFrame` or
 `pl.LazyFrame`) is what makes Flowthru pass Polars. Unannotated and `pd.DataFrame` parameters
 still receive pandas, whose columns no type checker verifies. `records.X` is the `dict` a

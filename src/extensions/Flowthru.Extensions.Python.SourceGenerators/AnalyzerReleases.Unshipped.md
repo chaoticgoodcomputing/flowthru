@@ -7,7 +7,7 @@
 | -------- | ------------------- | -------- | -------------------------------------------------------------------- |
 | FTPY1501 | Flowthru.Validation | Error    | Python package declared by a capability is missing from uv.lock      |
 | FTPY1502 | Flowthru.Validation | Error    | Locked Python package version fails declared capability constraint  |
-| FTPY1503 | Flowthru.Validation | Warning  | Python steps not type-checked: no .venv, or Pyrefly is missing or failed |
+| FTPY1503 | Flowthru.Validation | Warning  | Python steps not type-checked: no .venv (an error on CI), or Pyrefly is missing or failed |
 | FTPY1504 | Flowthru.Validation | Error    | Publishing with FlowthruBundlePython failed                          |
 | FTPY2007 | Flowthru.Validation | Warning  | Python step references unknown schema                                |
 | FTPY2008 | Flowthru.Validation | Error    | Python step schema contains a property type Arrow cannot marshal     |

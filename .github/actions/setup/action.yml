@@ -32,6 +32,15 @@ runs:
     - name: Setup UV
       uses: astral-sh/setup-uv@v5
 
+    # The build type-checks these projects' Python steps with the Pyrefly in their
+    # .venv, and fails on CI without one (FTPY1503).
+    - name: Sync type-checked Python projects
+      shell: bash
+      run: |
+        git grep -l '<FlowthruPythonTypeCheck>error<' -- '*.csproj' | while read -r project; do
+          uv sync --frozen --project "$(dirname "$project")"
+        done
+
     - name: Setup pnpm
       uses: pnpm/action-setup@v4
       with:

@@ -246,6 +246,45 @@ public class PackagingRegressionTests
   }
 
   /// <summary>
+  /// The packed targets type-check Python steps against the C# schemas. On CI a
+  /// build that can't check them fails, instead of passing them unchecked.
+  /// </summary>
+  [Test]
+  public async Task PythonExample_Build_ChecksItsStepsOrFailsOnCI()
+  {
+    using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
+    sandbox.WriteNuGetConfig();
+    var copy = CopyExample("examples/starter/SpaceflightsPython", sandbox);
+    var project = $"src/{copy}";
+    const string onCI = "-p:ContinuousIntegrationBuild=true";
+
+    var local = await sandbox.RunDotnetAsync($"build {project}", copy);
+    Assert.That(local.ExitCode, Is.EqualTo(0), local.StdOut + local.StdErr);
+    Assert.That(local.StdOut, Does.Contain("warning FTPY1503"));
+
+    var unchecked_ = await sandbox.RunDotnetAsync($"build {project} {onCI}", copy);
+    Assert.That(unchecked_.ExitCode, Is.Not.EqualTo(0));
+    Assert.That(unchecked_.StdOut, Does.Contain("error FTPY1503"));
+
+    var sync = await sandbox.RunAsync("uv", $"sync --frozen --project {project}", copy);
+    Assert.That(sync.ExitCode, Is.EqualTo(0), sync.StdErr);
+    var clean = await sandbox.RunDotnetAsync($"build {project} {onCI}", copy);
+    Assert.That(clean.ExitCode, Is.EqualTo(0), clean.StdOut + clean.StdErr);
+    Assert.That(clean.StdOut, Does.Not.Contain("FTPY1503"));
+
+    var step = Path.Combine(
+      sandbox.Dir, copy, "src", copy, "Flows/DataProcessing/Steps/preprocess_companies.py"
+    );
+    File.WriteAllText(
+      step,
+      File.ReadAllText(step).Replace("\"company_location\"", "\"company_locaton\"")
+    );
+    var misspelled = await sandbox.RunDotnetAsync($"build {project} {onCI}", copy);
+    Assert.That(misspelled.ExitCode, Is.Not.EqualTo(0));
+    Assert.That(misspelled.StdOut, Does.Match("preprocess_companies\\.py\\(\\d+.*error FTPY2010"));
+  }
+
+  /// <summary>
   /// The template package ships each starter's committable files and nothing a
   /// run generated. The skill files injected at pack time are the one addition.
   /// </summary>
@@ -435,7 +474,14 @@ public class PackagingRegressionTests
       return stripped;
     }
 
-    public async Task<DotnetResult> RunDotnetAsync(
+    public Task<DotnetResult> RunDotnetAsync(
+      string args,
+      string directory = "",
+      bool withoutUv = false
+    ) => RunAsync("dotnet", args, directory, withoutUv);
+
+    public async Task<DotnetResult> RunAsync(
+      string program,
       string args,
       string directory = "",
       bool withoutUv = false
@@ -443,7 +489,7 @@ public class PackagingRegressionTests
     {
       var psi = new ProcessStartInfo
       {
-        FileName = "dotnet",
+        FileName = program,
         Arguments = args,
         WorkingDirectory = Path.Combine(Dir, directory),
         RedirectStandardOutput = true,
@@ -453,6 +499,8 @@ public class PackagingRegressionTests
       };
       psi.Environment["DOTNET_CLI_HOME"] = _dotnetHome;
       psi.Environment["DOTNET_NOLOGO"] = "1";
+      // The sandbox is a user's machine, wherever this suite runs.
+      psi.Environment.Remove("CI");
       psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
       // SimpleEffectsExample: the local clock instead of timeapi.io.
       psi.Environment["RemoteTime__Source"] = "SystemClock";
@@ -474,7 +522,7 @@ public class PackagingRegressionTests
       }
 
       using var p =
-        Process.Start(psi) ?? throw new InvalidOperationException("Failed to start dotnet");
+        Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {program}");
       var stdOut = new StringBuilder();
       var stdErr = new StringBuilder();
       p.OutputDataReceived += (_, e) =>
