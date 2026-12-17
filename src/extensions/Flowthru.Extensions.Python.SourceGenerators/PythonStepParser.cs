@@ -16,10 +16,8 @@ namespace Flowthru.Extensions.Python.SourceGenerators;
 /// </remarks>
 internal static class PythonStepParser
 {
-  private static readonly Regex _decorator = new(
-    @"^[ \t]*(@(?:\w+\.)*step\s*)\(",
-    RegexOptions.Multiline
-  );
+  private static readonly Regex _decorator =
+    new(@"^[ \t]*(@(?:\w+\.)*step\s*)\(", RegexOptions.Multiline);
   private static readonly Regex _function = new(@"\bdef\s+(\w+)\s*\(");
   private static readonly Regex _name = new(@"^[A-Za-z_][\w.]*$");
   private static readonly string[] _positional = { "inputs", "outputs", "services", "cacheable" };
@@ -47,7 +45,9 @@ internal static class PythonStepParser
       {
         var equals = IndexOfTopLevel(arguments[i], '=');
         if (equals >= 0)
-          byName[arguments[i].Substring(0, equals).Trim()] = arguments[i].Substring(equals + 1).Trim();
+          byName[arguments[i].Substring(0, equals).Trim()] = arguments[i]
+            .Substring(equals + 1)
+            .Trim();
         else if (i < _positional.Length)
           byName[_positional[i]] = arguments[i];
       }
@@ -148,8 +148,7 @@ internal static class PythonStepParser
       : text;
   }
 
-  private static string LastSegment(string dotted) =>
-    dotted.Substring(dotted.LastIndexOf('.') + 1);
+  private static string LastSegment(string dotted) => dotted.Substring(dotted.LastIndexOf('.') + 1);
 
   // ── Scanning ──────────────────────────────────────────────────────────
 

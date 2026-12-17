@@ -696,7 +696,9 @@ public class PythonStepFactoryGeneratorTests
   [TestCase("@flowthru.step()\ndef rate(c: \"frames.Company\") -> 'frames.Rated':")]
   [TestCase("@step(outputs=['Rated'])\ndef rate(c: frames.Company):")]
   [TestCase("@step(cacheable=True, outputs=[\"Rated\"], inputs=[\"Company\"])\ndef rate(c):")]
-  [TestCase("@step()\ndef rate(\n    c: frames.Company,  # raw, (unrated\n    sep: str = \",)\",\n    *,\n    loud: bool = False,\n) -> frames.Rated:")]
+  [TestCase(
+    "@step()\ndef rate(\n    c: frames.Company,  # raw, (unrated\n    sep: str = \",)\",\n    *,\n    loud: bool = False,\n) -> frames.Rated:"
+  )]
   public void SchemasAreReadFromAnnotations(string python)
   {
     var result = RunOn(python + "\n    return c\n");
@@ -714,19 +716,25 @@ public class PythonStepFactoryGeneratorTests
   [Test]
   public void AnnotatedTuple_IsSeveralOutputs()
   {
-    var result = RunOn("@step()\ndef split(c: frames.Company) -> tuple[frames.Rated, bytes]:\n    ...\n");
+    var result = RunOn(
+      "@step()\ndef split(c: frames.Company) -> tuple[frames.Rated, bytes]:\n    ...\n"
+    );
 
     Assert.That(result.Diagnostics, Is.Empty);
     Assert.That(
       result.GeneratedSources.Values.Single(),
-      Does.Contain("(global::System.Collections.Generic.IEnumerable<global::Sample.Rated>, byte[])> Split(")
+      Does.Contain(
+        "(global::System.Collections.Generic.IEnumerable<global::Sample.Rated>, byte[])> Split("
+      )
     );
   }
 
   [Test]
   public void CacheableStepWithoutSchemaNames_IsStillRegistered()
   {
-    var result = RunOn("@step(cacheable=True)\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n");
+    var result = RunOn(
+      "@step(cacheable=True)\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n"
+    );
 
     Assert.That(
       result.GeneratedSources.Values.Single(),
@@ -735,10 +743,20 @@ public class PythonStepFactoryGeneratorTests
   }
 
   [TestCase("inputs=[\"Rated\"], outputs=[\"Rated\"]", "parameter 'c'", "'Rated'", "'Company'")]
-  [TestCase("inputs=[\"Company\"], outputs=[\"Company\"]", "its return value", "'Company'", "'Rated'")]
-  public void DecoratorThatContradictsAnAnnotation_IsAnError(string arguments, params string[] expected)
+  [TestCase(
+    "inputs=[\"Company\"], outputs=[\"Company\"]",
+    "its return value",
+    "'Company'",
+    "'Rated'"
+  )]
+  public void DecoratorThatContradictsAnAnnotation_IsAnError(
+    string arguments,
+    params string[] expected
+  )
   {
-    var result = RunOn($"@step({arguments})\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n");
+    var result = RunOn(
+      $"@step({arguments})\ndef rate(c: frames.Company) -> frames.Rated:\n    ...\n"
+    );
 
     var error = result.Diagnostics.Where("FTPY2011").Single();
     foreach (var part in expected)

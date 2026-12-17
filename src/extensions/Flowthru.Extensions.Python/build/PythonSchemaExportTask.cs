@@ -33,7 +33,9 @@ public class PythonSchemaExportTask : Microsoft.Build.Utilities.Task
   /// <inheritdoc/>
   public override bool Execute()
   {
-    var context = new OutputDirectoryLoadContext(Path.GetDirectoryName(Path.GetFullPath(AssemblyPath))!);
+    var context = new OutputDirectoryLoadContext(
+      Path.GetDirectoryName(Path.GetFullPath(AssemblyPath))!
+    );
     try
     {
       var consumer = context.LoadFile(Path.GetFullPath(AssemblyPath));

@@ -273,7 +273,11 @@ public class PackagingRegressionTests
     Assert.That(clean.StdOut, Does.Not.Contain("FTPY1503"));
 
     var step = Path.Combine(
-      sandbox.Dir, copy, "src", copy, "Flows/DataProcessing/Steps/preprocess_companies.py"
+      sandbox.Dir,
+      copy,
+      "src",
+      copy,
+      "Flows/DataProcessing/Steps/preprocess_companies.py"
     );
     File.WriteAllText(
       step,

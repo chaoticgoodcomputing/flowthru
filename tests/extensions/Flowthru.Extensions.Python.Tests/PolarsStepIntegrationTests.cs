@@ -226,10 +226,10 @@ public class PolarsStepIntegrationTests
   [Test]
   public async Task EachParameter_GetsTheLibraryItsAnnotationNames()
   {
-    var output = await Run<(IEnumerable<Row>, IEnumerable<Row>), (IEnumerable<Row>, IEnumerable<Row>)>(
-      "mixed",
-      (Rows(1), Rows(2))
-    );
+    var output = await Run<
+      (IEnumerable<Row>, IEnumerable<Row>),
+      (IEnumerable<Row>, IEnumerable<Row>)
+    >("mixed", (Rows(1), Rows(2)));
     Assert.That(output.Item1.Single().Id, Is.EqualTo(1));
     Assert.That(output.Item2.Single().Id, Is.EqualTo(2));
   }
@@ -246,7 +246,8 @@ public class PolarsStepIntegrationTests
     );
 
   [Test]
-  public async Task EmptyResult_IsAnEmptyTable() => Assert.That(await Table("nothing", 1), Is.Empty);
+  public async Task EmptyResult_IsAnEmptyTable() =>
+    Assert.That(await Table("nothing", 1), Is.Empty);
 
   [TestCase("missing", "missing column(s) ['Id']")]
   [TestCase("overflow", "Cannot convert column 'Id'")]

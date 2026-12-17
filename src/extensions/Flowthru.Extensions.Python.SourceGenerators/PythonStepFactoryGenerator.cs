@@ -265,12 +265,7 @@ public class PythonStepFactoryGenerator : IIncrementalGenerator
     {
       // Per-decorator Location so a diagnostic points the IDE at the exact
       // @step(...) span, not the project root.
-      var location = ComputeLocation(
-        filePath,
-        content,
-        step.DecoratorStart,
-        step.DecoratorLength
-      );
+      var location = ComputeLocation(filePath, content, step.DecoratorStart, step.DecoratorLength);
 
       // A parameter with a default is the step's own, not a wired input.
       var wired = step.Parameters.Where(p => !p.HasDefault).ToList();

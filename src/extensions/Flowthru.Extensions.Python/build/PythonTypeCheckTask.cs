@@ -49,9 +49,17 @@ public class PythonTypeCheckTask : Microsoft.Build.Utilities.Task
     if (!Directory.Exists(venv))
     {
       // On a developer's machine a fresh clone has no environment yet, and its C# should still build.
-      Report(isError && IsCI, SetupCode, null, 0, 0, 0, 0,
+      Report(
+        isError && IsCI,
+        SetupCode,
+        null,
+        0,
+        0,
+        0,
+        0,
         $"Python steps weren't type-checked: the project has no .venv. Run `uv sync --project \"{ProjectDirectory}\"`"
-          + (IsCI ? " before the build." : "."));
+          + (IsCI ? " before the build." : ".")
+      );
       return !Log.HasLoggedErrors;
     }
 
@@ -60,9 +68,17 @@ public class PythonTypeCheckTask : Microsoft.Build.Utilities.Task
       : Path.Combine(venv, "bin", "pyrefly");
     if (!File.Exists(pyrefly))
     {
-      Report(isError, SetupCode, null, 0, 0, 0, 0,
+      Report(
+        isError,
+        SetupCode,
+        null,
+        0,
+        0,
+        0,
+        0,
         "Python steps weren't type-checked: Pyrefly isn't in the project's .venv. "
-          + "Run `uv add --dev pyrefly==1.5.3`, or `uv sync` if pyproject.toml already lists it.");
+          + "Run `uv add --dev pyrefly==1.5.3`, or `uv sync` if pyproject.toml already lists it."
+      );
       return !Log.HasLoggedErrors;
     }
 
@@ -100,14 +116,30 @@ public class PythonTypeCheckTask : Microsoft.Build.Utilities.Task
     }
     catch (JsonException)
     {
-      Report(isError, SetupCode, null, 0, 0, 0, 0,
-        $"Pyrefly failed (exit code {process.ExitCode}): {stderr.Result.Trim()}");
+      Report(
+        isError,
+        SetupCode,
+        null,
+        0,
+        0,
+        0,
+        0,
+        $"Pyrefly failed (exit code {process.ExitCode}): {stderr.Result.Trim()}"
+      );
     }
     return !Log.HasLoggedErrors;
   }
 
   private void Report(
-    bool isError, string code, string? file, int line, int column, int endLine, int endColumn, string message)
+    bool isError,
+    string code,
+    string? file,
+    int line,
+    int column,
+    int endLine,
+    int endColumn,
+    string message
+  )
   {
     if (isError)
       Log.LogError(null, code, null, file, line, column, endLine, endColumn, "{0}", message);
