@@ -4,7 +4,7 @@ namespace SpaceflightsEnhanced.Data._01_Raw.Schemas;
 
 /// <summary>
 /// Raw review data as read from CSV file.
-/// Matches structure of Datasets/01_Raw/reviews.csv
+/// Matches structure of data/01_Raw/reviews.csv
 /// </summary>
 [FlowthruSchema]
 public partial record ReviewRawSchema

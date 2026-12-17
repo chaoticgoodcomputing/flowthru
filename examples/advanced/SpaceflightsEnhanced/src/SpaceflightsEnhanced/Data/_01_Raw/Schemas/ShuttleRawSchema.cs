@@ -4,7 +4,7 @@ namespace SpaceflightsEnhanced.Data._01_Raw.Schemas;
 
 /// <summary>
 /// Raw shuttle data as read from Excel file.
-/// Matches structure of Datasets/01_Raw/shuttles.xlsx
+/// Matches structure of data/01_Raw/shuttles.xlsx
 /// </summary>
 [FlowthruSchema]
 public partial record ShuttleRawSchema

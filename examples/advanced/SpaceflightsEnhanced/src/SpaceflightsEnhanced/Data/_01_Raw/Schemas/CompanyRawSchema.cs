@@ -4,7 +4,7 @@ namespace SpaceflightsEnhanced.Data._01_Raw.Schemas;
 
 /// <summary>
 /// Raw company data as read from CSV file.
-/// Matches structure of Datasets/01_Raw/companies.csv
+/// Matches structure of data/01_Raw/companies.csv
 /// </summary>
 [FlowthruSchema]
 public partial record CompanyRawSchema
