@@ -78,9 +78,9 @@ for (const starterDir of starters) {
   const packagesPropsPath = join(starterDir, 'Directory.Packages.props');
 
   // A starter commits a data/NN_<Name>/ for each data category its Catalog has
-  // (src/<X>/Data/_NN_<Name>/), so every project has the same directories
+  // (src/<X>/Catalogs/_NN_<Name>/), so every project has the same directories
   // before its first run.
-  const catalogDir = join(projectDir, 'Data');
+  const catalogDir = join(projectDir, 'Catalogs');
   if (existsSync(catalogDir)) {
     const missing = readdirSync(catalogDir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && /^_\d+_/.test(e.name))

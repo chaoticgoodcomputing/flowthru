@@ -8,7 +8,7 @@ using Flowthru.Validation.Runtime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SimpleEffectsExample.Data;
+using SimpleEffectsExample.Catalogs;
 using SimpleEffectsExample.Flows.Reporting;
 using SimpleEffectsExample.Services;
 

@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Flowthru.Step;
 using MathNet.Numerics.LinearRegression;
 using Microsoft.Extensions.Logging;
-using Spaceflights.Data._02_Intermediate.Schemas;
-using Spaceflights.Data._05_ModelInput.Schemas;
-using Spaceflights.Data._06_Models.Schemas;
+using Spaceflights.Catalogs._02_Intermediate.Schemas;
+using Spaceflights.Catalogs._05_ModelInput.Schemas;
+using Spaceflights.Catalogs._06_Models.Schemas;
 
 namespace Spaceflights.Flows.DataScience.Steps;
 

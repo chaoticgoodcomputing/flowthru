@@ -1,6 +1,6 @@
 using System.Globalization;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
 
 namespace FlowthruCoverage.Flows.Coverage.Steps;
 

@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using SpaceflightsNewTypes.Data._01_Raw.Schemas;
-using SpaceflightsNewTypes.Data._02_Intermediate.Schemas;
+using SpaceflightsNewTypes.Catalogs._01_Raw.Schemas;
+using SpaceflightsNewTypes.Catalogs._02_Intermediate.Schemas;
 
 namespace SpaceflightsNewTypes.Flows.DataProcessing.Steps;
 

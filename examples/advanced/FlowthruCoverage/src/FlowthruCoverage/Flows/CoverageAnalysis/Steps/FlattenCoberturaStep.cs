@@ -1,7 +1,7 @@
 using Flowthru.Data.Storage;
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._02_Intermediate.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif
@@ -266,7 +266,7 @@ public static class FlattenCoberturaStep
     }
 
     private static CoverageEntryRow Entry =>
-      Data.Catalog.Fixtures.Entry() with
+      Catalogs.Catalog.Fixtures.Entry() with
       {
         SourceDir = "src/core/",
       };
@@ -291,7 +291,7 @@ public static class FlattenCoberturaStep
 
       Assert.That(row.RepoPath, Is.EqualTo("src/core/Pkg/A.cs"));
       Assert.That(row.FileOwner, Is.EqualTo("Pkg"));
-      Assert.That(row.CommitSha, Is.EqualTo(Data.Catalog.Fixtures.Commit));
+      Assert.That(row.CommitSha, Is.EqualTo(Catalogs.Catalog.Fixtures.Commit));
       Assert.That(row.RunId, Is.EqualTo("lib"));
       Assert.That(row.TargetAssembly, Is.EqualTo("Pkg"));
       Assert.That(row.IsTargetPackage, Is.True);

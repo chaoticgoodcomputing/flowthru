@@ -25,10 +25,10 @@ The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](
 ## Concepts
 
 - **[Step](./src/Spaceflights/Flows/DataProcessing/Steps/PreprocessCompaniesStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Spaceflights has nine Steps across the three Flows.
-- **[Schema](./src/Spaceflights/Data/_01_Raw/Schemas/CompanySchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. The Raw schemas are the simplest in this project.
-- **[Catalog](./src/Spaceflights/Data/Catalog.cs):** the typed registry of Items shared across all three Flows, split into eight `Catalog.<Category>.cs` partials matching the Data categories.
-- **[Catalog Item](./src/Spaceflights/Data/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares file-backed CSV inputs (`Companies`, `Reviews`) and an Excel sheet (`Shuttles`).
-- **[Data category](./data/):** the `NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`01_Raw`](./data/01_Raw) through [`08_Reporting`](./data/08_Reporting). The C# for each is in the matching `src/Spaceflights/Data/_NN_<Name>/`, where the `_` makes it a valid namespace.
+- **[Schema](./src/Spaceflights/Catalogs/_01_Raw/Schemas/CompanySchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. The Raw schemas are the simplest in this project.
+- **[Catalog](./src/Spaceflights/Catalogs/Catalog.cs):** the typed registry of Items shared across all three Flows, split into eight `Catalog.<Category>.cs` partials matching the Data categories.
+- **[Catalog Item](./src/Spaceflights/Catalogs/_01_Raw/Catalog.Raw.cs):** a named handle binding a value to its backing. The Raw partial declares file-backed CSV inputs (`Companies`, `Reviews`) and an Excel sheet (`Shuttles`).
+- **[Data category](./data/):** the `NN_<Name>/` directories indicating where each Item sits in the Flow lifecycle — [`01_Raw`](./data/01_Raw) through [`08_Reporting`](./data/08_Reporting). The C# for each is in the matching `src/Spaceflights/Catalogs/_NN_<Name>/`, where the `_` makes it a valid namespace.
 - **[FlowBuilder](./src/Spaceflights/Flows/DataProcessing/DataProcessingFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The DataProcessing registration is the simplest of the three in this project.
 
 ## Structure
@@ -122,7 +122,7 @@ Spaceflights/
 └── src/
     └── Spaceflights/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs

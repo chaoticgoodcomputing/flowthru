@@ -1,6 +1,6 @@
 using Flowthru.Flow;
-using StreamingBulkLoad.Data;
-using StreamingBulkLoad.Data._01_Raw.Schemas;
+using StreamingBulkLoad.Catalogs;
+using StreamingBulkLoad.Catalogs._01_Raw.Schemas;
 using StreamingBulkLoad.Flows.EagerIngest.Steps;
 
 namespace StreamingBulkLoad.Flows.EagerIngest;

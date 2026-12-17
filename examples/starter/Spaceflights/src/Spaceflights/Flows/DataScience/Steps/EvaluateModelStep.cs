@@ -1,9 +1,9 @@
 using Flowthru.Step;
 using Microsoft.Extensions.Logging;
-using Spaceflights.Data._02_Intermediate.Schemas;
-using Spaceflights.Data._05_ModelInput.Schemas;
-using Spaceflights.Data._06_Models.Schemas;
-using Spaceflights.Data._07_ModelOutput.Schemas;
+using Spaceflights.Catalogs._02_Intermediate.Schemas;
+using Spaceflights.Catalogs._05_ModelInput.Schemas;
+using Spaceflights.Catalogs._06_Models.Schemas;
+using Spaceflights.Catalogs._07_ModelOutput.Schemas;
 
 namespace Spaceflights.Flows.DataScience.Steps;
 

@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using SpaceflightsGQL.Data._05_ModelInput.Schemas;
-using SpaceflightsGQL.Data._06_Models.Schemas;
-using SpaceflightsGQL.Data._07_ModelOutput.Schemas;
+using SpaceflightsGQL.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsGQL.Catalogs._06_Models.Schemas;
+using SpaceflightsGQL.Catalogs._07_ModelOutput.Schemas;
 
 namespace SpaceflightsGQL.Flows.DataScience.Steps;
 

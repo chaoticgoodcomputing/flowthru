@@ -1,9 +1,9 @@
 using Flowthru.Step;
 using MathNet.Numerics;
 using Microsoft.Extensions.Logging;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
-using SpaceflightsEnhanced.Data._04_Models.Schemas;
-using SpaceflightsEnhanced.Data._05_ModelOutput.Schemas;
+using SpaceflightsEnhanced.Catalogs._03_Primary.Schemas;
+using SpaceflightsEnhanced.Catalogs._04_Models.Schemas;
+using SpaceflightsEnhanced.Catalogs._05_ModelOutput.Schemas;
 using SpaceflightsEnhanced.Flows.DataScience.Steps;
 
 namespace SpaceflightsEnhanced.Flows.DataEvaluation.Steps;

@@ -141,7 +141,7 @@ SpaceflightsPython/
 └── src/
     └── SpaceflightsPython/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs

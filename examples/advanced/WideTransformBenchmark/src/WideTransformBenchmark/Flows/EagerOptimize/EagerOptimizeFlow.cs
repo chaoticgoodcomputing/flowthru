@@ -1,7 +1,7 @@
 using Flowthru.Flow;
-using WideTransformBenchmark.Data;
-using WideTransformBenchmark.Data._01_Raw.Schemas;
-using WideTransformBenchmark.Data._02_Intermediate.Schemas;
+using WideTransformBenchmark.Catalogs;
+using WideTransformBenchmark.Catalogs._01_Raw.Schemas;
+using WideTransformBenchmark.Catalogs._02_Intermediate.Schemas;
 using WideTransformBenchmark.Flows.EagerOptimize.Steps;
 
 namespace WideTransformBenchmark.Flows.EagerOptimize;

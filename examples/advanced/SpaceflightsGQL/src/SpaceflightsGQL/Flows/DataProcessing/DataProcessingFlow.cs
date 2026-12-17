@@ -1,7 +1,7 @@
 using Flowthru.Data.Storage.Gql;
 using Flowthru.Flow;
-using SpaceflightsGQL.Data;
-using SpaceflightsGQL.Data._03_Primary.Schemas;
+using SpaceflightsGQL.Catalogs;
+using SpaceflightsGQL.Catalogs._03_Primary.Schemas;
 using SpaceflightsGQL.Flows.DataProcessing.Steps;
 using SpaceflightsGQL.Infra.GqlClient;
 

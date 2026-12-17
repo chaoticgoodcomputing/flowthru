@@ -18,7 +18,7 @@ This package adds EF Core bindings to `.Bind(…)`: `b.Using<TContext>().EFCoreT
 FlowthruSchemas work as EF entities without modification. The only requirement EF adds is a primary key — EF cannot infer one by convention from `record` types, so you must declare it explicitly in `OnModelCreating`.
 
 ```csharp
-// Data/_02_Intermediate/Schemas/PreprocessedCompany.cs
+// Catalogs/_02_Intermediate/Schemas/PreprocessedCompany.cs
 [FlowthruSchema]
 public partial record PreprocessedCompany
 {
@@ -65,7 +65,7 @@ services.AddDbContextFactory<AppDbContext>(opts =>
 The catalog doesn't take the factory. Each EF Core item names its context type in its binding, and Flowthru resolves `IDbContextFactory<TContext>` from DI when the catalog binds the item. Create the database schema in `Program.cs`, before the flows run:
 
 ```csharp
-// Data/Catalog.cs
+// Catalogs/Catalog.cs
 public partial class Catalog : CatalogAbstract { }
 ```
 
@@ -92,7 +92,7 @@ using (var ctx = provider.GetRequiredService<IDbContextFactory<AppDbContext>>().
 Bind the item with `b.Using<TContext>()` followed by the shape you want. `EFCoreTable()` reads every row eagerly:
 
 ```csharp
-// Data/_02_Intermediate/Catalog.Intermediate.cs
+// Catalogs/_02_Intermediate/Catalog.Intermediate.cs
 using Flowthru.Data.Catalog;
 
 public partial class Catalog
@@ -110,7 +110,7 @@ public partial class Catalog
 For tables that store exactly one row — a trained model, a configuration record, aggregated metrics — use `EFCoreEntity()`. The adapter enforces exactly one row during pre-flight validation and throws if the table is empty or has multiple rows.
 
 ```csharp
-// Data/_06_Models/Catalog.Models.cs
+// Catalogs/_06_Models/Catalog.Models.cs
 public partial class Catalog
 {
     public IItem<TrainedModel> Regressor =>
@@ -191,7 +191,7 @@ public static readonly EFCoreSave<AppDbContext, IEnumerable<Company>> UpsertComp
 For provider-specific strategies (for example, PostgreSQL `TRUNCATE CASCADE`), extract the delegate into a static helper class so the catalog stays readable and the strategy is testable in isolation:
 
 ```csharp
-// Data/Storage/MyProjectSaveFuncs.cs
+// Catalogs/Storage/MyProjectSaveFuncs.cs
 internal static class MyProjectSaveFuncs
 {
     public static async Task ReplaceCompanies(

@@ -1,7 +1,7 @@
 using System.Reflection;
 using Flowthru.Step;
-using SpaceflightsEnhanced.Data._01_Raw.Schemas;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
+using SpaceflightsEnhanced.Catalogs._01_Raw.Schemas;
+using SpaceflightsEnhanced.Catalogs._03_Primary.Schemas;
 
 namespace SpaceflightsEnhanced.Flows.DataDiagnostics.Steps;
 

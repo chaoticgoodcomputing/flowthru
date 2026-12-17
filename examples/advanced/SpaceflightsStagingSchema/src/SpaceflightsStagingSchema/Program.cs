@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsStagingSchema.Data;
+using SpaceflightsStagingSchema.Catalogs;
 using SpaceflightsStagingSchema.Flows.Conform;
 using SpaceflightsStagingSchema.Flows.DataProcessing;
 using SpaceflightsStagingSchema.Flows.DataScience;

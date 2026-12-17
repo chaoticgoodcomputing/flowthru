@@ -31,7 +31,7 @@ First run downloads the 43 MB transactions CSV from GitHub (subsequent runs with
 
 - **[Step factory with a closure-captured parameter](./src/RetailDataSplitFlow/Flows/Analysis/Steps/ComputeWeeklyDtuStep.cs):** `ComputeWeeklyDtuStep.Create(string country)` returns a parametrized `Func<...>` that closes over the country string and filters transactions in its WHERE clause. The Step type is one C# class; instances are differentiated only by what the factory closure-captured at registration time.
 - **[`foreach`-driven Flow registration](./src/RetailDataSplitFlow/Flows/Analysis/AnalysisFlow.cs):** the Flow's `Create(...)` iterates the configured country list and calls `pipeline.AddStep(...)` once per country, assigning a distinct label (`Analyze_germany`, `Analyze_france`, ...) via `Slugify(country)`. The DAG sees five Steps; the code defines one Step template.
-- **[Per-shard Catalog Items via instance properties](./src/RetailDataSplitFlow/Data/_03_Primary/):** `CountryShardCatalog` is instantiated once per country. Its `WeeklyDtu` property builds an Item whose name and Parquet path are computed from `Slugify(Country)`, so `CountryShardCatalog("Germany", ...)` produces `WeeklyDtu_germany.parquet`. Per-shard Items materialize from the same Catalog class, parameterized by the constructor.
+- **[Per-shard Catalog Items via instance properties](./src/RetailDataSplitFlow/Catalogs/_03_Primary/):** `CountryShardCatalog` is instantiated once per country. Its `WeeklyDtu` property builds an Item whose name and Parquet path are computed from `Slugify(Country)`, so `CountryShardCatalog("Germany", ...)` produces `WeeklyDtu_germany.parquet`. Per-shard Items materialize from the same Catalog class, parameterized by the constructor.
 - **[Variadic fan-in for consolidation](./src/RetailDataSplitFlow/Flows/Consolidation/):** `ConsolidationFlow` uses the variadic `AddStep` overload — its `inputs:` parameter is a single `IEnumerable<IItem<T>>` (the N per-shard Items packed into one list), not N separate Item arguments. The transform receives `IEnumerable<IEnumerable<T>>` (a sequence of batches) and flattens with `SelectMany`. One declaration handles N inputs; growing N requires no change to the Flow code.
 - **[Config-driven shard list](./src/RetailDataSplitFlow/appsettings.json):** the country list lives in `appsettings.json` under `Analysis:Countries`. Adding a sixth country (say, `"Italy"`) is a two-file edit: append the name to the list, then add a matching row to [`country_currencies.json`](./data/01_Raw/country_currencies.json) so the analysis Step can resolve its currency. No Flow code changes — `Program.cs` reads the list at startup, builds a `CountryShardCatalog` per country, and threads the list into both `AnalysisFlow.Create` and `ConsolidationFlow.Create`.
 - **[Python Steps for visualization](./src/RetailDataSplitFlow/Flows/Graphing/Steps/plot_dtu_charts.py):** three sibling `@step` functions (`plot_dollars_chart`, `plot_transactions_chart`, `plot_users_chart`) render Plotly line charts from the consolidated DataFrame — the same Arrow-IPC marshalling pattern from `SpaceflightsPython`, applied to one consolidated input rather than per-Step.
@@ -381,7 +381,7 @@ RetailDataSplitFlow/
 └── src/
     └── RetailDataSplitFlow/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── CoreCatalog.cs
         │   ├── _01_Raw/
         │   │   ├── CoreCatalog.Raw.cs

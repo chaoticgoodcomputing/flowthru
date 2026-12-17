@@ -3,7 +3,7 @@ using Flowthru.Data.Quality;
 using Flowthru.Data.Storage;
 using Flowthru.Prelude;
 using Flowthru.Validation.Runtime;
-using StreamingBulkLoad.Data._01_Raw.Schemas;
+using StreamingBulkLoad.Catalogs._01_Raw.Schemas;
 using StreamingBulkLoad.Flows.Shared;
 
 namespace StreamingBulkLoad.Flows.StreamingIngest.Steps;

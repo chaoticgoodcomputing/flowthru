@@ -2,9 +2,9 @@ using Flowthru.Step;
 using Flowthru.Step.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SpaceflightsFUnit.Data._01_Raw.Schemas;
-using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
-using SpaceflightsFUnit.Data._03_Primary.Schemas;
+using SpaceflightsFUnit.Catalogs._01_Raw.Schemas;
+using SpaceflightsFUnit.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsFUnit.Catalogs._03_Primary.Schemas;
 
 namespace SpaceflightsFUnit.Flows.DataProcessing.Steps;
 

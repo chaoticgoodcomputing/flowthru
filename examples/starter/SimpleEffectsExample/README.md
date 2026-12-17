@@ -95,7 +95,7 @@ SimpleEffectsExample/
 └── src/
     └── SimpleEffectsExample/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   └── _08_Reporting/
         ├── Flows/

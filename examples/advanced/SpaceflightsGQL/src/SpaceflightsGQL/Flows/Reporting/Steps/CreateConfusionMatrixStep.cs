@@ -1,7 +1,7 @@
 using Flowthru.Step;
 using Plotly.NET;
 using Plotly.NET.LayoutObjects;
-using SpaceflightsGQL.Data._07_ModelOutput.Schemas;
+using SpaceflightsGQL.Catalogs._07_ModelOutput.Schemas;
 using CSharpChart = Plotly.NET.CSharp.Chart;
 
 namespace SpaceflightsGQL.Flows.Reporting.Steps;

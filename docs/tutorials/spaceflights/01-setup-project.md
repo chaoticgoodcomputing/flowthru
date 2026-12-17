@@ -37,7 +37,7 @@ Spaceflights/
 │       ├── Spaceflights.csproj    # Project file
 │       ├── Program.cs             # Application entry point
 │       ├── appsettings.json       # Configuration
-│       ├── Data/                  # Data catalog and schemas
+│       ├── Catalogs/              # Data catalog and schemas
 │       │   ├── Catalog.cs
 │       │   └── Schemas/
 │       └── Flows/                 # Flow definitions

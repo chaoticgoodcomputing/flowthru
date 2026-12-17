@@ -1,7 +1,7 @@
 using Flowthru.Data.Catalog;
 using Flowthru.Flow;
 using Microsoft.Extensions.Logging;
-using SimpleEffectsExample.Data;
+using SimpleEffectsExample.Catalogs;
 using SimpleEffectsExample.Flows.Reporting.Steps;
 
 namespace SimpleEffectsExample.Flows.Reporting;

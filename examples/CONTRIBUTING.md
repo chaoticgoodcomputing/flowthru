@@ -29,17 +29,19 @@ Spaceflights/
 ├── Spaceflights.slnx
 ├── Directory.Packages.props
 ├── src/
-│   └── Spaceflights/     # Spaceflights.csproj, Program.cs, appsettings.json, Flows/, and the C# Catalog and Schemas (in Data/)
+│   └── Spaceflights/     # Spaceflights.csproj, Program.cs, appsettings.json
+│       ├── Catalogs/     # the Catalog Developer's side: the Catalog and its Schemas
+│       └── Flows/        # the Flow Developer's side: Flows and their Steps
 └── data/                 # files only: committed raw inputs, and everything a run writes
 ```
 
 - **The run command is `dotnet run --project src/<Name>`**, from the example's root directory. `dotnet run` can't find a project through the solution file. The `.csproj` sets `RunWorkingDirectory` to the example's root, so `dotnet run` inside `src/<Name>/` does the same thing. `dotnet build` and `dotnet test` work from the root through the `.slnx`.
 - **An example with several projects** has a directory in `src/` for each (`src/SpaceflightsDistributed/`, `src/SpaceflightsDistributed.Reporting/`), all sharing the one `data/`. List the runnable project first in the `.slnx`.
 - **Everything a run writes goes in `data/`**: step outputs, and under `.flowthru/` Flowthru's state and the run metadata (`.flowthru/Metadata/`). `Program.cs` binds `LocalRoot.Data` to it and puts the cache manifest and recorded metadata on that root. `.gitignore` ignores all of it but the raw inputs and the `.gitkeep` files.
-- **Data category directories are named `NN_<Name>` in `data/`** (`data/01_Raw/`), with files directly inside, and `_NN_<Name>` in the project's C# `Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
-- **The `data/` directories are committed**, with a `.gitkeep` in each `data/NN_<Name>/`: one for every category in the C# `Data/`, whether or not a run writes to it.
+- **Data category directories are named `NN_<Name>` in `data/`** (`data/01_Raw/`), with files directly inside, and `_NN_<Name>` in the project's C# `Catalogs/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
+- **The `data/` directories are committed**, with a `.gitkeep` in each `data/NN_<Name>/`: one for every category in the C# `Catalogs/`, whether or not a run writes to it.
 - **`starter/Minimal` has no layers.** It has the same `src/` and `data/`, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `data/`, so it stays the smallest project that works.
-- **FUnit fixtures stay beside the C#**, in `src/<Name>/Data/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
+- **FUnit fixtures stay beside the C#**, in `src/<Name>/Catalogs/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
 - **An example is sealed.** Its directory, copied into an empty repository, runs with the command above. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each new example to it.
 - **The example directory's name never changes**, because people link to it.
 
@@ -78,7 +80,7 @@ Every example project in `starter/` and `advanced/` must include:
    <!-- flowthru:filetree:end -->
    ```
 
-   Pruning rules: at each project-boundary directory (the example root, plus any nested dir containing a `.csproj`), only `Program.cs` survives among files — it carries a fixed `# entry point` annotation. Inside `Data/`, the dotted-segment catalog plumbing (`Catalog.cs`, `Catalog.<Category>.cs`, `Catalog.<X>.<Y>.cs`) is stripped, and the `_NN_<name>` category subdirs are elided to the first and last only (with `...` between). Inside each `Flows/<FlowName>/` directory, the matching `<FlowName>Flow.cs` registration file is stripped. The tree carries no other inline annotations — Schemas and Steps speak for themselves; if you need prose, write it outside the marker block.
+   Pruning rules: at each project-boundary directory (the example root, plus any nested dir containing a `.csproj`), only `Program.cs` survives among files — it carries a fixed `# entry point` annotation. Inside `Catalogs/`, the dotted-segment catalog plumbing (`Catalog.cs`, `Catalog.<Category>.cs`, `Catalog.<X>.<Y>.cs`) is stripped, and the `_NN_<name>` category subdirs are elided to the first and last only (with `...` between). Inside each `Flows/<FlowName>/` directory, the matching `<FlowName>Flow.cs` registration file is stripped. The tree carries no other inline annotations — Schemas and Steps speak for themselves; if you need prose, write it outside the marker block.
 
    Hand-authored `## File Structure` / `## Project Structure` blocks present at first sync are migrated in place into marker-wrapped auto-managed blocks; any annotations inside the original fence are dropped — see the marker as a contract that the section's content is now generated.
 
@@ -408,7 +410,7 @@ _Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a bind
 **Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). "Should exist" runs on every Item without declaring it (`.WithoutCheckExists()` opts out); the others are opt-in, declared on the Item like any check. Each takes an optional `at:` and runs only at pre-flight or on demand. A failed one marks the checks after it Skipped.
 _Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
-**Data category**: A directory indicating where in the Flow lifecycle a Catalog Item sits, `_NN_<Name>` in the C# `Data/` and `NN_<Name>` for its files in `data/` — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
+**Data category**: A directory indicating where in the Flow lifecycle a Catalog Item sits, `_NN_<Name>` in the C# `Catalogs/` and `NN_<Name>` for its files in `data/` — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer
 *Note*: the Core context's `DAG` entry uses "category" in the formal mathematical sense (objects + morphisms); here, "category" is the classification sense (Raw, Models, etc.). Context disambiguates.
 

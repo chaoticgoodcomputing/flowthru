@@ -23,9 +23,9 @@ The two final outputs land at [`data/goodbyes.csv`](./data/goodbyes.csv) and [`d
 ## Concepts
 
 - **[Step](./src/Minimal/Flows/Greetings/Steps/CreateHelloStep.cs):** a single logical unit of work, declared as a `[FlowthruStep]`-annotated factory. Minimal has two Steps in its one Flow.
-- **[Schema](./src/Minimal/Data/Schemas/NameSchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. `NameSchema` is a single-field record — the smallest useful Schema.
-- **[Catalog](./src/Minimal/Data/Catalog.cs):** the typed registry of Items in this project, all four in one file.
-- **[Catalog Item](./src/Minimal/Data/Catalog.cs):** a named handle binding a value to its backing. `Names` is CSV-backed at `names.csv`.
+- **[Schema](./src/Minimal/Catalogs/Schemas/NameSchema.cs):** the typed shape of data, declared once and reused by both the producing Step and the Catalog Item that holds it. `NameSchema` is a single-field record — the smallest useful Schema.
+- **[Catalog](./src/Minimal/Catalogs/Catalog.cs):** the typed registry of Items in this project, all four in one file.
+- **[Catalog Item](./src/Minimal/Catalogs/Catalog.cs):** a named handle binding a value to its backing. `Names` is CSV-backed at `names.csv`.
 - **[FlowBuilder](./src/Minimal/Flows/Greetings/GreetingsFlow.cs):** assembles Steps into a Flow via `FlowBuilder.CreateFlow(...).AddStep<...>(...)`. The Greetings Flow is the only one in this project — a two-Step chain with one input that fans out into two outputs.
 
 ## Structure
@@ -70,7 +70,7 @@ Minimal/
 └── src/
     └── Minimal/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   └── Schemas/
         │       ├── GoodbyeSchema.cs
         │       ├── GreetingSchema.cs

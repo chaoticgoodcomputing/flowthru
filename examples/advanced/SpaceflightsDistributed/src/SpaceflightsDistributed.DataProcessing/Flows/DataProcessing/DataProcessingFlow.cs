@@ -1,8 +1,8 @@
 using Flowthru.Flow;
-using SpaceflightsDistributed.DataProcessing.Data;
-using SpaceflightsDistributed.DataProcessing.Data._01_Raw.Schemas;
-using SpaceflightsDistributed.DataProcessing.Data._02_Intermediate.Schemas;
-using SpaceflightsDistributed.DataProcessing.Data._03_Primary.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs;
+using SpaceflightsDistributed.DataProcessing.Catalogs._01_Raw.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._03_Primary.Schemas;
 using SpaceflightsDistributed.DataProcessing.Flows.DataProcessing.Steps;
 
 namespace SpaceflightsDistributed.DataProcessing.Flows.DataProcessing;

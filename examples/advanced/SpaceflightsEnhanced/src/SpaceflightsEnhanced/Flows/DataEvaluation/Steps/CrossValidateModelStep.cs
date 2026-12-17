@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using Flowthru.Step;
 using Microsoft.ML;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
-using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
+using SpaceflightsEnhanced.Catalogs._03_Primary.Schemas;
+using SpaceflightsEnhanced.Catalogs._06_Reporting.Schemas;
 
 namespace SpaceflightsEnhanced.Flows.DataEvaluation.Steps;
 

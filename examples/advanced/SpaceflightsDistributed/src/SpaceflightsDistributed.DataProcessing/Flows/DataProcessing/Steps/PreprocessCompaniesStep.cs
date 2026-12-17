@@ -1,7 +1,7 @@
 using Flowthru.Step;
 using Flowthru.Step.Testing;
-using SpaceflightsDistributed.DataProcessing.Data._01_Raw.Schemas;
-using SpaceflightsDistributed.DataProcessing.Data._02_Intermediate.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._01_Raw.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._02_Intermediate.Schemas;
 
 namespace SpaceflightsDistributed.DataProcessing.Flows.DataProcessing.Steps;
 

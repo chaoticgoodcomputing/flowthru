@@ -3,7 +3,7 @@ using Flowthru.Step.Testing;
 using Microsoft.Extensions.Logging;
 using Plotly.NET;
 using Plotly.NET.LayoutObjects;
-using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
+using SpaceflightsFUnit.Catalogs._02_Intermediate.Schemas;
 using CSharpChart = Plotly.NET.CSharp.Chart;
 
 namespace SpaceflightsFUnit.Flows.Reporting.Steps;

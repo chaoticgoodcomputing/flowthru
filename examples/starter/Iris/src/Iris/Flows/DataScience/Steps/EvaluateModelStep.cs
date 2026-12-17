@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using Iris.Data._05_ModelInput.Schemas;
-using Iris.Data._07_ModelOutput.Schemas;
-using Iris.Data._08_Reporting.Schemas;
+using Iris.Catalogs._05_ModelInput.Schemas;
+using Iris.Catalogs._07_ModelOutput.Schemas;
+using Iris.Catalogs._08_Reporting.Schemas;
 using Microsoft.Extensions.Logging;
 
 namespace Iris.Flows.DataScience.Steps;

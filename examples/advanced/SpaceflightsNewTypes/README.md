@@ -26,11 +26,11 @@ Same outputs as vanilla Spaceflights — the capacity report lands at [`data/08_
 
 > **Reminder:** the pattern below illustrates how far Flowthru's type system can be pushed, **not** a template to clone. NewType every ID-shaped field, but think hard before NewTyping arbitrary primitives — the wrapping is strict by design, and the cost shows up at every conversion site.
 
-- **[NewType generation via `[FlowthruColumn]`](./src/SpaceflightsNewTypes/Data/_01_Raw/Schemas/CompanySchema.cs):** the Schema declares `[FlowthruColumn(typeof(string))] public required CompanyId Id { get; init; }`; the source generator produces a `CompanyId` record type with a `.Value` property of the underlying primitive. No hand-written NewType file is needed — declaring the property generates the type.
-- **[Distinct types for distinct IDs](./src/SpaceflightsNewTypes/Data/_01_Raw/Schemas/ShuttleSchema.cs):** `ShuttleSchema` declares both `Id` (a `ShuttleId`) and `CompanyId` (a `CompanyId`). Both wrap `string` but are not assignment-compatible — the compiler treats them as fully separate types, even though their underlying representations are identical.
+- **[NewType generation via `[FlowthruColumn]`](./src/SpaceflightsNewTypes/Catalogs/_01_Raw/Schemas/CompanySchema.cs):** the Schema declares `[FlowthruColumn(typeof(string))] public required CompanyId Id { get; init; }`; the source generator produces a `CompanyId` record type with a `.Value` property of the underlying primitive. No hand-written NewType file is needed — declaring the property generates the type.
+- **[Distinct types for distinct IDs](./src/SpaceflightsNewTypes/Catalogs/_01_Raw/Schemas/ShuttleSchema.cs):** `ShuttleSchema` declares both `Id` (a `ShuttleId`) and `CompanyId` (a `CompanyId`). Both wrap `string` but are not assignment-compatible — the compiler treats them as fully separate types, even though their underlying representations are identical.
 - **[Compile-time join safety](./src/SpaceflightsNewTypes/Flows/DataProcessing/Steps/CreateModelInputTableStep.cs):** the joins in `CreateModelInputTableStep` unify only when matched key types resolve — `r.ShuttleId == s.Id` works because both are `ShuttleId`; swapping `s.Id` for `c.Id` would fail to compile because `Enumerable.Join`'s type parameters can't unify a `ShuttleId` with a `CompanyId`.
-- **[Transparent wire-format serialization](./src/SpaceflightsNewTypes/Data/_01_Raw/):** CSV cells, Excel cells, and JSON fields containing a `CompanyId` value just look like their underlying string — `"42"`, not `"{Value:42}"`. The `[FlowthruColumn]` generator emits the conversion alongside the NewType, so the file-format adapters never see the wrapper.
-- **[Parquet limitation, memory-backed workaround](./src/SpaceflightsNewTypes/Data/_02_Intermediate/):** the Parquet serializer's CLR-to-DataField mapping doesn't yet unwrap `IScalar` NewTypes, so a `ShuttleId` column would silently drop when serialized to Parquet. Intermediate Catalog Items use in-memory backing as a workaround until the Parquet adapter is fixed — a known gap tracked separately.
+- **[Transparent wire-format serialization](./src/SpaceflightsNewTypes/Catalogs/_01_Raw/):** CSV cells, Excel cells, and JSON fields containing a `CompanyId` value just look like their underlying string — `"42"`, not `"{Value:42}"`. The `[FlowthruColumn]` generator emits the conversion alongside the NewType, so the file-format adapters never see the wrapper.
+- **[Parquet limitation, memory-backed workaround](./src/SpaceflightsNewTypes/Catalogs/_02_Intermediate/):** the Parquet serializer's CLR-to-DataField mapping doesn't yet unwrap `IScalar` NewTypes, so a `ShuttleId` column would silently drop when serialized to Parquet. Intermediate Catalog Items use in-memory backing as a workaround until the Parquet adapter is fixed — a known gap tracked separately.
 
 ## Structure
 
@@ -123,7 +123,7 @@ SpaceflightsNewTypes/
 └── src/
     └── SpaceflightsNewTypes/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs

@@ -130,7 +130,7 @@ MnistDistributed/
 └── src/
     └── MnistDistributed/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _05_ModelInput/
         │   │   └── Schemas/
         │   │       └── TrainingConfigSchema.cs

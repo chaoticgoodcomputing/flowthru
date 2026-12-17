@@ -2,7 +2,7 @@ using Flowthru.Step;
 using Flowthru.Step.Testing;
 using Plotly.NET;
 using Plotly.NET.LayoutObjects;
-using SpaceflightsDistributed.DataProcessing.Data._02_Intermediate.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._02_Intermediate.Schemas;
 using CSharpChart = Plotly.NET.CSharp.Chart;
 
 namespace SpaceflightsDistributed.Reporting.Flows.Reporting.Steps;

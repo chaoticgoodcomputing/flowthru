@@ -6,7 +6,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Quality/CheckAt.cs
   - /src/core/Flowthru.Core/Step/StepOutputs.cs
   - /src/core/Flowthru.Core.SourceGenerators/Catalog/CheckTimingAnalyzer.cs
-  - /examples/starter/SpaceflightsFUnit/src/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs
+  - /examples/starter/SpaceflightsFUnit/src/SpaceflightsFUnit/Catalogs/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Each check runs at a set of timings, declared or derived, and pre-flight depth becomes a check timing

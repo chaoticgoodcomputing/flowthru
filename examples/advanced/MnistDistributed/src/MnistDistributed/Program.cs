@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using MnistDistributed.Data;
+using MnistDistributed.Catalogs;
 using MnistDistributed.Flows.Train;
 
 namespace MnistDistributed;

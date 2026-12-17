@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using SpaceflightsGQL.Data._03_Primary.Schemas;
-using SpaceflightsGQL.Data._05_ModelInput.Schemas;
+using SpaceflightsGQL.Catalogs._03_Primary.Schemas;
+using SpaceflightsGQL.Catalogs._05_ModelInput.Schemas;
 
 namespace SpaceflightsGQL.Flows.DataScience.Steps;
 

@@ -1,6 +1,6 @@
 using System.Text;
 using Flowthru.Step;
-using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
+using SpaceflightsEnhanced.Catalogs._06_Reporting.Schemas;
 
 namespace SpaceflightsEnhanced.Flows.Reporting.Steps;
 

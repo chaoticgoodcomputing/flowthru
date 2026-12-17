@@ -1,7 +1,7 @@
 using Flowthru.Flow;
-using RetailDataMultipipeline.Data;
-using RetailDataMultipipeline.Data._02_Intermediate.Schemas;
-using RetailDataMultipipeline.Data._08_Reporting.Schemas;
+using RetailDataMultipipeline.Catalogs;
+using RetailDataMultipipeline.Catalogs._02_Intermediate.Schemas;
+using RetailDataMultipipeline.Catalogs._08_Reporting.Schemas;
 using RetailDataMultipipeline.Flows.Reporting.Steps;
 
 namespace RetailDataMultipipeline.Flows.Reporting;

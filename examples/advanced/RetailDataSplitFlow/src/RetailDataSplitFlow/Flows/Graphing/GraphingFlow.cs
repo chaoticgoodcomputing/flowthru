@@ -1,6 +1,6 @@
 using Flowthru.Flow;
 using Flowthru.Step.Python;
-using RetailDataMultipipeline.Data;
+using RetailDataMultipipeline.Catalogs;
 
 namespace RetailDataMultipipeline.Flows.Graphing;
 

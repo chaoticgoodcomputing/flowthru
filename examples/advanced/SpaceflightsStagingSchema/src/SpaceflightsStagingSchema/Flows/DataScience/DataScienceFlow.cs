@@ -1,10 +1,10 @@
 using Flowthru.Flow;
-using SpaceflightsStagingSchema.Data;
-using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
-using SpaceflightsStagingSchema.Data._03_Primary.Schemas;
-using SpaceflightsStagingSchema.Data._05_ModelInput.Schemas;
-using SpaceflightsStagingSchema.Data._06_Models.Schemas;
-using SpaceflightsStagingSchema.Data._07_ModelOutput.Schemas;
+using SpaceflightsStagingSchema.Catalogs;
+using SpaceflightsStagingSchema.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsStagingSchema.Catalogs._03_Primary.Schemas;
+using SpaceflightsStagingSchema.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsStagingSchema.Catalogs._06_Models.Schemas;
+using SpaceflightsStagingSchema.Catalogs._07_ModelOutput.Schemas;
 
 namespace SpaceflightsStagingSchema.Flows.DataScience;
 

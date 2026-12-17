@@ -1,5 +1,5 @@
 using Flowthru.Step;
-using Minimal.Data.Schemas;
+using Minimal.Catalogs.Schemas;
 
 namespace Minimal.Flows.Greetings.Steps;
 

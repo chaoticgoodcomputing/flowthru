@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._02_Intermediate.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -364,8 +364,8 @@ public static class BuildReportHeaderStep
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void CleanCompleteRun_PassesWithoutWarnings()
     {
-      var run = Data.Catalog.Fixtures.Record(examples: true);
-      var header = Run(run, [Entry("Pkg.Tests")], Data.Catalog.Fixtures.Project("Pkg.Tests"));
+      var run = Catalogs.Catalog.Fixtures.Record(examples: true);
+      var header = Run(run, [Entry("Pkg.Tests")], Catalogs.Catalog.Fixtures.Project("Pkg.Tests"));
 
       Assert.That(
         (header.ContractVerdict, header.Warnings.Count, header.Mode),
@@ -386,7 +386,7 @@ public static class BuildReportHeaderStep
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void DirtyPartialRunWithoutExamples_SaysSoAtTheTop()
     {
-      var run = Data.Catalog.Fixtures.Record() with { Dirty = true };
+      var run = Catalogs.Catalog.Fixtures.Record() with { Dirty = true };
       var header = Run(
         run,
         [
@@ -421,7 +421,7 @@ public static class BuildReportHeaderStep
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void StaleSkips_Warn_AndSkipsAndEmptyReportsAreDisclosed()
     {
-      var run = Data.Catalog.Fixtures.Record(examples: true) with
+      var run = Catalogs.Catalog.Fixtures.Record(examples: true) with
       {
         EmptyReportsAccepted = ["Umbrella.Tests"],
         UnknownDeclaredSkips = ["Gone.Tests"],
@@ -429,12 +429,12 @@ public static class BuildReportHeaderStep
       var header = Run(
         run,
         [],
-        Data.Catalog.Fixtures.Project("Packaging.Tests", "IntegrationTest") with
+        Catalogs.Catalog.Fixtures.Project("Packaging.Tests", "IntegrationTest") with
         {
           Measured = false,
           DeclaredSkip = "tests the nupkgs",
         },
-        Data.Catalog.Fixtures.Project("Pkg.Tests") with
+        Catalogs.Catalog.Fixtures.Project("Pkg.Tests") with
         {
           DeclaredSkip = "stale",
         }
@@ -465,19 +465,19 @@ public static class BuildReportHeaderStep
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void Overlay_SaysWhatIsStaleMissingFailedAndFiltered()
     {
-      var hook = Data.Catalog.Fixtures.Run("hook", "partial") with
+      var hook = Catalogs.Catalog.Fixtures.Run("hook", "partial") with
       {
         StartedAt = "2026-12-13T01:55:00Z",
         FinishedAt = "2026-12-13T01:56:00Z",
         Filtered = true,
         Filter = "TestCategory!=RequiresDocker",
       };
-      var full = Data.Catalog.Fixtures.Run("full") with
+      var full = Catalogs.Catalog.Fixtures.Run("full") with
       {
         StartedAt = "2026-12-10T02:00:00Z",
         Supplies = 2,
       };
-      var run = Data.Catalog.Fixtures.Record(examples: true, reference: hook, mode: "overlay");
+      var run = Catalogs.Catalog.Fixtures.Record(examples: true, reference: hook, mode: "overlay");
       var header = Run(
         run,
         [hook, full],
@@ -508,7 +508,7 @@ public static class BuildReportHeaderStep
             DroppedPaths = "src/core/Pkg/A.cs",
           },
         ],
-        Data.Catalog.Fixtures.Project("Ex", "Example") with
+        Catalogs.Catalog.Fixtures.Project("Ex", "Example") with
         {
           Measured = false,
           StagedMode = "overlay",

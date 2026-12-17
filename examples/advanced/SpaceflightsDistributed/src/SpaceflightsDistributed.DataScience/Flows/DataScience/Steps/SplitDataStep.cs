@@ -1,7 +1,7 @@
 using Flowthru.Step;
 using Flowthru.Step.Testing;
-using SpaceflightsDistributed.DataProcessing.Data._03_Primary.Schemas;
-using SpaceflightsDistributed.DataScience.Data._05_ModelInput.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs._03_Primary.Schemas;
+using SpaceflightsDistributed.DataScience.Catalogs._05_ModelInput.Schemas;
 
 namespace SpaceflightsDistributed.DataScience.Flows.DataScience.Steps;
 

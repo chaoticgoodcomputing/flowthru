@@ -1,9 +1,9 @@
 using Flowthru.Data.Storage;
 using Flowthru.Flow;
-using FlowthruCoverage.Data;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._02_Intermediate.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 
 namespace FlowthruCoverage.Flows.Coverage;

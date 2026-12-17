@@ -1,5 +1,5 @@
 using Flowthru.Step;
-using SpaceflightsGQL.Data._02_Intermediate.Schemas;
+using SpaceflightsGQL.Catalogs._02_Intermediate.Schemas;
 using SpaceflightsGQL.Infra.GqlClient;
 using StrawberryShake;
 

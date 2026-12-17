@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using SpaceflightsEFCore.Data._02_Intermediate.Schemas;
-using SpaceflightsEFCore.Data._08_Reporting.Schemas;
+using SpaceflightsEFCore.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsEFCore.Catalogs._08_Reporting.Schemas;
 
 namespace SpaceflightsEFCore.Flows.Reporting.Steps;
 

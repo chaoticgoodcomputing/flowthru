@@ -8,7 +8,7 @@ using Flowthru.Step.Python;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using RetailDataMultipipeline.Data;
+using RetailDataMultipipeline.Catalogs;
 using RetailDataMultipipeline.Flows.Analysis;
 using RetailDataMultipipeline.Flows.Consolidation;
 using RetailDataMultipipeline.Flows.DataIngestion;

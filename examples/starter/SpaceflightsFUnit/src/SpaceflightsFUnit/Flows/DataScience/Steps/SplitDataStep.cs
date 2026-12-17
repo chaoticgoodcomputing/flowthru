@@ -2,8 +2,8 @@ using Flowthru.Step;
 using Flowthru.Step.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SpaceflightsFUnit.Data._03_Primary.Schemas;
-using SpaceflightsFUnit.Data._05_ModelInput.Schemas;
+using SpaceflightsFUnit.Catalogs._03_Primary.Schemas;
+using SpaceflightsFUnit.Catalogs._05_ModelInput.Schemas;
 
 namespace SpaceflightsFUnit.Flows.DataScience.Steps;
 

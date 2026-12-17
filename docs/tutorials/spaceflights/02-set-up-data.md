@@ -80,13 +80,13 @@ Notice that all fields are text — even numbers, percentages, and boolean flags
 
 We'll go through the Company table schema step-by-step, as a reference for how all of the other schemas for this pipeline will be written.
 
-First, we need to create the new schema file. The code has layers too, in `src/Spaceflights/Data/`. Their names start with a `_` because they're also C# namespaces, which can't start with a number. Each layer has a `Schemas` directory for the schemas of its data, so for `companies.csv` we'll create one in the raw layer:
+First, we need to create the new schema file. The code has layers too, in `src/Spaceflights/Catalogs/`. Their names start with a `_` because they're also C# namespaces, which can't start with a number. Each layer has a `Schemas` directory for the schemas of its data, so for `companies.csv` we'll create one in the raw layer:
 
 ```
 Spaceflights
 ├── src/
     ├── Spaceflights/
-        ├── Data/                  # Data catalog and schemas
+        ├── Catalogs/              # Data catalog and schemas
             ├── _01_Raw/
                 ├── Schemas/
                     ├── CompanySchema.cs # New CompanySchema.cs file
@@ -98,7 +98,7 @@ Now that we have the file, we'll fill it in with the schema. For companies, the 
 ```csharp
 using Flowthru.Data.Schema;
 
-namespace Spaceflights.Data._01_Raw.Schemas;
+namespace Spaceflights.Catalogs._01_Raw.Schemas;
 
 /// <summary>
 /// Represents raw company data as imported from text files.
@@ -132,7 +132,7 @@ public partial record CompanySchema
   public string CompanyLocation { get; init; } = null!;
 }
 ```
-_(source: [`Spaceflights/CompanySchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Data/_01_Raw/Schemas/CompanySchema.cs))_
+_(source: [`Spaceflights/CompanySchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_01_Raw/Schemas/CompanySchema.cs))_
 <!-- flowthru:snippet:docs:schema-company:end -->
 
 Let's go through what we've done here, step by step.
@@ -145,10 +145,10 @@ Let's go through what we've done here, step by step.
 
 We'll take the process we did for the CompanySchema and repeat it for the Reviews and Shuttles tables, creating:
 
-- `src/Spaceflights/Data/_01_Raw/Schemas/ReviewSchema.cs` and
-- `src/Spaceflights/Data/_01_Raw/Schemas/ShuttleSchema.cs` and
+- `src/Spaceflights/Catalogs/_01_Raw/Schemas/ReviewSchema.cs` and
+- `src/Spaceflights/Catalogs/_01_Raw/Schemas/ShuttleSchema.cs` and
 
-You can find these schemas online in the [Flowthru Spaceflights starter code](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights/src/Spaceflights/Data/_01_Raw/Schemas).
+You can find these schemas online in the [Flowthru Spaceflights starter code](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_01_Raw/Schemas).
 
 ## Create Catalog Items
 
@@ -166,18 +166,18 @@ For raw data, we'll put our catalog items into the file at:
 Spaceflights
 ├── src/
     ├── Spaceflights/
-        ├── Data/                  # Data catalog and schemas
+        ├── Catalogs/              # Data catalog and schemas
             ├── _01_Raw/
                 ├── Catalog.Raw.cs     # The Catalog for raw data
 ```
 
-This is a new file. `Catalog` is a `partial` class, so each layer can declare its own catalog items in its own file, and they all end up on the same `Catalog`. The starter's `src/Spaceflights/Data/Catalog.cs` already has a few CSV items, and we'll be creating three that look very similar. The pattern for catalog items is:
+This is a new file. `Catalog` is a `partial` class, so each layer can declare its own catalog items in its own file, and they all end up on the same `Catalog`. The starter's `src/Spaceflights/Catalogs/Catalog.cs` already has a few CSV items, and we'll be creating three that look very similar. The pattern for catalog items is:
 
 ```csharp
 using Flowthru.Data.Catalog;
-using Spaceflights.Data._01_Raw.Schemas;
+using Spaceflights.Catalogs._01_Raw.Schemas;
 
-namespace Spaceflights.Data;
+namespace Spaceflights.Catalogs;
 
 public partial class Catalog
 {
@@ -222,7 +222,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
       .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
 
 The shuttles table is an Excel file, and the starter only includes the CSV format. Each format is its own package, so add Excel's to the project:
@@ -236,9 +236,9 @@ We use the same pattern to add all three entries for our input tables. Note that
 <!-- flowthru:snippet:docs:catalog-raw-all:start -->
 ```csharp
 using Flowthru.Data.Catalog;
-using Spaceflights.Data._01_Raw.Schemas;
+using Spaceflights.Catalogs._01_Raw.Schemas;
 
-namespace Spaceflights.Data;
+namespace Spaceflights.Catalogs;
 
 public partial class Catalog
 {
@@ -267,7 +267,7 @@ public partial class Catalog
     );
 }
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-all:end -->
 
 

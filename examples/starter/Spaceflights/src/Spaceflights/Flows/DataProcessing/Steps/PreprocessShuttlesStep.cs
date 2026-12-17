@@ -1,7 +1,7 @@
 using Flowthru.Step;
 using Microsoft.Extensions.Logging;
-using Spaceflights.Data._01_Raw.Schemas;
-using Spaceflights.Data._02_Intermediate.Schemas;
+using Spaceflights.Catalogs._01_Raw.Schemas;
+using Spaceflights.Catalogs._02_Intermediate.Schemas;
 
 namespace Spaceflights.Flows.DataProcessing.Steps;
 

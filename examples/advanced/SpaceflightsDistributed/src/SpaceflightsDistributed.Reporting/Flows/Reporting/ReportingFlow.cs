@@ -1,11 +1,11 @@
 using Flowthru.Flow;
 using Plotly.NET;
-using SpaceflightsDistributed.DataProcessing.Data;
-using SpaceflightsDistributed.DataProcessing.Data._02_Intermediate.Schemas;
-using SpaceflightsDistributed.DataScience.Data;
-using SpaceflightsDistributed.DataScience.Data._07_ModelOutput.Schemas;
-using SpaceflightsDistributed.Reporting.Data;
-using SpaceflightsDistributed.Reporting.Data._08_Reporting.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs;
+using SpaceflightsDistributed.DataProcessing.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsDistributed.DataScience.Catalogs;
+using SpaceflightsDistributed.DataScience.Catalogs._07_ModelOutput.Schemas;
+using SpaceflightsDistributed.Reporting.Catalogs;
+using SpaceflightsDistributed.Reporting.Catalogs._08_Reporting.Schemas;
 using SpaceflightsDistributed.Reporting.Flows.Reporting.Steps;
 
 namespace SpaceflightsDistributed.Reporting.Flows.Reporting;

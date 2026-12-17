@@ -1,6 +1,6 @@
 using Flowthru.Flow;
-using RetailDataMultipipeline.Data;
-using RetailDataMultipipeline.Data._03_Primary.Schemas;
+using RetailDataMultipipeline.Catalogs;
+using RetailDataMultipipeline.Catalogs._03_Primary.Schemas;
 
 namespace RetailDataMultipipeline.Flows.Consolidation;
 

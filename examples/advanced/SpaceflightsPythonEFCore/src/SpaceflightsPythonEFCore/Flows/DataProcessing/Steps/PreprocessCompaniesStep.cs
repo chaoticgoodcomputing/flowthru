@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using SpaceflightsPythonEFCore.Data._01_Raw.Schemas;
-using SpaceflightsPythonEFCore.Data._02_Intermediate.Schemas;
+using SpaceflightsPythonEFCore.Catalogs._01_Raw.Schemas;
+using SpaceflightsPythonEFCore.Catalogs._02_Intermediate.Schemas;
 
 namespace SpaceflightsPythonEFCore.Flows.DataProcessing.Steps;
 

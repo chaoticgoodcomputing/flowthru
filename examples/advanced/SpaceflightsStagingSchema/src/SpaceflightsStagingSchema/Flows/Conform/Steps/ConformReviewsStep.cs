@@ -1,5 +1,5 @@
 using Flowthru.Step;
-using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
+using SpaceflightsStagingSchema.Catalogs._02_Intermediate.Schemas;
 
 namespace SpaceflightsStagingSchema.Flows.Conform.Steps;
 

@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using RetailDataMultipipeline.Data._01_Raw.Schemas;
-using RetailDataMultipipeline.Data._02_Intermediate.Schemas;
-using RetailDataMultipipeline.Data._03_Primary.Schemas;
+using RetailDataMultipipeline.Catalogs._01_Raw.Schemas;
+using RetailDataMultipipeline.Catalogs._02_Intermediate.Schemas;
+using RetailDataMultipipeline.Catalogs._03_Primary.Schemas;
 
 namespace RetailDataMultipipeline.Flows.Analysis.Steps;
 

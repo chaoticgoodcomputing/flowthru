@@ -31,10 +31,10 @@ The validation is **observational** — no Step throws or returns non-zero on dr
 
 > **Reminder:** the patterns below illustrate validation methodology, **not** a template to clone. Tolerances and reference values (`0.01` row tolerance, `0.387` reference R², 20-fold CV count) are tuned to the Kedro Spaceflights dataset specifically.
 
-- **[Row-level reference comparison](./src/SpaceflightsEnhanced/Flows/DataDiagnostics/Steps/ValidateAgainstKedroStep.cs):** the validation Step joins Flowthru's `ModelInputTable` and the [`KedroModelInputTable`](./src/SpaceflightsEnhanced/Data/_01_Raw/Catalog.Raw.cs) by key, checks schema alignment + row count, and walks numeric fields with a 0.01 absolute tolerance. Drift is logged as a mismatch tally — the reader inspects the count rather than relying on a programmatic verdict.
+- **[Row-level reference comparison](./src/SpaceflightsEnhanced/Flows/DataDiagnostics/Steps/ValidateAgainstKedroStep.cs):** the validation Step joins Flowthru's `ModelInputTable` and the [`KedroModelInputTable`](./src/SpaceflightsEnhanced/Catalogs/_01_Raw/Catalog.Raw.cs) by key, checks schema alignment + row count, and walks numeric fields with a 0.01 absolute tolerance. Drift is logged as a mismatch tally — the reader inspects the count rather than relying on a programmatic verdict.
 - **[Cross-validated R² agreement](./src/SpaceflightsEnhanced/Flows/DataEvaluation/Steps/CrossValidateModelStep.cs):** ML.NET's `Regression.CrossValidate()` with `k = 20` produces a per-fold metrics array; the Step aggregates to mean R² and computes `DifferenceFromKedro = |meanR² − 0.387|`. The 20-fold count is high enough that R² distribution is informative beyond a single point estimate.
 - **[Closed-form OLS via Math.NET QR](./src/SpaceflightsEnhanced/Flows/DataScience/Steps/TrainModelStep.cs):** the production training Step uses QR decomposition for the OLS solve rather than an iterative gradient descent. The closed-form path is the apples-to-apples comparison point against `sklearn.LinearRegression`, which is also closed-form — removing one degree of freedom from the equivalence question.
-- **[Reference data as a Catalog Item](./src/SpaceflightsEnhanced/Data/_01_Raw/Catalog.Raw.cs):** `KedroModelInputTable` is declared as a typed CSV-backed Catalog Item via [`KedroModelInputSchema`](./src/SpaceflightsEnhanced/Data/_01_Raw/Schemas/KedroModelInputSchema.cs), no different from any other input. The reference dataset participates in the DAG, gets the same pre-flight validation as production inputs, and is loaded once.
+- **[Reference data as a Catalog Item](./src/SpaceflightsEnhanced/Catalogs/_01_Raw/Catalog.Raw.cs):** `KedroModelInputTable` is declared as a typed CSV-backed Catalog Item via [`KedroModelInputSchema`](./src/SpaceflightsEnhanced/Catalogs/_01_Raw/Schemas/KedroModelInputSchema.cs), no different from any other input. The reference dataset participates in the DAG, gets the same pre-flight validation as production inputs, and is loaded once.
 - **[Diagnostic export via a generic passthrough Step](./src/SpaceflightsEnhanced/Flows/DataDiagnostics/Steps/PassthroughInputToOutputStep.cs):** a single reusable Step writes its input Item out as CSV or minified JSON, parameterized by the target file. Each diagnostic export Item declares its target path; the Step doesn't know or care what it's writing.
 - **[Observational verdict, not throw-on-drift](./src/SpaceflightsEnhanced/Flows/DataDiagnostics/Steps/ValidateAgainstKedroStep.cs):** the validation Step deliberately does not throw on mismatch. Flowthru's fail-fast guarantees apply to *structure and contracts*, not domain-specific equivalence thresholds — the reader sets the bar for what equivalence means and reads the logs against that bar.
 
@@ -332,7 +332,7 @@ SpaceflightsEnhanced/
 └── src/
     └── SpaceflightsEnhanced/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanyRawSchema.cs

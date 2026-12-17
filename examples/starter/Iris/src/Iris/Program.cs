@@ -4,7 +4,7 @@ using Flowthru.Diagnostics;
 using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
-using Iris.Data;
+using Iris.Catalogs;
 using Iris.Flows.DataEngineering;
 using Iris.Flows.DataScience;
 using Microsoft.Extensions.Configuration;

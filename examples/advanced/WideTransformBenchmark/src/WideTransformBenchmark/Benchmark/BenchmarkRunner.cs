@@ -5,9 +5,9 @@ using Flowthru.Flow;
 using Flowthru.Prelude;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
-using WideTransformBenchmark.Data;
-using WideTransformBenchmark.Data._01_Raw.Schemas;
-using WideTransformBenchmark.Data._02_Intermediate.Schemas;
+using WideTransformBenchmark.Catalogs;
+using WideTransformBenchmark.Catalogs._01_Raw.Schemas;
+using WideTransformBenchmark.Catalogs._02_Intermediate.Schemas;
 using WideTransformBenchmark.Flows.EagerOptimize;
 using WideTransformBenchmark.Flows.EngineOptimize;
 

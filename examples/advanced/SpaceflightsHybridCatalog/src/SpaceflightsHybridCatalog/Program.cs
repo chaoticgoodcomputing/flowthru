@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsHybridCatalog.Data;
+using SpaceflightsHybridCatalog.Catalogs;
 using SpaceflightsHybridCatalog.Flows.DataProcessing;
 using SpaceflightsHybridCatalog.Flows.DataScience;
 using SpaceflightsHybridCatalog.Flows.Reporting;
@@ -124,7 +124,7 @@ public class Program
       // ── Flowthru's own state, per environment ───────────────────────────
       #region docs:state-storage-per-environment
       // The cache manifest and recorded metadata differ per environment, so
-      // they're catalog items (Data/StateCatalog.cs) handed to the item
+      // they're catalog items (Catalogs/StateCatalog.cs) handed to the item
       // overloads. Stores that are the same everywhere would use the binding
       // overloads instead: UseCacheStorage(b => b.Json().OnLocal(root).At(…)).
       flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);

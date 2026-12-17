@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -297,7 +297,7 @@ public static class ClassifyCoverageStep
         [Cell("Pkg.Tests", "Pkg", 5)],
         [BuildLineFactsStep.Tests.Entry("Pkg.Tests"), stale],
         [
-          Data.Catalog.Fixtures.Project("Gone.Tests") with
+          Catalogs.Catalog.Fixtures.Project("Gone.Tests") with
           {
             Measured = false,
             StagedMode = "overlay",
@@ -367,7 +367,7 @@ public static class ClassifyCoverageStep
     public void LibraryTests_SortByTheirTargetsDependents_MostFirst()
     {
       ProjectManifestEntry Lib(string name, int dependents) =>
-        Data.Catalog.Fixtures.Project(name, "Library") with
+        Catalogs.Catalog.Fixtures.Project(name, "Library") with
         {
           LibraryDependents = dependents,
         };

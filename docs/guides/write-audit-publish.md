@@ -102,7 +102,7 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
       )
   );
 ```
-_(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Data/_02_Intermediate/Catalog.Intermediate.Production.cs))_
+_(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Catalogs/_02_Intermediate/Catalog.Intermediate.Production.cs))_
 <!-- flowthru:snippet:docs:staged-efcore-item:end -->
 
 The staging table is the item's table, with its columns and keys:

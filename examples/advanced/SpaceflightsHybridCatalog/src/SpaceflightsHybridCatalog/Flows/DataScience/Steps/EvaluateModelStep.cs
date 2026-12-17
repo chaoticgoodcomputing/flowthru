@@ -1,8 +1,8 @@
 using Flowthru.Step;
-using SpaceflightsHybridCatalog.Data._02_Intermediate.Schemas;
-using SpaceflightsHybridCatalog.Data._05_ModelInput.Schemas;
-using SpaceflightsHybridCatalog.Data._06_Models.Schemas;
-using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
+using SpaceflightsHybridCatalog.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsHybridCatalog.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsHybridCatalog.Catalogs._06_Models.Schemas;
+using SpaceflightsHybridCatalog.Catalogs._07_ModelOutput.Schemas;
 
 namespace SpaceflightsHybridCatalog.Flows.DataScience.Steps;
 

@@ -1,5 +1,5 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif

@@ -1,8 +1,8 @@
 using Flowthru.Step;
 using Flowthru.Step.Testing;
-using IrisFUnit.Data._05_ModelInput.Schemas;
-using IrisFUnit.Data._07_ModelOutput.Schemas;
-using IrisFUnit.Data._08_Reporting.Schemas;
+using IrisFUnit.Catalogs._05_ModelInput.Schemas;
+using IrisFUnit.Catalogs._07_ModelOutput.Schemas;
+using IrisFUnit.Catalogs._08_Reporting.Schemas;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

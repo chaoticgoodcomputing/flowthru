@@ -5,8 +5,8 @@ using Flowthru.Step.DuckDb.Internal;
 using Flowthru.Step.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SpaceflightsDuckDB.Data;
-using SpaceflightsDuckDB.Data._08_Reporting.Schemas;
+using SpaceflightsDuckDB.Catalogs;
+using SpaceflightsDuckDB.Catalogs._08_Reporting.Schemas;
 using SpaceflightsDuckDB.Flows.Reporting.Steps;
 
 namespace SpaceflightsDuckDB.Flows.Reporting;

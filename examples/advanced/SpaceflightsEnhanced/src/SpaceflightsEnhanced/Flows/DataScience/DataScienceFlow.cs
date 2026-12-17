@@ -1,7 +1,7 @@
 using Flowthru.Flow;
-using SpaceflightsEnhanced.Data;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
-using SpaceflightsEnhanced.Data._04_Models.Schemas;
+using SpaceflightsEnhanced.Catalogs;
+using SpaceflightsEnhanced.Catalogs._03_Primary.Schemas;
+using SpaceflightsEnhanced.Catalogs._04_Models.Schemas;
 using SpaceflightsEnhanced.Flows.DataScience.Steps;
 
 namespace SpaceflightsEnhanced.Flows.DataScience;

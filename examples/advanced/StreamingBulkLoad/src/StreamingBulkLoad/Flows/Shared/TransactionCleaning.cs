@@ -1,4 +1,4 @@
-using StreamingBulkLoad.Data._01_Raw.Schemas;
+using StreamingBulkLoad.Catalogs._01_Raw.Schemas;
 
 namespace StreamingBulkLoad.Flows.Shared;
 

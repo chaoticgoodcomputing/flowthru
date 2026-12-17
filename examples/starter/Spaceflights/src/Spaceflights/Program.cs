@@ -7,7 +7,7 @@ using Flowthru.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Spaceflights.Data;
+using Spaceflights.Catalogs;
 using Spaceflights.Flows.DataProcessing;
 using Spaceflights.Flows.DataScience;
 using Spaceflights.Flows.Reporting;

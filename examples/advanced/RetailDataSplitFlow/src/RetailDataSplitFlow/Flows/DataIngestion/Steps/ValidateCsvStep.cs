@@ -1,7 +1,7 @@
 using System.Globalization;
 using Flowthru.Step;
-using RetailDataMultipipeline.Data._01_Raw.Schemas;
-using RetailDataMultipipeline.Data._02_Intermediate.Schemas;
+using RetailDataMultipipeline.Catalogs._01_Raw.Schemas;
+using RetailDataMultipipeline.Catalogs._02_Intermediate.Schemas;
 
 namespace RetailDataMultipipeline.Flows.DataIngestion.Steps;
 

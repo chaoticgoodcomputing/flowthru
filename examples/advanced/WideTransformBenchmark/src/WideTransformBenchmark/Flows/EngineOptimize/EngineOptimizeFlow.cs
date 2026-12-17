@@ -3,7 +3,7 @@ using Flowthru.Flow;
 using Flowthru.Step.DuckDb;
 using Flowthru.Step.DuckDb.Internal;
 using Flowthru.Step.Testing;
-using WideTransformBenchmark.Data;
+using WideTransformBenchmark.Catalogs;
 
 namespace WideTransformBenchmark.Flows.EngineOptimize;
 

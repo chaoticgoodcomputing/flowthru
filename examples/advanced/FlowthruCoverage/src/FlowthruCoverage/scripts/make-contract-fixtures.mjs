@@ -1,5 +1,5 @@
 // Generates the fixtures for the raw catalog's FUnit item tests
-// (Data/_01_Raw/Fixtures/contract/<item>/<case>.json): one valid staged input
+// (Catalogs/_01_Raw/Fixtures/contract/<item>/<case>.json): one valid staged input
 // per item, plus one variant per contract check that the check must fail.
 //
 //   node scripts/make-contract-fixtures.mjs [out-dir]
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = process.argv[2]
-  ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'Data', '_01_Raw', 'Fixtures', 'contract');
+  ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'Catalogs', '_01_Raw', 'Fixtures', 'contract');
 const COMMIT = '785054b6c7f1d2e3a4b5c6d7e8f90a1b2c3d4e5f';
 const TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const OLD_TREE = '9b2f3c1d4e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c';

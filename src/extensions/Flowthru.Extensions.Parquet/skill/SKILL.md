@@ -33,7 +33,7 @@ public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
       )
   );
 ```
-_(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Data/_02_Intermediate/Catalog.Intermediate.cs))_
+_(source: [`Spaceflights/Catalog.Intermediate.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Catalogs/_02_Intermediate/Catalog.Intermediate.cs))_
 <!-- flowthru:snippet:docs:item-parquet:end -->
 
 ## Notes

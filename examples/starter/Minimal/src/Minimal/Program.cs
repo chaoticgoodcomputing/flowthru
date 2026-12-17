@@ -7,7 +7,7 @@ using Flowthru.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Minimal.Data;
+using Minimal.Catalogs;
 using Minimal.Flows.Greetings;
 
 namespace Minimal;

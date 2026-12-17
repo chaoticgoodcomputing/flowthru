@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using SpaceflightsGQL.Data._01_Raw.Schemas;
-using SpaceflightsGQL.Data._02_Intermediate.Schemas;
+using SpaceflightsGQL.Catalogs._01_Raw.Schemas;
+using SpaceflightsGQL.Catalogs._02_Intermediate.Schemas;
 
 namespace SpaceflightsGQL.Flows.Ingest.Steps;
 

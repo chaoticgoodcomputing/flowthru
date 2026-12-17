@@ -4,8 +4,8 @@ using Flowthru.Step.Testing;
 using MathNet.Numerics.LinearRegression;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SpaceflightsFUnit.Data._05_ModelInput.Schemas;
-using SpaceflightsFUnit.Data._06_Models.Schemas;
+using SpaceflightsFUnit.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsFUnit.Catalogs._06_Models.Schemas;
 
 namespace SpaceflightsFUnit.Flows.DataScience.Steps;
 

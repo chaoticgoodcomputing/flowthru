@@ -64,7 +64,7 @@ public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
       )
   );
 ```
-_(source: [`RetailDataSplitFlow/CoreCatalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/src/RetailDataSplitFlow/Data/_01_Raw/CoreCatalog.Raw.cs))_
+_(source: [`RetailDataSplitFlow/CoreCatalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/src/RetailDataSplitFlow/Catalogs/_01_Raw/CoreCatalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-http:end -->
 
 ## Notes

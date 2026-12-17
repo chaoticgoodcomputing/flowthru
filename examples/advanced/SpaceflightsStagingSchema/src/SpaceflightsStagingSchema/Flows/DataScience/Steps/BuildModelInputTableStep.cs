@@ -1,8 +1,8 @@
 using Flowthru.Data.Storage.EFCore;
 using Flowthru.Step;
-using SpaceflightsStagingSchema.Data;
-using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
-using SpaceflightsStagingSchema.Data._03_Primary.Schemas;
+using SpaceflightsStagingSchema.Catalogs;
+using SpaceflightsStagingSchema.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsStagingSchema.Catalogs._03_Primary.Schemas;
 
 namespace SpaceflightsStagingSchema.Flows.DataScience.Steps;
 

@@ -1,7 +1,7 @@
 using Flowthru.Flow;
-using WideTransformBenchmark.Data;
-using WideTransformBenchmark.Data._01_Raw.Schemas;
-using WideTransformBenchmark.Data._04_Reporting.Schemas;
+using WideTransformBenchmark.Catalogs;
+using WideTransformBenchmark.Catalogs._01_Raw.Schemas;
+using WideTransformBenchmark.Catalogs._04_Reporting.Schemas;
 using WideTransformBenchmark.Flows.Analyze.Steps;
 
 namespace WideTransformBenchmark.Flows.Analyze;

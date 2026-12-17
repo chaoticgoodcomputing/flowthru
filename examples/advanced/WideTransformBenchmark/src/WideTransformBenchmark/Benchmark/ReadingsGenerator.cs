@@ -1,4 +1,4 @@
-using WideTransformBenchmark.Data._01_Raw.Schemas;
+using WideTransformBenchmark.Catalogs._01_Raw.Schemas;
 
 namespace WideTransformBenchmark.Benchmark;
 

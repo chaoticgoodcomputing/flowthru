@@ -15,7 +15,7 @@
  *     Layout rules:
  *       · Walk root is the example dir itself (so multi-project examples
  *         like SpaceflightsDistributed show their sibling-project topology).
- *       · `Data/` and `data/` elide their `_NN_<name>` and `NN_<name>` category subdirs
+ *       · `Catalogs/` and `data/` elide their `_NN_<name>` and `NN_<name>` category subdirs
  *         to first + last only, with a `...` placeholder between them.
  *         The kept categories show full contents (Schemas/, …).
  *       · `Flows/` directories show full depth (per the user's intent:
@@ -148,6 +148,7 @@ const EXCLUDED_DIRS = new Set([
   'node_modules',
   '_generated',
   '__pycache__',
+  'Staged', // FlowthruCoverage's staged coverage: gitignored
 ]);
 const EXCLUDED_FILES = new Set(['.gitignore', '.DS_Store']);
 const EXCLUDED_FILE_SUFFIXES = ['.lscache', '.csproj.user', '.user'];
@@ -181,7 +182,7 @@ function shouldExclude(name, isDir, ctx) {
   if (EXCLUDED_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))) return true;
   // Project-boundary dir: only Program.cs survives.
   if (ctx.atProjectBoundary && name !== 'Program.cs') return true;
-  // Inside Data/: drop Catalog plumbing (root + per-category partials).
+  // Inside Catalogs/: drop Catalog plumbing (root + per-category partials).
   if (ctx.insideData && CATALOG_FILE_RE.test(name)) return true;
   // Inside Flows/<FlowName>/: drop the flow-registration file.
   if (ctx.flowName && name === `${ctx.flowName}Flow.cs`) return true;
@@ -207,9 +208,9 @@ function listChildren(dir, ctx) {
     });
 }
 
-// Inside a `data/` or C# `Data/` directory, collapse the run of `_NN_<name>` (or `NN_<name>`) category
+// Inside a `data/` or C# `Catalogs/` directory, collapse the run of `_NN_<name>` (or `NN_<name>`) category
 // dirs down to the first and last, with a `...` placeholder between.
-// Non-category children (e.g. `Data/Catalog.cs`) pass through unchanged.
+// Non-category children (e.g. `Catalogs/Catalog.cs`) pass through unchanged.
 function applyDataCategoryElision(entries) {
   const categories = entries.filter(
     (e) => e.isDirectory() && DATA_CATEGORY_RE.test(e.name),
@@ -253,7 +254,7 @@ function renderTree(exampleDir, displayName) {
       flowName: parentCtx.flowName,
     };
     const children = listChildren(dir, ctx);
-    const items = ctx.insideData && /^data$/i.test(parentCtx.parentName ?? '')
+    const items = ctx.insideData && /^(data|Catalogs)$/.test(parentCtx.parentName ?? '')
       ? applyDataCategoryElision(children)
       : children.map((entry) => ({ kind: 'entry', entry }));
 
@@ -270,7 +271,7 @@ function renderTree(exampleDir, displayName) {
       if (entry.isDirectory()) {
         lines.push(`${prefix}${branch}${entry.name}/`);
         const childCtx = {
-          insideData: ctx.insideData || /^data$/i.test(entry.name),
+          insideData: ctx.insideData || /^(data|Catalogs)$/.test(entry.name),
           // Track the flow name when we descend into a Flows/<FlowName>/ dir.
           // Reset on any other directory so Steps/ doesn't inherit.
           flowName:

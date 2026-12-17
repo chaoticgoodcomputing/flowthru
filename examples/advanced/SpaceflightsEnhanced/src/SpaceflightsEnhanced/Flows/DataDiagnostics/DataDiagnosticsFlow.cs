@@ -1,8 +1,8 @@
 using Flowthru.Flow;
-using SpaceflightsEnhanced.Data;
-using SpaceflightsEnhanced.Data._01_Raw.Schemas;
-using SpaceflightsEnhanced.Data._02_Intermediate.Schemas;
-using SpaceflightsEnhanced.Data._03_Primary.Schemas;
+using SpaceflightsEnhanced.Catalogs;
+using SpaceflightsEnhanced.Catalogs._01_Raw.Schemas;
+using SpaceflightsEnhanced.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsEnhanced.Catalogs._03_Primary.Schemas;
 using SpaceflightsEnhanced.Flows.DataDiagnostics.Steps;
 
 namespace SpaceflightsEnhanced.Flows.DataDiagnostics;

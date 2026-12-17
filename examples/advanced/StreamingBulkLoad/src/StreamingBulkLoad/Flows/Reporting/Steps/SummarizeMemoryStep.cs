@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using StreamingBulkLoad.Data._01_Raw.Schemas;
-using StreamingBulkLoad.Data._03_Primary.Schemas;
+using StreamingBulkLoad.Catalogs._01_Raw.Schemas;
+using StreamingBulkLoad.Catalogs._03_Primary.Schemas;
 
 namespace StreamingBulkLoad.Flows.Reporting.Steps;
 

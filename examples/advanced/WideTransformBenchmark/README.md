@@ -47,7 +47,7 @@ Two honesty notes. **Measured runs always execute:** the harness runs its flows 
 - **[Runner-level instrumentation](./src/WideTransformBenchmark/Benchmark/BenchmarkRunner.cs):** each measurement is a settle-the-GC, snapshot `GC.GetTotalAllocatedBytes`, `Stopwatch` around `BuiltFlow.RunAsync()` sequence — the same approach as the extension's own `DuckDbSortBenchmarkTests`. Managed allocations are the honest axis: the engine's native memory is governed separately by its own `MemoryLimit`.
 - **[Cache correctness by construction](./src/WideTransformBenchmark/Program.cs):** Flowthru's step caching would happily serve an unchanged step's output instead of re-executing it — fatal for a benchmark. The harness builds each measured flow fresh, runs it outside the host (whose runs do cache steps), and deletes outputs before every measured run, so there is no cache plan and nothing a shortcut could serve.
 - **[The staged-inputs dogfood](./src/WideTransformBenchmark/Flows/Analyze/AnalyzeFlow.cs):** the FlowthruCoverage pattern — pre-Flow work stages Raw inputs, the Flow analyzes them — except the staging step here *is running the benchmark Flows*. The measurement CSV lands in `data/01_Raw/`, and the Analyze Flow consumes it like any other Catalog Item.
-- **[One shard Catalog per dataset size](./src/WideTransformBenchmark/Data/SizedBenchmarkCatalog.cs):** the per-size endpoints (raw readings, one output per path) live on a small Catalog instantiated per size and closure-captured by the per-size flow factories — the shard pattern from [RetailDataSplitFlow](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/advanced/RetailDataSplitFlow/), with dataset size as the shard key.
+- **[One shard Catalog per dataset size](./src/WideTransformBenchmark/Catalogs/SizedBenchmarkCatalog.cs):** the per-size endpoints (raw readings, one output per path) live on a small Catalog instantiated per size and closure-captured by the per-size flow factories — the shard pattern from [RetailDataSplitFlow](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/advanced/RetailDataSplitFlow/), with dataset size as the shard key.
 - **[Design-time SQL validation](./src/WideTransformBenchmark/Flows/EngineOptimize/EngineOptimizeFlow.cs):** `flow.ValidateDuckDbTransforms()` binds the optimize pass's SQL against the declared Schemas without reading data, so a schema-breaking SQL edit fails `dotnet test` before any benchmark runs — the same FUnit affordance the [SpaceflightsDuckDB](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/SpaceflightsDuckDB/) starter demonstrates.
 
 ## Structure
@@ -156,7 +156,7 @@ WideTransformBenchmark/
         ├── Benchmark/
         │   ├── BenchmarkRunner.cs
         │   └── ReadingsGenerator.cs
-        ├── Data/
+        ├── Catalogs/
         │   ├── SizedBenchmarkCatalog.cs
         │   ├── _01_Raw/
         │   │   └── Schemas/

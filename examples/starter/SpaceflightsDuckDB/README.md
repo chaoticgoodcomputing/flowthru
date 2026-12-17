@@ -25,7 +25,7 @@ The report lands at [`data/08_Reporting/company_rating_report.json`](./data/08_R
 
 ## Concepts
 
-- **[Engine-side SQL join](./src/SpaceflightsDuckDB/Flows/DataProcessing/DataProcessingFlow.cs):** `AddDuckDbTransform` wires a SQL query between the in-place views (`.InPlace()`) of Parquet Items, whose declarations opt into `.ByteAddressable()` in the [Catalog](./src/SpaceflightsDuckDB/Data/_03_Primary/Catalog.Primary.cs). Each input binds to a relation name (`shuttles`, `companies`, `reviews`), the query is the Step body, and the result is written straight to the output Item's file. On the DAG it schedules and renders like any other Step — only its execution happens inside the engine.
+- **[Engine-side SQL join](./src/SpaceflightsDuckDB/Flows/DataProcessing/DataProcessingFlow.cs):** `AddDuckDbTransform` wires a SQL query between the in-place views (`.InPlace()`) of Parquet Items, whose declarations opt into `.ByteAddressable()` in the [Catalog](./src/SpaceflightsDuckDB/Catalogs/_03_Primary/Catalog.Primary.cs). Each input binds to a relation name (`shuttles`, `companies`, `reviews`), the query is the Step body, and the result is written straight to the output Item's file. On the DAG it schedules and renders like any other Step — only its execution happens inside the engine.
 - **[Engine-side SQL aggregate](./src/SpaceflightsDuckDB/Flows/Reporting/ReportingFlow.cs):** the single-input overload names the relation after the Item's label. Aggregates widen in DuckDB (`SUM` over an integer column comes back as a 128-bit integer), so the query `CAST`s each aggregate onto the type the output Schema declares.
 - **[`UseDuckDb()` registration](./src/SpaceflightsDuckDB/Program.cs):** registers the embedded engine in DI (tunable via the `Flowthru:DuckDb` section of [`appsettings.json`](./src/SpaceflightsDuckDB/appsettings.json)) plus the pre-flight check below. Flows take the engine as an ordinary factory parameter: `RegisterFlow<Catalog, IDuckDbEngine, ILogger>(...)`.
 - **[SQL pre-flight validation](./src/SpaceflightsDuckDB/Flows/DataProcessing/DataProcessingFlow.cs):** before any Step runs, each query is bound against empty in-engine tables built from the declared input Schemas and its result is verified against the output Schema — no data is read. The join's SQL carries a commented-out misspelling (`company_ratings`); uncomment it in place of the correct line and the Flow fails pre-flight before any step runs, like this:
@@ -46,7 +46,7 @@ The report lands at [`data/08_Reporting/company_rating_report.json`](./data/08_R
 
 - **[Design-time SQL check](./src/SpaceflightsDuckDB/Flows/DataProcessing/DataProcessingFlow.cs):** each Flow co-locates an FUnit test that runs the same schema check via `flow.ValidateDuckDbTransforms()`, so the misspelling above also fails `dotnet test` — the SQL is guarded even when nobody runs the Flow.
 - **[Wide vs narrow split](./src/SpaceflightsDuckDB/Flows/DataProcessing/Steps/PreprocessReviewsStep.cs):** per-row parsing stays in ordinary C# Steps, and the small ranked report is [formatted in C#](./src/SpaceflightsDuckDB/Flows/Reporting/Steps/CreateCompanyRatingReportStep.cs) too; only the wide work — the join and the aggregate, where every output row depends on many input rows — goes to SQL. Column names in the SQL are the Schemas' serialized labels, i.e. the column names in the Parquet files.
-- **[Parquet endpoints only](./src/SpaceflightsDuckDB/Data/_02_Intermediate/Catalog.Intermediate.cs):** the engine reads and writes Parquet Items exclusively, which is why the raw CSVs pass through the C# preprocessing Steps before SQL can touch them. This example keeps every Item on local files; the same wiring works over `s3://`-backed Items — see the [extension README](https://github.com/chaoticgoodcomputing/flowthru/tree/main/src/extensions/Flowthru.Extensions.DuckDB) for the full surface.
+- **[Parquet endpoints only](./src/SpaceflightsDuckDB/Catalogs/_02_Intermediate/Catalog.Intermediate.cs):** the engine reads and writes Parquet Items exclusively, which is why the raw CSVs pass through the C# preprocessing Steps before SQL can touch them. This example keeps every Item on local files; the same wiring works over `s3://`-backed Items — see the [extension README](https://github.com/chaoticgoodcomputing/flowthru/tree/main/src/extensions/Flowthru.Extensions.DuckDB) for the full surface.
 
 ## Structure
 
@@ -124,7 +124,7 @@ SpaceflightsDuckDB/
 └── src/
     └── SpaceflightsDuckDB/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs

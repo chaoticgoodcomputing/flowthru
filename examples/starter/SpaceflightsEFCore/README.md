@@ -26,12 +26,12 @@ First run creates an empty SQLite database at [`data/spaceflights.db`](./data/sp
 ## Concepts
 
 - **[`DbContext` registration](./src/SpaceflightsEFCore/Program.cs):** the EF context is registered through `AddDbContextFactory<SpaceflightsDbContext>()` in DI. Step runs receive fresh contexts per operation via the factory pattern, with no shared change-tracker state across Steps.
-- **[`SpaceflightsDbContext`](./src/SpaceflightsEFCore/Data/SpaceflightsDbContext.cs):** declares `DbSet<T>` properties for each persisted Schema and configures entity mapping in `OnModelCreating` — shadow keys for owned types, JSON column conversions, and the SQLite connection string. `EnsureCreated()` (called once at startup) creates the schema if absent but does **not** migrate it on subsequent runs — schema changes require deleting the `.db` file.
-- **[`b.Using<TContext>().EFCoreQuery()`](./src/SpaceflightsEFCore/Data/_02_Intermediate/Catalog.Intermediate.cs):** Binding for collections that compose lazily over a `DbSet`. Use when downstream Steps may filter, sort, or join via `.WithQuery()` — the query composes against EF before iterating.
-- **[`b.Using<TContext>().EFCoreTable()`](./src/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs):** Binding for fully-materialized tables. Use when a Step wants the entire table in memory as `IEnumerable<T>`.
-- **[`b.Using<TContext>().EFCoreEntity()`](./src/SpaceflightsEFCore/Data/_06_Models/Catalog.Models.cs):** Binding for singleton-row entities. Use for Items that are conceptually a single object — here, the trained model, persisted as one row in the `Models` table.
-- **[`.WithQuery(q => ...)`](./src/SpaceflightsEFCore/Data/_03_Primary/Catalog.Primary.cs):** composes an `IQueryable` modifier (filter, sort, project) onto an EFCore-backed Item before materialization. Lets Catalog Items push their query shape down to the database.
-- **[Schemas without EF attributes](./src/SpaceflightsEFCore/Data/_02_Intermediate/Schemas/PreprocessedCompanySchema.cs):** the Schema records carry only `[FlowthruSchema]` and serialization attributes — no `[Key]`, `[Required]`, or other EF data annotations. Entity configuration lives entirely in the `DbContext`.
+- **[`SpaceflightsDbContext`](./src/SpaceflightsEFCore/Catalogs/SpaceflightsDbContext.cs):** declares `DbSet<T>` properties for each persisted Schema and configures entity mapping in `OnModelCreating` — shadow keys for owned types, JSON column conversions, and the SQLite connection string. `EnsureCreated()` (called once at startup) creates the schema if absent but does **not** migrate it on subsequent runs — schema changes require deleting the `.db` file.
+- **[`b.Using<TContext>().EFCoreQuery()`](./src/SpaceflightsEFCore/Catalogs/_02_Intermediate/Catalog.Intermediate.cs):** Binding for collections that compose lazily over a `DbSet`. Use when downstream Steps may filter, sort, or join via `.WithQuery()` — the query composes against EF before iterating.
+- **[`b.Using<TContext>().EFCoreTable()`](./src/SpaceflightsEFCore/Catalogs/_05_ModelInput/Catalog.ModelInput.cs):** Binding for fully-materialized tables. Use when a Step wants the entire table in memory as `IEnumerable<T>`.
+- **[`b.Using<TContext>().EFCoreEntity()`](./src/SpaceflightsEFCore/Catalogs/_06_Models/Catalog.Models.cs):** Binding for singleton-row entities. Use for Items that are conceptually a single object — here, the trained model, persisted as one row in the `Models` table.
+- **[`.WithQuery(q => ...)`](./src/SpaceflightsEFCore/Catalogs/_03_Primary/Catalog.Primary.cs):** composes an `IQueryable` modifier (filter, sort, project) onto an EFCore-backed Item before materialization. Lets Catalog Items push their query shape down to the database.
+- **[Schemas without EF attributes](./src/SpaceflightsEFCore/Catalogs/_02_Intermediate/Schemas/PreprocessedCompanySchema.cs):** the Schema records carry only `[FlowthruSchema]` and serialization attributes — no `[Key]`, `[Required]`, or other EF data annotations. Entity configuration lives entirely in the `DbContext`.
 
 ## Structure
 
@@ -133,7 +133,7 @@ SpaceflightsEFCore/
 └── src/
     └── SpaceflightsEFCore/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── SpaceflightsDbContext.cs
         │   ├── _01_Raw/
         │   │   └── Schemas/

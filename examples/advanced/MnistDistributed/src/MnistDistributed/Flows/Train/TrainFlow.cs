@@ -1,6 +1,6 @@
 using Flowthru.Flow;
 using Flowthru.Step.Python;
-using MnistDistributed.Data;
+using MnistDistributed.Catalogs;
 
 namespace MnistDistributed.Flows.Train;
 

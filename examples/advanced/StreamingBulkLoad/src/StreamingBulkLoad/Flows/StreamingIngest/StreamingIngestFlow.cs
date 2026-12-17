@@ -1,6 +1,6 @@
 using Flowthru.Flow;
 using Microsoft.EntityFrameworkCore;
-using StreamingBulkLoad.Data;
+using StreamingBulkLoad.Catalogs;
 
 namespace StreamingBulkLoad.Flows.StreamingIngest;
 

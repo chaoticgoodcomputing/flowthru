@@ -7,11 +7,11 @@ using Flowthru.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsDistributed.DataProcessing.Data;
+using SpaceflightsDistributed.DataProcessing.Catalogs;
 using SpaceflightsDistributed.DataProcessing.Flows.DataProcessing;
-using SpaceflightsDistributed.DataScience.Data;
+using SpaceflightsDistributed.DataScience.Catalogs;
 using SpaceflightsDistributed.DataScience.Flows.DataScience;
-using SpaceflightsDistributed.Reporting.Data;
+using SpaceflightsDistributed.Reporting.Catalogs;
 using SpaceflightsDistributed.Reporting.Flows.Reporting;
 
 namespace SpaceflightsDistributed;

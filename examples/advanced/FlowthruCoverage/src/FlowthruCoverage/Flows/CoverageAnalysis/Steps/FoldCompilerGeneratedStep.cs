@@ -1,9 +1,9 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
+using FlowthruCoverage.Catalogs._02_Intermediate.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Data.Storage;
 using Flowthru.Step.Testing;
-using FlowthruCoverage.Data._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
 #endif
 
 namespace FlowthruCoverage.Flows.Coverage.Steps;
@@ -281,7 +281,7 @@ public static class FoldCompilerGeneratedStep
           },
         ],
       };
-      var entry = Data.Catalog.Fixtures.Entry() with { SourceDir = "src/core/" };
+      var entry = Catalogs.Catalog.Fixtures.Entry() with { SourceDir = "src/core/" };
       var (lines, _) = Invoke(
         FlattenCoberturaStep.Create(),
         (

@@ -2,7 +2,7 @@ using Flowthru.Step;
 using Flowthru.Step.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SpaceflightsDuckDB.Data._08_Reporting.Schemas;
+using SpaceflightsDuckDB.Catalogs._08_Reporting.Schemas;
 
 namespace SpaceflightsDuckDB.Flows.Reporting.Steps;
 

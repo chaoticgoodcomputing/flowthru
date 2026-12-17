@@ -1,7 +1,7 @@
 using Flowthru.Step;
 using Flowthru.Step.Testing;
-using SpaceflightsFUnit.Data._02_Intermediate.Schemas;
-using SpaceflightsFUnit.Data._08_Reporting.Schemas;
+using SpaceflightsFUnit.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsFUnit.Catalogs._08_Reporting.Schemas;
 
 namespace SpaceflightsFUnit.Flows.Reporting.Steps;
 

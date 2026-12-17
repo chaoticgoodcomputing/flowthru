@@ -1,6 +1,6 @@
 using Flowthru.Step;
-using WideTransformBenchmark.Data._01_Raw.Schemas;
-using WideTransformBenchmark.Data._04_Reporting.Schemas;
+using WideTransformBenchmark.Catalogs._01_Raw.Schemas;
+using WideTransformBenchmark.Catalogs._04_Reporting.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif

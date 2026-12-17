@@ -25,7 +25,7 @@ The build invokes StrawberryShake's code generator over [`schema.graphql`](./src
 ## Concepts
 
 - **[In-process GraphQL server via `TestServer`](./src/SpaceflightsGQL/Infra/GqlServer/SpaceflightsGqlServer.cs):** the HotChocolate server is hosted in the same process as the pipeline through ASP.NET Core's `TestServer`. The StrawberryShake client injects `TestServer.CreateHandler()` as its `HttpMessageHandler`, so queries never hit the network — they round-trip through the in-process server entirely. Production deployments would swap `TestServer` for a real Kestrel endpoint and point the client at a deployed URL.
-- **[`.GqlDeferred<TResult, T>()` Catalog Item builder](./src/SpaceflightsGQL/Data/_01_Raw/Catalog.Raw.cs):** declares a Catalog Item whose value is a `GqlQuery<TResult, T>` handle. The query doesn't execute until a Step iterates the result — parallel to EFCore's deferred-iteration model. The builder takes the StrawberryShake-generated `ExecuteAsync` invocation and a `selectData` projection that extracts the typed collection from the response wrapper.
+- **[`.GqlDeferred<TResult, T>()` Catalog Item builder](./src/SpaceflightsGQL/Catalogs/_01_Raw/Catalog.Raw.cs):** declares a Catalog Item whose value is a `GqlQuery<TResult, T>` handle. The query doesn't execute until a Step iterates the result — parallel to EFCore's deferred-iteration model. The builder takes the StrawberryShake-generated `ExecuteAsync` invocation and a `selectData` projection that extracts the typed collection from the response wrapper.
 - **[Hand-authored `.graphql` + StrawberryShake codegen](./src/SpaceflightsGQL/Infra/GqlClient/Operations.graphql):** queries live as plain GraphQL strings in `Operations.graphql`; the MSBuild integration generates the typed C# operation classes (`IGetCompanies`, `IGetShuttles`, `IGetReviews`) and result shapes during compilation. Updating a query is a `.graphql` edit + rebuild — no C# wiring change required.
 - **[Ingest Flow that seeds via mutations](./src/SpaceflightsGQL/Flows/Ingest/Steps/SeedGqlDatabaseStep.cs):** unlike file- or DB-backed Catalog Items where the upstream data exists *before* the run, the in-process GraphQL server starts empty — so the pipeline must write before it reads. The `Ingest` Flow reads raw CSV/Excel inputs into typed records, then fires `AddCompany`/`AddShuttle`/`AddReview` mutations against the in-process server to populate its in-memory repository.
 - **[Bool gate as a Catalog Item](./src/SpaceflightsGQL/Flows/Ingest/Steps/SeedGqlDatabaseStep.cs):** the `SeedGqlDatabase` Step outputs a `GqlDatabaseSeeded` Item — a typed `bool` whose only job is to force a DAG dependency from `Ingest` to `DataProcessing`. The framework can't infer this ordering on its own: the GQL query handles don't declare the server as a Flowthru-visible input, so the *side effect* of the seed mutations is invisible to DAG construction. Threading an explicit Item makes the dependency real, and `CreateModelInputTable` declares `GqlDatabaseSeeded` alongside the three GQL query handles to force the wait.
@@ -227,7 +227,7 @@ SpaceflightsGQL/
 └── src/
     └── SpaceflightsGQL/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── _01_Raw/
         │   │   └── Schemas/
         │   │       ├── CompanySchema.cs

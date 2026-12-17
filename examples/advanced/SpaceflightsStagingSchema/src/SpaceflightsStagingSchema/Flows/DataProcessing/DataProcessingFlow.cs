@@ -1,7 +1,7 @@
 using Flowthru.Flow;
-using SpaceflightsStagingSchema.Data;
-using SpaceflightsStagingSchema.Data._01_Raw.Schemas;
-using SpaceflightsStagingSchema.Data._02_Intermediate.Schemas;
+using SpaceflightsStagingSchema.Catalogs;
+using SpaceflightsStagingSchema.Catalogs._01_Raw.Schemas;
+using SpaceflightsStagingSchema.Catalogs._02_Intermediate.Schemas;
 using SpaceflightsStagingSchema.Flows.DataProcessing.Steps;
 
 namespace SpaceflightsStagingSchema.Flows.DataProcessing;

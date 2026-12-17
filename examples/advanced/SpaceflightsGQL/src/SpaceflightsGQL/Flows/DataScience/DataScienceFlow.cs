@@ -1,9 +1,9 @@
 using Flowthru.Flow;
-using SpaceflightsGQL.Data;
-using SpaceflightsGQL.Data._03_Primary.Schemas;
-using SpaceflightsGQL.Data._05_ModelInput.Schemas;
-using SpaceflightsGQL.Data._06_Models.Schemas;
-using SpaceflightsGQL.Data._07_ModelOutput.Schemas;
+using SpaceflightsGQL.Catalogs;
+using SpaceflightsGQL.Catalogs._03_Primary.Schemas;
+using SpaceflightsGQL.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsGQL.Catalogs._06_Models.Schemas;
+using SpaceflightsGQL.Catalogs._07_ModelOutput.Schemas;
 using SpaceflightsGQL.Flows.DataScience.Steps;
 
 namespace SpaceflightsGQL.Flows.DataScience;

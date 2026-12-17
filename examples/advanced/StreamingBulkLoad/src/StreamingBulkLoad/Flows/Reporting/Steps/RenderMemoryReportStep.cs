@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Flowthru.Step;
-using StreamingBulkLoad.Data._03_Primary.Schemas;
+using StreamingBulkLoad.Catalogs._03_Primary.Schemas;
 
 namespace StreamingBulkLoad.Flows.Reporting.Steps;
 

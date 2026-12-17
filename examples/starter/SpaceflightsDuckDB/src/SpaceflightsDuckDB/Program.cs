@@ -8,7 +8,7 @@ using Flowthru.Step.DuckDb;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsDuckDB.Data;
+using SpaceflightsDuckDB.Catalogs;
 using SpaceflightsDuckDB.Flows.DataProcessing;
 using SpaceflightsDuckDB.Flows.Reporting;
 

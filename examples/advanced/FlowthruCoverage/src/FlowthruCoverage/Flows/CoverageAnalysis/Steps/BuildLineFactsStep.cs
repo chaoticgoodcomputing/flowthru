@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._02_Intermediate.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._02_Intermediate.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
 #endif
@@ -371,7 +371,7 @@ public static class BuildLineFactsStep
       var (facts, reconciliation) = Invoke(
         BuildLineFactsStep.Create(),
         (
-          Data.Catalog.Fixtures.Record(),
+          Catalogs.Catalog.Fixtures.Record(),
           rows,
           entries,
           libraries.Select(l => Library(l)).ToArray(),

@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsGQL.Data;
+using SpaceflightsGQL.Catalogs;
 using SpaceflightsGQL.Flows.DataProcessing;
 using SpaceflightsGQL.Flows.DataScience;
 using SpaceflightsGQL.Flows.Ingest;

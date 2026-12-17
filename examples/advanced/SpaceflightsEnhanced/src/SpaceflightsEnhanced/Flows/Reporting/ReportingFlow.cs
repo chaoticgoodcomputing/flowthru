@@ -1,9 +1,9 @@
 using Flowthru.Flow;
 using Plotly.NET;
-using SpaceflightsEnhanced.Data;
-using SpaceflightsEnhanced.Data._02_Intermediate.Schemas;
-using SpaceflightsEnhanced.Data._05_ModelOutput.Schemas;
-using SpaceflightsEnhanced.Data._06_Reporting.Schemas;
+using SpaceflightsEnhanced.Catalogs;
+using SpaceflightsEnhanced.Catalogs._02_Intermediate.Schemas;
+using SpaceflightsEnhanced.Catalogs._05_ModelOutput.Schemas;
+using SpaceflightsEnhanced.Catalogs._06_Reporting.Schemas;
 using SpaceflightsEnhanced.Flows.Reporting.Steps;
 
 namespace SpaceflightsEnhanced.Flows.Reporting;

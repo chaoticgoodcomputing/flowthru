@@ -75,7 +75,7 @@ public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
       )
   );
 ```
-_(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/src/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/src/FlowthruCoverage/Catalogs/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-xml:end -->
 
 ## Notes

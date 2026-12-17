@@ -13,14 +13,18 @@ A Flowthru project follows a predictable structure:
 
 ```
 Iris/
-├── Program.cs
-├── Data/
-│   └── ...
-├── Flows/
+├── src/
+│   └── Iris/
+│       ├── Program.cs
+│       ├── Catalogs/
+│       │   └── ...
+│       └── Flows/
+│           └── ...
+└── data/
     └── ...
 ```
 
-These reflect the only two concerns you should have when writing a good data flow: What **data** will you need, and what **transformations** will you need to apply?
+`Catalogs` and `Flows` reflect the only two concerns you should have when writing a good data flow: What **data** will you need, and what **transformations** will you need to apply?
 
 ## Data
 
@@ -34,7 +38,7 @@ In Flowthru flows, the pieces of your database are organized into a Catalog. Eve
 Schemas define the shape of your data.
 
 ```csharp
-// Data/_01_Raw/Schemas/IrisRawSchema.cs
+// Catalogs/_01_Raw/Schemas/IrisRawSchema.cs
 [FlowthruSchema]
 public partial record IrisRawSchema
 {
@@ -75,7 +79,7 @@ Each catalog item has three important details:
 In this example:
 
 ```csharp
-// Data/_01_Raw/Catalog.Raw.cs
+// Catalogs/_01_Raw/Catalog.Raw.cs
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
@@ -91,7 +95,7 @@ public partial class Catalog
 In this example:
 
 ```csharp
-// Data/_04_Feature/Catalog.Feature.cs
+// Catalogs/_04_Feature/Catalog.Feature.cs
 public partial class Catalog
 {
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
@@ -123,13 +127,13 @@ Each layer has a numbered prefix to enforce a clear, linear structure.
 | `(7) ModelOutput`  | Model predictions and scores                    |
 | `(8) Reporting`    | Final reports and visualizations                |
 
-The Flowthru starters reflect this structure twice: in the C# `Data` directory of the project, and in the `data` directory beside `src`, which holds the files themselves:
+The Flowthru starters reflect this structure twice: in the C# `Catalogs` directory of the project, and in the `data` directory beside `src`, which holds the files themselves:
 
 ```
 Iris/
 ├── src/
 │   └── Iris/
-│       └── Data/
+│       └── Catalogs/
 │           ├── Catalog.cs                # Core catalog class
 │           ├── _01_Raw/
 │           │   ├── Catalog.Raw.cs        # Catalog items in this layer
@@ -149,7 +153,7 @@ Iris/
 The root catalog file links together all of the layer-specific catalog item extensions. 
 
 ```csharp
-// Data/Catalog.cs
+// Catalogs/Catalog.cs
 public partial class Catalog : CatalogAbstract { }
 ```
 

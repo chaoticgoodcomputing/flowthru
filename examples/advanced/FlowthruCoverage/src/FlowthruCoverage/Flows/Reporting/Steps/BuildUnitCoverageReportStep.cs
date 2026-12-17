@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -725,11 +725,11 @@ public static class BuildUnitCoverageReportStep
     ) =>
       BuildReportHeaderStep.Create()(
         (
-          Data.Catalog.Fixtures.Record(examples: examples, mode: mode) with
+          Catalogs.Catalog.Fixtures.Record(examples: examples, mode: mode) with
           {
             Dirty = dirty,
           },
-          [Data.Catalog.Fixtures.Run()],
+          [Catalogs.Catalog.Fixtures.Run()],
           [BuildLineFactsStep.Tests.Entry("Pkg.Tests")],
           [],
           []
@@ -780,7 +780,7 @@ public static class BuildUnitCoverageReportStep
             facts,
             units,
             libraries.Select(l => BuildLineFactsStep.Tests.Library(l)).ToArray(),
-            Data.Catalog.Fixtures.Record(examples: examples),
+            Catalogs.Catalog.Fixtures.Record(examples: examples),
             files
           )
         )
@@ -939,7 +939,7 @@ public static class BuildUnitCoverageReportStep
       var appendix = md[md.IndexOf("APPENDIX:", StringComparison.Ordinal)..];
       Assert.That(
         appendix,
-        Does.Contain("| sha256 | `" + Data.Catalog.Fixtures.RunSettingsSha + "` |")
+        Does.Contain("| sha256 | `" + Catalogs.Catalog.Fixtures.RunSettingsSha + "` |")
       );
       Assert.That(
         appendix,

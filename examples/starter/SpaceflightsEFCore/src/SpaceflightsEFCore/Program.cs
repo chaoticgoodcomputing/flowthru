@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SpaceflightsEFCore.Data;
+using SpaceflightsEFCore.Catalogs;
 using SpaceflightsEFCore.Flows.DataProcessing;
 using SpaceflightsEFCore.Flows.DataScience;
 using SpaceflightsEFCore.Flows.Reporting;

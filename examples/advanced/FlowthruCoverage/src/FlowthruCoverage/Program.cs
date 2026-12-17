@@ -5,7 +5,7 @@ using Flowthru.Diagnostics.Json;
 using Flowthru.Diagnostics.Mermaid;
 using Flowthru.Hosting;
 using Flowthru.Step.Python;
-using FlowthruCoverage.Data;
+using FlowthruCoverage.Catalogs;
 using FlowthruCoverage.Flows.Coverage;
 using FlowthruCoverage.Flows.Reporting;
 using Microsoft.Extensions.Configuration;

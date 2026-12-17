@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -201,7 +201,7 @@ public static class BuildLibraryCoverageStep
     ) =>
       Invoke(
           BuildLibraryCoverageStep.Create(),
-          (facts, units, libraries, Data.Catalog.Fixtures.Record(examples: examples), files)
+          (facts, units, libraries, Catalogs.Catalog.Fixtures.Record(examples: examples), files)
         )
         .ToList();
 

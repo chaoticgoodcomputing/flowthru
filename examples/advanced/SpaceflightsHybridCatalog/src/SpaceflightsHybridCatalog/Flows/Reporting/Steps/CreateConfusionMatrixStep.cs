@@ -1,6 +1,6 @@
 using Flowthru.Step;
 using Plotly.NET;
-using SpaceflightsHybridCatalog.Data._07_ModelOutput.Schemas;
+using SpaceflightsHybridCatalog.Catalogs._07_ModelOutput.Schemas;
 using CSharpChart = Plotly.NET.CSharp.Chart;
 
 namespace SpaceflightsHybridCatalog.Flows.Reporting.Steps;

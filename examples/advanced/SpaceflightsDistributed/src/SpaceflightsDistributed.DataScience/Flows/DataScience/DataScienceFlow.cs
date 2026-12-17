@@ -1,10 +1,10 @@
 using Flowthru.Flow;
-using SpaceflightsDistributed.DataProcessing.Data;
-using SpaceflightsDistributed.DataProcessing.Data._03_Primary.Schemas;
-using SpaceflightsDistributed.DataScience.Data;
-using SpaceflightsDistributed.DataScience.Data._05_ModelInput.Schemas;
-using SpaceflightsDistributed.DataScience.Data._06_Models.Schemas;
-using SpaceflightsDistributed.DataScience.Data._07_ModelOutput.Schemas;
+using SpaceflightsDistributed.DataProcessing.Catalogs;
+using SpaceflightsDistributed.DataProcessing.Catalogs._03_Primary.Schemas;
+using SpaceflightsDistributed.DataScience.Catalogs;
+using SpaceflightsDistributed.DataScience.Catalogs._05_ModelInput.Schemas;
+using SpaceflightsDistributed.DataScience.Catalogs._06_Models.Schemas;
+using SpaceflightsDistributed.DataScience.Catalogs._07_ModelOutput.Schemas;
 using SpaceflightsDistributed.DataScience.Flows.DataScience.Steps;
 
 namespace SpaceflightsDistributed.DataScience.Flows.DataScience;

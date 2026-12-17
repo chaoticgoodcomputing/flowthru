@@ -1,7 +1,7 @@
 using Flowthru.Step;
-using FlowthruCoverage.Data._01_Raw.Schemas;
-using FlowthruCoverage.Data._03_Primary.Schemas;
-using FlowthruCoverage.Data._04_Reporting.Schemas;
+using FlowthruCoverage.Catalogs._01_Raw.Schemas;
+using FlowthruCoverage.Catalogs._03_Primary.Schemas;
+using FlowthruCoverage.Catalogs._04_Reporting.Schemas;
 using FlowthruCoverage.Flows.Coverage.Steps;
 #if FUNIT_ENABLED
 using Flowthru.Step.Testing;
@@ -317,7 +317,7 @@ public static class BuildProvenanceIcicleStep
             facts,
             unit ? [BuildLibraryCoverageStep.Tests.Unit(name, 0, 0)] : [],
             [BuildLineFactsStep.Tests.Library(name, hasCode: state != "no-code")],
-            Data.Catalog.Fixtures.Record(examples: examples),
+            Catalogs.Catalog.Fixtures.Record(examples: examples),
             []
           )
         )

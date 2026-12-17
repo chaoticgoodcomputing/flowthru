@@ -1,8 +1,8 @@
 using Flowthru.Step;
 using Flowthru.Step.Testing;
-using IrisFUnit.Data._05_ModelInput.Schemas;
-using IrisFUnit.Data._06_Models.Schemas;
-using IrisFUnit.Data._07_ModelOutput.Schemas;
+using IrisFUnit.Catalogs._05_ModelInput.Schemas;
+using IrisFUnit.Catalogs._06_Models.Schemas;
+using IrisFUnit.Catalogs._07_ModelOutput.Schemas;
 
 namespace IrisFUnit.Flows.DataScience.Steps;
 

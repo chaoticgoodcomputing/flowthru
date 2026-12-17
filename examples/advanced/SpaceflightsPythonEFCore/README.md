@@ -7,7 +7,7 @@ This project demonstrates Python Steps reading from and writing to SQLite-backed
 
 This project:
 
-- Runs a C# `DataProcessing` Flow that ingests raw CSV/Excel inputs and writes the preprocessed companies, shuttles, reviews, and joined `ModelInputTable` into SQLite via [`SpaceflightsDbContext`](./src/SpaceflightsPythonEFCore/Data/SpaceflightsDbContext.cs).
+- Runs a C# `DataProcessing` Flow that ingests raw CSV/Excel inputs and writes the preprocessed companies, shuttles, reviews, and joined `ModelInputTable` into SQLite via [`SpaceflightsDbContext`](./src/SpaceflightsPythonEFCore/Catalogs/SpaceflightsDbContext.cs).
 - Runs a Python `DataScience` Flow that reads `ModelInputTable` as a pandas DataFrame (Arrow IPC, transparent), trains a regression model, and writes `ModelPredictions` back into SQLite.
 - Runs a Python `Reporting` Flow that reads both C#-written tables (`PreprocessedShuttles`) and Python-written tables (`ModelPredictions`) to produce Plotly JSON capacity charts and a PNG confusion matrix.
 - Tunes the Python/EFCore seam with `.WithQuery(q => q.OrderBy(...))` for deterministic row order before Python reads, and `.WithSave(BulkSavePredictions)` on `ModelPredictions` to issue raw SQL `INSERT`s instead of routing through EFCore's change tracker.
@@ -28,8 +28,8 @@ First run creates an empty SQLite database at [`data/spaceflights.db`](./data/sp
 ## Concepts
 
 - **[Arrow IPC across the EFCore boundary](./src/SpaceflightsPythonEFCore/Flows/DataScience/Steps/split_data.py):** when a Python `@step` declares an EFCore-backed Catalog Item as an input, the framework materializes the `DbSet` and marshals it to a pandas DataFrame via Apache Arrow IPC. The Python code sees only `pd.DataFrame` — no awareness of EFCore, no `IQueryable`, no entity types. The reverse path applies on writes: a DataFrame return value is converted back to a list of entities for the Item's `saveFunc`.
-- **[Deterministic ordering before Python](./src/SpaceflightsPythonEFCore/Data/_03_Primary/Catalog.Primary.cs):** LINQ-to-SQL doesn't guarantee row order without an explicit `ORDER BY`, and a Python Step that's order-sensitive (e.g., a train/test split with a fixed seed) needs determinism. Without it, your metrics drift between runs on the same data — the seed reproducibly partitions a *different* permutation each time. `ModelInputTable` uses `.WithQuery(q => q.OrderBy(r => r.ShuttleId))` to pin the order at materialization time.
-- **[Custom `.WithSave` for bulk inserts](./src/SpaceflightsPythonEFCore/Data/_07_ModelOutput/Catalog.ModelOutput.cs):** `ModelPredictions` overrides the default EFCore write path with `.WithSave(BulkSavePredictions)` — a lambda that issues raw SQL `INSERT` statements, bypassing the EFCore change tracker. Useful when the Python Step produces a large DataFrame and the per-row overhead of EFCore tracking would dominate.
+- **[Deterministic ordering before Python](./src/SpaceflightsPythonEFCore/Catalogs/_03_Primary/Catalog.Primary.cs):** LINQ-to-SQL doesn't guarantee row order without an explicit `ORDER BY`, and a Python Step that's order-sensitive (e.g., a train/test split with a fixed seed) needs determinism. Without it, your metrics drift between runs on the same data — the seed reproducibly partitions a *different* permutation each time. `ModelInputTable` uses `.WithQuery(q => q.OrderBy(r => r.ShuttleId))` to pin the order at materialization time.
+- **[Custom `.WithSave` for bulk inserts](./src/SpaceflightsPythonEFCore/Catalogs/_07_ModelOutput/Catalog.ModelOutput.cs):** `ModelPredictions` overrides the default EFCore write path with `.WithSave(BulkSavePredictions)` — a lambda that issues raw SQL `INSERT` statements, bypassing the EFCore change tracker. Useful when the Python Step produces a large DataFrame and the per-row overhead of EFCore tracking would dominate.
 - **[Joint DI for both extensions](./src/SpaceflightsPythonEFCore/Program.cs):** `AddDbContextFactory<SpaceflightsDbContext>()` and `flowthru.UsePython(...)` register side-by-side in `Program.cs`. Flows split by language at their boundaries — `DataProcessing` is pure C#, `DataScience` and `Reporting` are pure Python — and share data through the EFCore-backed Catalog rather than mixing languages within a single Flow.
 
 ## Structure
@@ -143,7 +143,7 @@ SpaceflightsPythonEFCore/
 └── src/
     └── SpaceflightsPythonEFCore/
         ├── Program.cs  # entry point
-        ├── Data/
+        ├── Catalogs/
         │   ├── SpaceflightsDbContext.cs
         │   ├── _01_Raw/
         │   │   └── Schemas/

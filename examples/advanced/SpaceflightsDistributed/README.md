@@ -10,7 +10,7 @@ This project:
 - Centers on the harness executable in [`src/SpaceflightsDistributed/`](./src/SpaceflightsDistributed/) — its [`Program.cs`](./src/SpaceflightsDistributed/Program.cs) is the composition site. Read it first; the libraries make sense once you've seen how the harness consumes them.
 - Spreads the three Flows across three class libraries beside it in `src/` (`SpaceflightsDistributed.DataProcessing/`, `.DataScience/`, `.Reporting/`), each owning the Steps, Schemas, and Catalog partials for its slice of the pipeline. The libraries reference `Flowthru.Core` only; the harness owns `Flowthru.Cli` and the configuration root.
 - Expresses cross-library data dependencies by passing multiple Catalog instances into a Flow factory — `DataScienceFlow.Create(DataProcessingCatalog dp, DataScienceCatalog ds)` lets the DataScience library's Flow read Items from the DataProcessing library's Catalog without importing its Steps.
-- Keeps each library's Catalog as a `partial class` split across `Data/<LibraryName>Catalog.cs` and per-layer `Catalog.<Category>.cs` partials — same partial-class convention as a single-project example, just scoped to one library. You **cannot** make `DataProcessingCatalog` and `DataScienceCatalog` partials of the same class; different assemblies, different types, by design.
+- Keeps each library's Catalog as a `partial class` split across `Catalogs/<LibraryName>Catalog.cs` and per-layer `Catalog.<Category>.cs` partials — same partial-class convention as a single-project example, just scoped to one library. You **cannot** make `DataProcessingCatalog` and `DataScienceCatalog` partials of the same class; different assemblies, different types, by design.
 
 **This is not a template** — `dotnet new` does not scaffold it, and the project naming convention (`<Solution>.<Library>` per library, with the executable taking the bare solution name) is illustrative rather than prescriptive. Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
@@ -20,12 +20,12 @@ This project:
 dotnet run --project src/SpaceflightsDistributed
 ```
 
-The harness orchestrates all three Flows in dependency order. The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](./data/08_Reporting/shuttle_capacity_report.json). All four projects share the one `data/` directory: the libraries' Catalogs put their Items on `LocalRoot.Data`, and the harness says where that is. The C# `Data/` folder in each library holds schema and catalog code only.
+The harness orchestrates all three Flows in dependency order. The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](./data/08_Reporting/shuttle_capacity_report.json). All four projects share the one `data/` directory: the libraries' Catalogs put their Items on `LocalRoot.Data`, and the harness says where that is. The C# `Catalogs/` folder in each library holds schema and catalog code only.
 
 ## Concepts
 
 - **[The harness as composition site](./src/SpaceflightsDistributed/Program.cs):** the executable project's `Program.cs` is where the libraries become a Flow. It calls `RegisterCatalog<DataProcessingCatalog>(...)`, `RegisterCatalog<DataScienceCatalog>(...)`, and `RegisterCatalog<ReportingCatalog>(...)` once each — three concrete Catalog instances in one DI container — then registers each Flow with the Catalog *types* it consumes.
-- **[Per-library Catalog class](./src/SpaceflightsDistributed.DataProcessing/Data/DataProcessingCatalog.cs):** each library owns one Catalog class that inherits from `CatalogAbstract`. The Catalog is split across partials (`DataProcessingCatalog.cs` + [`_01_Raw/Catalog.Raw.cs`](./src/SpaceflightsDistributed.DataProcessing/Data/_01_Raw/Schemas/) + `_02_Intermediate/Catalog.Intermediate.cs` + ...) the same way a single-project example would split it — the `partial` mechanism works inside one library, not across them.
+- **[Per-library Catalog class](./src/SpaceflightsDistributed.DataProcessing/Catalogs/DataProcessingCatalog.cs):** each library owns one Catalog class that inherits from `CatalogAbstract`. The Catalog is split across partials (`DataProcessingCatalog.cs` + [`_01_Raw/Catalog.Raw.cs`](./src/SpaceflightsDistributed.DataProcessing/Catalogs/_01_Raw/Schemas/) + `_02_Intermediate/Catalog.Intermediate.cs` + ...) the same way a single-project example would split it — the `partial` mechanism works inside one library, not across them.
 - **[Cross-library Flow dependencies](./src/SpaceflightsDistributed.DataScience/Flows/DataScience/):** when a Flow needs Items from another library's Catalog, it accepts both Catalog types as factory parameters — `DataScienceFlow.Create(DataProcessingCatalog dp, DataScienceCatalog ds)`. Steps reference Items as `dp.ModelInputTable` or `ds.TrainSplit`. There's no shared interface; each library exports its Catalog as the contract.
 - **[Class libraries without `Program.cs`](./src/SpaceflightsDistributed.Reporting/):** the three libraries are pure class library projects — no executable, no entry point, no `appsettings.json`. They reference `Flowthru.Core` and the relevant extensions; the harness is the only project that pulls in `Flowthru.Cli` and owns the configuration root.
 
@@ -121,7 +121,7 @@ SpaceflightsDistributed/
     ├── SpaceflightsDistributed/
     │   └── Program.cs  # entry point
     ├── SpaceflightsDistributed.DataProcessing/
-    │   ├── Data/
+    │   ├── Catalogs/
     │   │   ├── DataProcessingCatalog.cs
     │   │   ├── _01_Raw/
     │   │   │   └── Schemas/
@@ -139,7 +139,7 @@ SpaceflightsDistributed/
     │               ├── PreprocessCompaniesStep.cs
     │               └── PreprocessShuttlesStep.cs
     ├── SpaceflightsDistributed.DataScience/
-    │   ├── Data/
+    │   ├── Catalogs/
     │   │   ├── DataScienceCatalog.cs
     │   │   ├── _05_ModelInput/
     │   │   │   └── Schemas/
@@ -156,7 +156,7 @@ SpaceflightsDistributed/
     │               ├── SplitDataStep.cs
     │               └── TrainModelStep.cs
     └── SpaceflightsDistributed.Reporting/
-        ├── Data/
+        ├── Catalogs/
         │   ├── ReportingCatalog.cs
         │   └── _08_Reporting/
         │       └── Schemas/
