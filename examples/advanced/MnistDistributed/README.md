@@ -80,12 +80,11 @@ coordination is the user code's responsibility (via
 ## Running
 
 ```bash
-cd examples/advanced/MnistDistributed
-uv sync                       # materializes .venv with torch + pyarrow
-dotnet run                    # runs with NProcPerNode = 2
+uv sync --project src/MnistDistributed      # materializes .venv with torch + pyarrow
+dotnet run --project src/MnistDistributed   # runs with NProcPerNode = 2
 ```
 
-Edit `Program.cs` to change `NProcPerNode` — the rank-0 single-rank
+Edit [`Program.cs`](./src/MnistDistributed/Program.cs) to change `NProcPerNode` — the rank-0 single-rank
 path and the rank-0/rank-N>0 distributed path both work via the same
 worker entry point.
 

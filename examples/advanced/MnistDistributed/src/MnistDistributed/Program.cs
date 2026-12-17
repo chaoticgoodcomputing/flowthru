@@ -65,12 +65,16 @@ public class Program
       logging.SetMinimumLevel(LogLevel.Information);
     });
 
+    var projectPath = Path.Combine(basePath, "src", "MnistDistributed");
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(projectPath)
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .Build();
     services.AddSingleton<IConfiguration>(configuration);
+
+    // Everything the pipeline reads or writes is in data/, beside src/.
+    var dataPath = Path.Combine(basePath, "data");
 
     // Register the distributed launcher *before* AddFlowthru / UsePython
     // so the TryAddSingleton<IPythonLauncher> in PythonFlowthruBuilderExtensions
@@ -89,19 +93,25 @@ public class Program
     {
       flowthru.UseConfiguration(configuration);
       // The catalog's items are on LocalRoot.Data, under this directory.
-      flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      flowthru.UseCacheStorage(b => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"));
+      flowthru.UseRecordedMetadataStorage(b =>
+        b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog(_ => new Catalog());
 
       flowthru.UsePython(python =>
       {
-        python.ModuleSearchPaths.Add(basePath);
+        // Step modules are named from the project directory down: "Flows.Train.Steps.train_ddp".
+        python.ModuleSearchPaths.Add(projectPath);
         python.ModuleSearchPaths.Add(outputPath);
         python.VenvPath = outputPath;
       });
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt =>
           opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)

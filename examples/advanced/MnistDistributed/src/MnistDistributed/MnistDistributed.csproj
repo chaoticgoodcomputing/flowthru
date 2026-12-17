@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MnistDistributed</RootNamespace>
+    <!-- `dotnet run` starts in the example's root directory, beside data/, wherever it is called from -->
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)/../..</RunWorkingDirectory>
   </PropertyGroup>
 
   <ItemGroup>
