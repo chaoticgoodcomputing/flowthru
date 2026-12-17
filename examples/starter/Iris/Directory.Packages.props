@@ -32,7 +32,7 @@
        updates it (scripts/starter-template-version.mjs), and
        the template's FlowthruVersion option overrides it. -->
   <PropertyGroup>
-    <FlowthruVersion>0.31.0</FlowthruVersion>
+    <FlowthruVersion>1.0.0</FlowthruVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Flowthru.Core" Version="$(FlowthruVersion)" />

@@ -1,3 +1,760 @@
+# 1.0.0 (2026-12-17)
+
+### 🚀 Features
+
+- ⚠️  **catalog:** items bind per environment, declare checks, and test them with FUnit ([#171](https://github.com/chaoticgoodcomputing/flowthru/pull/171))
+- **catalog:** an item's write semantics can't vary by environment ([27974237](https://github.com/chaoticgoodcomputing/flowthru/commit/27974237))
+- **coverage:** snapshot working trees and pick each entry's newest pass ([c91ad1ce](https://github.com/chaoticgoodcomputing/flowthru/commit/c91ad1ce))
+- **coverage:** stack coverage runs into one report, judged per file ([e859dcee](https://github.com/chaoticgoodcomputing/flowthru/commit/e859dcee))
+- **coverage:** order the heatmap's libraries by their dependency count ([8497d405](https://github.com/chaoticgoodcomputing/flowthru/commit/8497d405))
+- **coverage:** read the heatmap's libraries top to bottom ([0f4f275c](https://github.com/chaoticgoodcomputing/flowthru/commit/0f4f275c))
+- **coverage:** order the heatmap's libraries by their dependents ([0ffdac9b](https://github.com/chaoticgoodcomputing/flowthru/commit/0ffdac9b))
+- ⚠️  **efcore:** bulk saves on linq2db; retire Flowthru.Extensions.EFCore.Bulk ([12629399](https://github.com/chaoticgoodcomputing/flowthru/commit/12629399))
+- ⚠️  **extensions:** remove the Google Sheets extension ([e2408636](https://github.com/chaoticgoodcomputing/flowthru/commit/e2408636))
+- **hooks:** run the affected tests when an agent stops ([9bb2ebf3](https://github.com/chaoticgoodcomputing/flowthru/commit/9bb2ebf3))
+- **hooks:** test what changed since the last stop, and record its coverage ([00a384b0](https://github.com/chaoticgoodcomputing/flowthru/commit/00a384b0))
+
+### 🩹 Fixes
+
+- run the link interceptor on synthesized reference pages ([#170](https://github.com/chaoticgoodcomputing/flowthru/pull/170), [#162](https://github.com/chaoticgoodcomputing/flowthru/issues/162))
+- **build:** examples under src/ don't get the libraries' build settings ([6e335297](https://github.com/chaoticgoodcomputing/flowthru/commit/6e335297))
+- **coverage:** collect coverage from one runner with a run manifest ([807858f9](https://github.com/chaoticgoodcomputing/flowthru/commit/807858f9))
+- **coverage:** stage one declared run and refuse inputs that break the contract ([c249a2f0](https://github.com/chaoticgoodcomputing/flowthru/commit/c249a2f0))
+- **coverage:** count every report figure from one line-level fact table ([9bd255bb](https://github.com/chaoticgoodcomputing/flowthru/commit/9bd255bb))
+- **coverage:** check duplicate test targets in the catalog; tighten staleness ([e1f1ede2](https://github.com/chaoticgoodcomputing/flowthru/commit/e1f1ede2))
+- **coverage:** the runner closes a crashed run and refuses a filter beside examples ([f54cd97a](https://github.com/chaoticgoodcomputing/flowthru/commit/f54cd97a))
+- **coverage:** an async overload keeps its own method row ([23b0cdc8](https://github.com/chaoticgoodcomputing/flowthru/commit/23b0cdc8))
+- **duckdb:** refuse in-place endpoints that aren't Parquet ([11d6b7f4](https://github.com/chaoticgoodcomputing/flowthru/commit/11d6b7f4))
+- **efcore:** an Npgsql table has no opinion on an item's bulk save ([2f9981fc](https://github.com/chaoticgoodcomputing/flowthru/commit/2f9981fc))
+- **templates:** a project made from Flowthru.Iris runs under any name ([50e6edf4](https://github.com/chaoticgoodcomputing/flowthru/commit/50e6edf4))
+- **tests:** compare analyzer diagnostics in source order ([50bdd413](https://github.com/chaoticgoodcomputing/flowthru/commit/50bdd413))
+- **tests:** the example harness cache keys on the requested examples ([31e7cc7c](https://github.com/chaoticgoodcomputing/flowthru/commit/31e7cc7c))
+
+### 🔥 Performance
+
+- **core:** release in-memory intermediates after their last reader ([e85faf2a](https://github.com/chaoticgoodcomputing/flowthru/commit/e85faf2a))
+
+### ⚠️  Breaking Changes
+
+- **efcore:** bulk saves on linq2db; retire Flowthru.Extensions.EFCore.Bulk  ([12629399](https://github.com/chaoticgoodcomputing/flowthru/commit/12629399))
+  the Bulk package is gone (see
+  docs/guides/upgrading-from-efcore-bulk.md). SQLite no longer upserts in
+  bulk, and generated int keys are numbered by the database unless
+  BulkSaveOptions.KeepIdentity is set.
+- **extensions:** remove the Google Sheets extension  ([e2408636](https://github.com/chaoticgoodcomputing/flowthru/commit/e2408636))
+  Flowthru.Extensions.Google.Sheets is no longer built or
+  published, and the GoogleSheets dotnet new template is removed. A project
+  that reads or writes Google Sheets stays on 0.30, or exports the sheet to
+  CSV or Excel and binds that.
+- **catalog:** items bind per environment, declare checks, and test them with FUnit  ([#171](https://github.com/chaoticgoodcomputing/flowthru/pull/171))
+  CsvItemFactoryExtensions, ExcelItemFactoryExtensions,
+  ParquetItemFactoryExtensions, XmlItemFactoryExtensions,
+  EFCoreItemFactoryExtensions and GoogleSheetsItemFactoryExtensions are
+  deleted. Declare the item with Item.Of<T>(…).Bind(b => …) instead.
+  * feat(core)!: retire ItemFactory and items built directly from an adapter
+  A catalog declaration is now the only way to build an item. ItemFactory and
+  HandBuiltCatalogExtensions.WithChecks are deleted, and the Item<T>
+  constructor over an adapter is internal. Every item now has capabilities
+  (none unless its declaration opts in), so AsStream() and InPlace() no
+  longer infer them from the adapter type: a view needs the opt-in.
+  BREAKING CHANGE: ItemFactory (Enumerable, Singleton, Directory, Bind) and
+  item.WithChecks(…) are gone, and new Item<T>(label, adapter, …) no longer
+  compiles. Declare items in a catalog with Declare(Item.Of<T>(…)…Bind(…));
+  bind a hand-built catalog with WithBindingContext(…).
+  * docs: retire ItemFactory from guides, skills and ADRs
+  The upgrade guide gains a section with the replacement for every
+  ItemFactory form, what changes when an item moves into a catalog, and why
+  there is no automatic fix. The EF Core guide, FT3013 and the catalog
+  developer skill drop their ItemFactory and WithChecks advice, and ADRs
+  0008, 0011 and 0012 get dated amendments.
+  * feat(efcore): fingerprint an EF Core table from its binding
+  EFCoreTableBinding gains WithFingerprintColumn(…) for DateTime and
+  DateTime? columns, so a catalog item can join the cache plan without a
+  hand-built adapter. The selector is checked when the item is declared, the
+  binding reports the column as FingerprintColumn, and the adapter it builds
+  still names its single-writer store.
+  * test(efcore): fingerprint declared EF Core table items
+  Declared items with and without a fingerprint column, the nullable
+  overload, a refused selector, the reported value, the single-writer laws
+  over the binding's adapter, and FT3025 refusing a fingerprinted output
+  beside a staged one.
+  * docs: document fingerprinted EF Core tables
+  The EF Core guide, README and skill show WithFingerprintColumn(…) on an
+  EFCoreTable() binding, the upgrade guide drops the custom-binding
+  workaround, and ADR 0032 notes that the direct factories it kept are
+  retired.
+  * feat(core): a state store keeps a conditionally written lock record
+  ISupportsStateLock is what every store holding recorded metadata must
+  offer: a small record beside the document, read with a version and
+  written only while that version is current, atomically against every
+  other writer. Core builds the state lock on it.
+  The local file medium keeps it in '<path>.lock', compared and written
+  under a brief operating-system lock; the in-memory adapter keeps it in
+  the instance. ISupportsStateLockLaws states the contract.
+  * feat(core)!: judge item constraints from the declaration, not the adapter
+  .Constrain(Func<StorageTraits, StorageTraits>) is removed. An item's
+  restrictions are declared values on the anchor (.ReadOnly(), .WriteOnly(),
+  .MaxWriters(n), .MaxReaders(n)) and any binding satisfies them, so hermetic
+  pre-flight (FT3010) decides them from the declaration without the adapter.
+  Requiring persistence is the .Persistent() opt-in, checked by the typed Bind
+  against IPersistentMedium on every arm's medium half.
+  Bulk-transfer negotiation reads declared evidence only: the streaming rung
+  needs .Streamable() on the source and .StreamingSink() on the target.
+  BREAKING CHANGE: Constrain, ItemConstraints.Apply/Unsatisfied,
+  StorageTraits.WriteCapacity/ReadCapacity are removed;
+  ConstraintUnsatisfied.Trait and ConstraintViolated.TraitName are renamed
+  Constraint.
+  * feat(core)!: runs and flowthru check hold a state lock on recorded metadata
+  A check that judged stored data while a step rewrote it could put back
+  failures the rewrite cleared, and two saves of one document that
+  interleaved lost one of them. Every recorded-metadata document now has a
+  state lock, built on its store's lock record:
+  - a run that writes holds it shared, from before it reads the marks
+    until it has saved them; runs overlap, and each save takes the
+    document's writer slot, so concurrent runs lose none of each other's
+    saves;
+  - flowthru check, migrate --apply, clean --apply and clean adopt hold it
+    alone;
+  - holders lease it for 30 s and renew it every 10 s; a lapsed entry is
+    dropped by the next operation, so a dead process blocks for one lease;
+  - an operation that finds it held is refused at once, or waits up to
+    ExecutionOptions.StateLockWait / the stateLockWait parameters.
+  New diagnostics: FT3030 StateLocked, FT3031 StateStoreCannotLock,
+  FT3032 StateLockFailed (pre-flight) and FT4011 StateLockLost (runtime).
+  StateLocks lists and breaks locks for flowthru unlock.
+  BREAKING CHANGE: IFlowthruService.CheckAsync, StateMigrator.ApplyAsync,
+  NamespaceCleaner.ApplyAsync and AdoptAsync take a stateLockWait before
+  the cancellation token; recorded metadata bound to a store without
+  ISupportsStateLock is refused (FT3031); a run is refused while a check,
+  migrate or clean holds the lock.
+  * fix(core): a sibling output rewritten in place has its mark replaced
+  When one of a step's outputs failed its AfterWrite checks, or a later
+  output failed to publish, a sibling whose new data stands in its store
+  and passed its own checks kept its old invalid mark: only a step that
+  fully succeeded cleared marks. A rewrite replaces the mark, so such a
+  sibling's outcomes are now recorded and its mark cleared. A sibling
+  whose staged write was discarded keeps its old data and its old mark,
+  and a staging item a failed step wrote stays marked discarded.
+  * feat(analyzers)!: judge restrictions at build time, and migrate .Constrain
+  FT1102 now also reports a step that writes an item declared .ReadOnly(),
+  and the new FT1415 reports a step that reads one declared .WriteOnly(). Both
+  read the declaration from source in the same project, or from the
+  DeclaredCapabilitiesAttribute the generator now writes with the item's
+  Restrictions. FT1403, FT1407 and FT1408 read .ReadOnly() instead of
+  .Constrain(t => t with { CanWrite = false }).
+  FT1416 reports a leftover .Constrain(…) and says what replaces it; its code
+  fix rewrites the mechanical cases (restrictions in place, opt-ins after
+  Item.Of), so dotnet format analyzers --diagnostics FT1416 migrates a
+  solution.
+  * fix(core): a run or check notices a state lock broken since its last renewal
+  A run that saved no recorded metadata, and finished within one renewal
+  of its lock being broken, never saw that it had lost it. Runs and
+  flowthru check now read their locks once before they report, and fail
+  with FT4011 when they no longer hold one.
+  * feat(cli)!: flowthru check exits with the number of items marked invalid
+  flowthru check exited 0 or 1, so cron couldn't tell how much was wrong,
+  or tell a failing check from one that couldn't run. It now exits with
+  the number of checked items marked invalid when it finishes, capped at
+  125, and with 255 when it couldn't check: a bad argument, an unknown
+  --item, flows that don't build, refused state, a state lock held or
+  lost, an item that couldn't load, or a failed Error resource check.
+  The codes live in CheckExitCodes.
+  --wait <timeout> waits for the state lock instead of refusing, for runs,
+  check, migrate --apply and clean. migrate and clean print a held lock as
+  FT3030 and exit 1. flowthru unlock shows who holds each state lock and,
+  with --apply, removes holders by id, or with --all resets every record.
+  BREAKING CHANGE: flowthru check exits with the mark count (0-125) or 255
+  instead of 0/1/2. An Error failure on an input no step writes no longer
+  fails the command, since it marks nothing.
+  * test(core): keep the pre-flight backstop tests past the new build errors
+  FT1102 and FT1415 now report the forbidden uses these tests build on
+  purpose to exercise hermetic pre-flight, so the tests suppress them where
+  the backstop is what's under test.
+  * feat(extensions)!: persistent mediums, and no capacity in adapter traits
+  S3, HTTP, EF Core and Google Sheets bindings implement IPersistentMedium, so
+  an item declared .Persistent() can bind to them. The EF Core and Sheets
+  adapters drop StorageTraits.WriteCapacity/ReadCapacity (removed); their
+  capacity stays on the service dependency the scheduler reads. An EF Core
+  write through a filtered query now says why it's refused, instead of
+  blaming a .Constrain() that no longer exists.
+  Tests move to .ReadOnly() and .MaxReaders(1), and the Npgsql streaming-rung
+  tests opt their items into .Streamable() and .StreamingSink(), since the
+  rung no longer falls back to the adapter.
+  * refactor(examples): migrate .Constrain to .ReadOnly() with the FT1416 fix
+  The calls were rewritten by dotnet format analyzers --diagnostics FT1416;
+  the comments beside them now say a write is a build error.
+  * docs: item constraints are restrictions and opt-ins
+  The constraining guide, the storage-composition explanation, the skill and
+  the glossary describe .ReadOnly(), .WriteOnly(), .MaxWriters(n),
+  .MaxReaders(n) and the .Persistent() opt-in. New pages for FT1102, FT1415
+  and FT1416; FT3010, FT1403, FT1407, FT1408 and FT3013 updated. The upgrade
+  guide lists the removals and renames, the analyzer that migrates them, and
+  the opt-ins a bulk transfer's streaming rung now needs. ADRs 0006, 0011,
+  0012, 0013 and 0020 carry dated amendments.
+  * feat(s3)!: recorded metadata on S3 holds its state lock in a conditionally written object
+  S3StorageMedium implements ISupportsStateLock: the lock record is the
+  object <key>.lock beside the document, created with If-None-Match: *
+  and replaced with If-Match: <etag>, its version the ETag. IS3Gateway
+  gains ReadObjectVersion and PutObjectIfVersion for it; the offline
+  LocalFileS3Gateway serializes them within the process.
+  The lock laws run over the offline gateway and a live bucket (verified
+  on MinIO). Not over S3Mock, whose If-Match isn't atomic: concurrent
+  replacers all win there.
+  BREAKING CHANGE: IS3Gateway has two new members, ReadObjectVersion and
+  PutObjectIfVersion, that a custom gateway must implement.
+  * chore(core): register FT3030-FT3032 and FT4011 in the analyzer release notes
+  * docs: document the state lock and flowthru check's exit codes
+  Pages for FT3030, FT3031, FT3032 and FT4011; upgrade-guide entries for
+  the check exit codes, the state lock and its API changes, and the
+  sibling-output mark; glossary entries for the state lock and the check
+  exit code; a root decision record for the lock and exit codes, and a
+  dated amendment to the durable-state record.
+  * feat(core): give both state stores the same binding and item overloads
+  UseCacheStorage(Func<IServiceProvider, IItem<CacheManifest>>) moves from
+  IFlowthruBuilder to FlowthruBuilderExtensions, beside the recorded-metadata
+  item overload, so both stores take a binding description or a catalog item
+  the same way. A catalog item bound per environment is how a state store
+  differs per environment.
+  * feat(core): read capabilities only from declarations, never from an item's or adapter's type
+  IItem isn't an extension surface. .InPlace() exists only for a catalog item
+  that opted in; the bulk-transfer streaming rung reads only .Streamable() and
+  .StreamingSink(); the native rung reads only .BulkExportable() and
+  .BulkImportable(); the sample tier streams only a .Streamable() item. A
+  declared bulk import is withheld by .ReadOnly(), no longer by the adapter's
+  CanWrite trait. StorageFacets loses BulkExport and BulkImport, and
+  ItemExtensions loses TryGetBulkExport and TryGetBulkImport. Publishing still
+  picks its own rung, reading a native bulk export and import from the
+  binding's medium half.
+  The test kit gains TestItems.Capable, which declares exactly the opt-ins it is
+  given over a fake adapter; the bulk-transfer and FUnit doubles move onto it.
+  * test(efcore): declare the Npgsql transfer doubles instead of implementing IItem
+  * feat(core): make .Transient() a typed opt-in on a medium half that deletes
+  .Transient() now requires every binding's medium half (or store) to be an
+  IDeletableBinding, whose CreateDelete builds the delete Core runs after a run
+  that succeeds. An arm that can't delete is a compile error on that arm, as
+  with .Persistent(). LocalMedium implements it. The item's delete comes from
+  that evidence, not from its adapter's type, so an in-memory item can no longer
+  be transient. Like every opt-in, .Transient() comes before .Bind(…). FT3023
+  stays as the pre-flight backstop for a delete that declines in the selected
+  environment. IDeletableBindingLaws is the new interface's laws kit.
+  * feat(analyzers)!: report an opt-in after .Bind and a removed StorageTraits member, with fixes
+  FT1417 reports a capability opt-in (.Transient(), .Streamable(), .Staged(), …)
+  called after .Bind(…) in a declaration chain, which throws when the catalog is
+  built; its fix moves every such opt-in to just before .Bind, keeping their
+  order and the chain's layout. FT1418 reports an assignment to a removed
+  StorageTraits member (IsPersistent, CanStream, CanAppend, IsTransactional)
+  with what replaces it; its fix deletes the assignment, and an initializer
+  left empty with it. Both fix a whole solution through dotnet format analyzers.
+  FT1201 now keys on IFormatStreamReader<TRow> alone: a format that implements
+  it and materialises its input in DeserializeRows is reported. The branch that
+  compared the marker with CanStream is gone with the flag.
+  * feat(core)!: narrow StorageTraits to CanRead and CanWrite
+  IsPersistent, CanStream, CanAppend and IsTransactional are removed. Nothing
+  read them: persistence is IPersistentMedium, streaming is IStreamableBinding
+  and IFormatStreamReader, the write mode is BindingTraits.WriteMode, and an
+  all-or-nothing write is staging, each evidence a declaration opts into. The
+  format laws kits lose the CanStream/marker drift law. The tests' adapters were
+  migrated with dotnet format analyzers --diagnostics FT1418.
+  * refactor(extensions): drop the removed StorageTraits members
+  The adapters, media and formats set only CanRead and CanWrite now, and their
+  tests assert streaming by IFormatStreamReader instead of CanStream.
+  * docs(core): describe IsTransient without a cref to the moved .Transient()
+  * feat(examples): keep the hybrid example's state per environment
+  SpaceflightsHybridCatalog declares its cache manifest and recorded metadata in
+  a StateCatalog whose Bind switches over Deployment, and hands them to the item
+  overloads of UseCacheStorage and UseRecordedMetadataStorage, so a Staging run's
+  cache never says Production's tables are current. The catalog-developers skill
+  explains when to use the binding overload and when the item overload, with the
+  example's code.
+  * docs(core): explain the binding and item overloads for Flowthru's state stores
+  * docs(reference): drop the removed trait columns from the capability matrix
+  * docs(extensions): a new data source is a binding; IItem isn't an extension surface
+  The first extension surface is bindings and their capability interfaces, not
+  item factories. A new section walks through adding a data source, and the
+  storage facets entry no longer lists bulk export and import. The Catalog
+  Developer glossary adds .Transient() to the capabilities.
+  * docs: diagnostics pages for FT1201, FT1417 and FT1418, and the upgrade notes for declared-only capabilities
+  * docs(adr): amend the capability, bulk transfer and write-audit-publish decisions for declared-only evidence
+  * fix(hooks): the test-coverage stop hook says nothing when it passes
+  It printed a notice on every stop: "passed" with the covered projects, or
+  "skipped" when nothing under src/ changed. Now it prints only when it blocks,
+  or when it couldn't run.
+  Claude-Session: https://claude.ai/code/session_015d5tW8mjYnQkaqQQQBfgXo
+  * feat(core)!: recorded metadata binds only to stores that persist
+  The binding overloads of UseRecordedMetadataStorage and BindRecordedMetadata
+  take IBinding<RecordedMetadata, object, IPersistentMedium>, so b.Memory() is a
+  compile error there. An item handed to the item overload must be declared
+  .Persistent(), or pre-flight refuses it (FT3033). A store that says it can't
+  keep state in this host (ISupportsStateStoreCheck) is refused too (FT3034).
+  A state store that provisions is provisioned before the first lock write of
+  an operation that takes the state lock; a namespace it created is recorded in
+  its document, and clean drops it after the namespaces whose records it holds.
+  The in-memory adapter no longer holds a state lock. Tests keep recorded
+  metadata in the test-only PersistentMemoryMedium from Flowthru.Tests.Kits.
+  FileFormat gains Using<TService>() for service-backed media.
+  * feat(analyzers)!: report recorded metadata that isn't declared persistent, and untyped BindRecordedMetadata overrides
+  FT1419 reports a catalog item handed to UseRecordedMetadataStorage(sp => ...)
+  whose declaration isn't .Persistent(); FT1414's fix adds the opt-in. FT1420
+  reports a BindRecordedMetadata override that still returns
+  IBinding<RecordedMetadata>?; its fix rewrites the return type. Both run under
+  dotnet format analyzers --diagnostics.
+  * feat(efcore): keep Flowthru's state in an EF Core document store
+  modelBuilder.AddFlowthruState() maps one table (Key, Content, Version), and
+  b.Json().Using<TContext>().EFCoreDocument(key) keeps a document in a row of
+  it. The state lock is a sibling row, <key>.lock: the primary key lets one
+  creator win, and the Version concurrency token lets one replacer win.
+  A context without migrations gets the table from Flowthru before the first
+  state lock; one whose migrations create it owns it. A model without the table,
+  migrations without it, or the InMemory provider are refused before the run.
+  * feat(examples): keep SpaceflightsStagingSchema's state in PostgreSQL
+  ProductionDbContext maps Flowthru's state table, and the recorded metadata and
+  cache manifest are EF Core documents in it. The hybrid example's recorded
+  metadata is declared .Persistent().
+  * style(core): format the recorded-metadata pre-flight errors
+  * docs: diagnostics pages for FT1419, FT1420, FT3033 and FT3034; FT3031 names the EF Core document store
+  * docs(adr): amend durable state, the state lock and provisioning for persistent recorded metadata and the EF Core state table
+  * docs: recorded metadata must persist, and Flowthru's state can live in an EF Core database
+  * docs: list the two new pre-flight error cases in the upgrade guide
+  * fix(core): FT3025 shows the single-writer store's name as given
+  The store identity now names the store the way a user reads it, so the
+  message no longer quotes it a second time.
+  * fix(efcore): name a SQLite single-writer store by its file
+  FT3025 and the runtime backstop said 'Microsoft.EntityFrameworkCore.Sqlite|<path>/main';
+  they now say SQLite database '<path>'.
+  * docs(diagnostics): show FT3025's message naming the store
+  * test(efcore): a context that can't stage beside a staged output fails FT3025 end to end
+  * docs(diagnostics): add pages for FT1001-FT1004, FT1101, FT1301 and FT1303
+  Rows take the descriptors' titles; FT1101 is an error, not a warning.
+  * fix(analyzers): release tracking lists FT1101 as an error, with the descriptors' titles
+  * test(analyzers): FT1101 tests say it errors
+  * feat(core): FT3025 judges writes through in-place views and bulk transfer targets
+  A view a step writes through reports its item's single-writer store, and
+  stages only when its binding stages the write and a check judges it, so the
+  hermetic pre-flight refuses a staged/direct mix through views too.
+  * docs: FT3025 covers writes through in-place views and bulk transfers
+  * feat(core): metadata context carries each publish's negotiated rung
+  FlowMetadataContext.PublishDecisions lists the rung (in-place, native, copy)
+  and reason for every staging item Core publishes, negotiated with no I/O, so
+  metadata providers can record it for dry and real runs alike.
+  * feat(efcore): a custom save can carry its write mode (EFCoreSave)
+  * feat(efcore-bulk): BulkSave strategies carry their write mode
+  * refactor(examples): StreamingBulkLoad calls the bulk insert's Write
+  * fix(analyzers): clear RS1030, RS1032, CS1591 and CS1574 in the core analyzers
+  FT1102 reads a configuration binding declared in another file from
+  syntax (b => b.FromConfiguration() inside .Bind), instead of asking the
+  compilation for a second semantic model. FT1405's one-sentence message
+  drops its trailing period.
+  * docs(core): fix unresolved and missing XML-doc references
+  * docs(python): fix unresolved crefs and document the generated codeVersion parameter
+  * fix(funit): FUnit's own item-test base class doesn't trip FU002
+  * test(core): mark the throwing row reader's token EnumeratorCancellation
+  * feat(metadata-json): record each publish's rung on its publish step
+  A publish step's entry gains publishes: [{staging, item, rung, reason}],
+  in the DAG manifest and the run record that embeds it.
+  * feat(analyzers): follow helper-built item declarations
+  FT1102, FT1414, FT1415, FT1417 and FT1419, and the generated
+  DeclaredCapabilitiesAttribute, now read an anchor chain built by a helper
+  in the same compilation: an expression-bodied method or property, or one
+  whose body is a single return, called at the chain's start, on a type, or
+  as an extension method on the anchor; a helper's parameter is followed
+  back to its caller's argument. Helpers resolve by name in the symbol
+  table, up to eight deep and cycle-safe. Anything more dynamic still falls
+  back to pre-flight or run time.
+  * feat(metadata-mermaid): label each publish edge with its rung
+  The plan and run diagrams, whole and per flow, draw a publish step's edge
+  into its item as -->|in-place|, -->|native| or -->|copy|.
+  * test(extensions): the S3 and Sheets gateway backends declare no default members
+  * test(architecture): test-helper interfaces carry obligations only
+  Scans the test assemblies the architecture suite references, the laws
+  kits among them.
+  * docs: publish rungs are recorded in JSON metadata and drawn in Mermaid
+  * feat(core): harden the state lock: cache saves take a writer slot, a probe refuses stores that ignore conditional writes (FT3040), the lease is a host setting
+  * feat(cli): --lease sets a command's state lock lease
+  * docs(examples): say how SpaceflightsStagingSchema runs without Docker
+  * style(core): format strand D changes with CSharpier
+  * chore(examples): starters and the repo ignore Flowthru's state and its lock files
+  * docs(cli): say what the state lock file is and that it stays
+  * feat(efcore): every EF Core item can be fingerprinted with one shared query
+  * feat(efcore-npgsql): NpgsqlTable() can be fingerprinted
+  * build: default Configuration before dist paths use it
+  A build without -c wrote to dist/<project>/<tfm>/ while -c Debug wrote
+  to dist/<project>/Debug/<tfm>/, so dotnet format loaded a stale
+  CodeFixes DLL. Both now write Debug/.
+  * feat(efcore): EF Core items can be .Transient(); the delete empties the table
+  * test(efcore-npgsql): deletable laws for EF Core and Npgsql tables on PostgreSQL
+  * test(efcore): run the provisioning laws against the EF Core document store
+  On SQLite, and on PostgreSQL with the state table in a schema of its
+  own, where the namespace laws apply.
+  * feat(s3): objects derive a staging object under .staging/ and publish it in place by a server-side copy
+  * test(analyzers): FT1419 reads a state catalog in another project from its attributes
+  * docs(efcore): fingerprints on every EF Core item, transient tables, saves that carry their write mode
+  * docs(adr): EF Core stores delete for .Transient(); a custom save carries its write mode
+  * style(analyzers): format ReadOnlyItemOutputAnalyzer
+  * style(core): format IFormatRowReader
+  * chore(analyzers): register FT3040 in the release tracking table
+  * docs: S3 derived staging, the state lock's conditional-write probe (FT3040), cache-save slot and configurable lease
+  * style(core): csharpier
+  * style(s3): csharpier
+  * style(efcore-bulk): csharpier
+  * style(efcore-npgsql): csharpier
+  * style(efcore): csharpier
+  * feat(core): type a format half's writability with IWritableFormat
+  A binding can be written when its format half is an IWritableFormat and
+  its medium half an IWritableMedium; a store fills both. Json, Text and
+  Binary formats, and the directory store, are writable; staged-write and
+  streaming-sink formats are writable by their interfaces. A catalog item
+  whose binding's halves can't be written is read-only, so hermetic
+  pre-flight refuses a step that writes it (FT3013), as does a directory of
+  a read-only format. DeclaredCapabilitiesAttribute carries Unwritable for
+  the analyzers.
+  * feat(extensions): mark writable formats and stores; GQL mutation binding
+  Csv, Parquet, Xml, Google Sheets and EF Core write; Excel, HTTP and GraphQL
+  queries only read. GqlSingle(...).WithMutation(...) now returns
+  GqlWritableSingleBinding, the only GraphQL binding a step may write.
+  * feat(analyzers): FT1425 reports a step writing an item that can only be read
+  A step output whose binding, in any environment, has a format half that
+  isn't an IWritableFormat, a medium half that isn't an IWritableMedium, or a
+  store that is neither, fails the build. Each Bind is judged with its own
+  file's semantic model and matched to the step outputs at compilation end;
+  helper-built declarations are followed, and a catalog in another project
+  is judged from the generated attribute's Unwritable.
+  * docs: helper-built declarations and typed writability
+  FT1425 page; where the analyzers' reading of a declaration stops, on the
+  diagnostics README and each affected page; FT3013 covers bindings whose
+  halves only read; upgrade-guide entries; a dated amendment to core ADR
+  0020.
+  * style: format ticket 71 strand B files with CSharpier
+  * fix(core): close the pre-merge review's runtime gaps
+  - The staged-leftover sweep removes only staging written before every
+    other live lock holder started, less a lease (now less a lease without
+    a lock), so it never deletes another run's in-flight write.
+    ISupportsStagedLeftoverCleanup.RemoveStagedLeftovers takes the cutoff.
+  - A save renews the writer slot with the lease; AcquireAsync releases
+    what it took when cancelled or failing part-way.
+  - StateLocks.BreakAsync keeps live holders unless forced, and reports
+    them in StateLockStatus.Refused.
+  - Ctrl-C: discards and the check-state save run on their own bounded
+    token, so a cancelled run discards its staging and records its marks.
+  - A slice pattern, flows: label or flow label that matches nothing fails
+    pre-flight with FT3016 (SliceMatchesNothing), suggesting the closest.
+  - A second .Bind(...) throws, as a second .Staged(...) does.
+  - ExecutionOptions' summaries, the issue URL, and --validation-depth in
+    doc comments.
+  * fix(cli): refuse flags and arguments that would change nothing
+  - Each command accepts only its own flags (plus --env and --help); a flag
+    another command takes is a usage error naming the flag and command.
+  - --env with no catalog selecting an environment, and an unknown --flow,
+    are usage errors (exit 2) instead of a no-op or a stack trace.
+  - unlock --apply keeps live holders and says what each is doing, exiting
+    1; --force removes them.
+  - A cached step prints "(cached)".
+  * feat(analyzers): report a declaration that binds twice (FT1426)
+  FT1426 reads the declaration chain, into helpers, the way FT1417 does,
+  and reports a .Bind(...) on a chain already bound. FT3016 (a slice that
+  matches nothing) is registered, and FT1411's description names a
+  neutral tag.
+  * fix(aws-s3): pin a multipart copy to its source and keep its headers
+  Every UploadPartCopy carries CopySourceIfMatch with the source's ETag,
+  so a source replaced part-way fails the copy, and the multipart upload
+  starts with the source's content headers, user metadata and SSE.
+  * fix(xml): forward the staged-leftover cutoff
+  * test(mermaid): declare the item-shape test's items through TestItems
+  * docs(examples): name --validation-depth, not --depth
+  * docs: record the pre-merge sweep's breaking changes and new codes
+  FT1426 and FT3016 pages; the upgrade guide's breaking and changed
+  behaviour; the slicing guide's --flow, --exclude and errors; clean
+  --apply's DROP SCHEMA ... CASCADE and unlock --force in the CLI README;
+  --validation-depth throughout.
+  * refactor(core): name an item's use limits constraints, as the glossary does
+  ItemConstraints already named the concept; the XML docs, the FT1416 title,
+  the analyzers' identifiers and the DeclaredCapabilitiesAttribute property
+  called it a restriction. The attribute's Restrictions property is now
+  Constraints, and the generator writes it under that name.
+  * test(efcore): name the anchor-constraining fixture parameter constrain
+  * docs: call an item's use limits constraints in the glossary and docs
+  * docs(adr): note that the glossary now calls restrictions constraints
+  * build(deps): clear the NU1902/NU1903 vulnerable packages
+  Pin the patched SQLitePCLRaw.bundle_e_sqlite3 (2.1.14),
+  System.Security.Cryptography.Pkcs (9.0.23) and
+  Microsoft.AspNetCore.WebUtilities (9.0.23) over the transitive copies
+  EF Core Sqlite, EFCore.BulkExtensions and StrawberryShake bring, and
+  move Testcontainers to 4.17.0, whose SSH.NET is 2026.0.0. The
+  SpaceflightsEFCore template takes EF Core Sqlite 10.0.16, which carries
+  the patched SQLite itself.
+  * test: build Testcontainers containers with their image
+  Testcontainers 4.17 obsoletes the parameterless builders; pass the
+  image to the constructor instead.
+  * chore(examples): build the staging schema's Postgres with its image
+  Testcontainers 4.17 obsoletes the parameterless PostgreSqlBuilder.
+  * refactor(efcore): read SQLite's busy code only from a SQLite context
+  The document store's retry read SqliteErrorCode by name from any
+  provider's DbException. It now reads it only when the context's provider
+  is SQLite. DbException.ErrorCode can't replace the by-name read:
+  Microsoft.Data.Sqlite leaves it E_FAIL and keeps SQLite's code in its
+  own property. A test holds a write lock from another connection and
+  asserts the save waits it out.
+  * test(core): a project referencing the Flowthru package gets its analyzers
+  Flowthru.Tests held only a csproj. Its one test packs the meta-package
+  and the Flowthru packages it depends on from their build output into a
+  scratch feed, under a version no other build uses, then builds a
+  project outside the repository that references only Flowthru from that
+  feed. A schema that isn't partial fails that build with FT1001, so the
+  analyzers arrive through the packages and not the repository's build
+  files. The Roslyn and test-helper references it never used are gone.
+  * docs(adr): record that checks are tests and why runs continue past a failure
+  The catalog-checks ADR gains a dated amendment: checks are tests kept
+  in the code, run at build and run time and never switched off, after
+  The Pragmatic Programmer (2nd ed.) Topic 25 and Topic 51, Tip 94, and a
+  newly failing check marks an unmarked item as a newly failing test
+  would. The failure-propagation ADR says why StopOnFirstError is off by
+  default.
+  * docs: show the rewrite for a write mode passed beside a bulk save
+  The CS1503 from .WithSave(BulkSave.X(), mode) is a deliberate alpha
+  break with no code fix; the upgrade guide now says so and shows the
+  call before and after.
+  * test(kits): name each laws subject; binding laws build the adapter; stronger medium laws
+  LawsSubjectAttribute names the implementation a laws subclass runs. IBindingLaws
+  builds the adapter, checks the writability markers against StorageTraits.CanWrite
+  and round-trips a writable binding's SampleValues. IStorageMediumLaws adds
+  truncation, empty payload, non-seekable input and missing-read-as-value laws.
+  IFormatSerializerLaws also covers IFormatBase and IFormatRowReader, and
+  IStagedBulkImportBindingLaws covers IStagedWrite.
+  * test(arch): every implementation runs the kits of its surfaces
+  LawsKitCoverageTests pairs each concrete runtime type with the kit surfaces it
+  implements and fails a pair no LawsSubject-marked subclass in the mirror test
+  project covers. The exemption list is empty; a stale entry fails.
+  * test(core): name laws subjects; binding laws sample values
+  * test(funit): run the kits of every FUnit implementation
+  * test(aws.s3): run the kits of every AWS.S3 implementation
+  * test(csv): run the kits of every Csv implementation
+  * test(duckdb): run the kits of every DuckDB implementation
+  * test(efcore.bulk): run the kits of every EFCore.Bulk implementation
+  * test(efcore.npgsql): run the kits of every EFCore.Npgsql implementation
+  * test(efcore): run the kits of every EFCore implementation
+  * test(excel): run the kits of every Excel implementation
+  * test(google.sheets): run the kits of every Google.Sheets implementation
+  * test(gql): run the kits of every GQL implementation
+  * test(http): run the kits of every Http implementation
+  * test(metadata.diagnostics): run the kits of every Metadata.Diagnostics implementation
+  * test(metadata.json): run the kits of every Metadata.Json implementation
+  * test(metadata.mermaid): run the kits of every Metadata.Mermaid implementation
+  * test(parquet): run the kits of every Parquet implementation
+  * test(python): run the kits of every Python implementation
+  * test(xml): run the kits of every Xml implementation
+  * test(misc.dataframes): run the kits of every Misc.DataFrames implementation
+  * docs: every implementation runs its kits, named with LawsSubject
+  ADR 0037 records the gate, the binding laws that build the adapter and the
+  stronger medium laws; ADR 0031's considered option points at it. The extension
+  and test guides say implementations must subclass their kits, and the upgrade
+  guide lists the kit changes.
+  * feat(core): list each catalog item's effective binding, secrets redacted
+  CatalogInspector lists every registered catalog, state catalogs included,
+  with each item's type, effective binding in the selected environment (format,
+  medium, resolved values and the configuration key behind each override,
+  ignored configuration keys), constraints, opt-ins, staging item and doc-comment
+  metadata. Values under secret-like keys, connection strings and URI
+  credentials and queries are redacted in Core, so no consumer prints one.
+  * feat(cli): catalog list shows the catalog; the matrix moves to catalog checks
+  catalog list prints every registered catalog's items with their bindings in
+  the environment and exits 1 when an item can't be bound. The check-timing
+  matrix it used to print is catalog checks. catalog with any other subcommand
+  is a usage error.
+  * docs: catalog list lists the catalog, catalog checks prints the matrix
+  Amend core ADR 0011 with the listing and its redaction rule, point the
+  check-timing references at catalog checks, and record the breaking change in
+  the upgrade guide.
+  * feat(core): record the tables runs create, and clean only what Flowthru owns
+  Provisioning now reports each table it created with the provider's identity
+  for it, and Core records them as table ownership records (recorded metadata
+  version 4, OwnedTables). clean drops owned tables explicitly, then each owned
+  namespace once it is empty, never with what it holds; Flowthru's own state
+  table goes last, and only once its records are settled. A version 3 document
+  migrates by marking created namespaces TablesUnrecorded, so clean still
+  claims the declared items' tables in them.
+  * feat(cli): list each table and schema clean would drop
+  * feat(efcore): own the tables provisioning creates on PostgreSQL and SQLite
+  A PostgreSQL table is identified by its pg_class OID and a SQLite table by
+  the SHA-256 of its definition. DropTable and DropNamespace recheck the
+  identity in the dropping transaction and never cascade: a schema that still
+  holds something is refused.
+  * test(examples): clean drops the tables runs created in SpaceflightsStagingSchema
+  * docs: clean drops the tables Flowthru created, then empty schemas, never CASCADE
+  * test(efcore): read a staging item's invalid mark from InvalidItems, not the whole document
+  * refactor(core)!: pass the run's state down and keep marks in a ledger of their own
+  Replace the ambient check cache, check-run scope, lock session, observation
+  log and staging redirect with one RunState, opened once for a run and for
+  flowthru check, and a StepRun per step. Marks move out of CheckCache into a
+  MarkLedger loaded from recorded metadata alone, so a lost cache manifest no
+  longer loses them. Saves of state documents name their StateWriteLock; the
+  lock's waits run on its clock. A failed Error resource check marks the items
+  written through it. IInvalidItemRecorder is removed. Cleanup, observation and
+  staged-session failures log through ILogger.
+  * feat(generators)!: emit steps that load and save through their run
+  * fix(cli): count a failed resource check in check's exit code, not as 255
+  * refactor(extensions)!: run Python and DuckDB steps against their step run
+  * test: run steps against explicit run state and move lock tests to a fake clock
+  * docs: record explicit run state, the mark ledger and counted resource checks
+  * style: format the run-state changes with CSharpier
+  * feat(core): fail pre-flight on item labels two declarations share
+  Every item property of each registered catalog is read, and a label
+  more than one declaration names is a DuplicateLabel (FT3007) with scope
+  "item", listing each Catalog.Property. An environment catalog counts its
+  selected environment's declarations, and an alias is one declaration.
+  * feat(core)!: run "should exist" by default and make CheckAt.Auto a flag
+  Every item runs "should exist" without declaring it, so an input or a
+  configuration section that is missing fails pre-flight. It resolves only
+  where there is stored data to probe; .WithoutCheckExists() opts out, and
+  an item with no .Bind carries no default. A configuration item whose
+  section is missing now fails its load instead of binding new T(), and
+  configuration items' built-ins run at Hermetic depth.
+  CheckAt.Auto is now 1 << 6 and means the derived timings everywhere,
+  never OnDemand, so Auto | OnDemand adds on-demand. Observations and the
+  read-side built-ins on written items no longer run on demand under Auto.
+  A grouped check meets its group by intersection; when only one side
+  holds Auto and the other names a timing outside it, the declaration
+  throws. CheckTimings.None replaces Auto as the empty set.
+  BREAKING CHANGE: CheckAt.Auto is no longer 0; ResolvedTimings.Unhonored
+  and BuiltinChecks.Possible report CheckTimings.None for nothing.
+  * fix(cli): say to add OnDemand beside Auto when no check runs on demand
+  * feat(analyzers): report a redundant .CheckExists() (FT1427) and a restated Auto set (FT1428)
+  The timing analyzers read CheckAt.Auto as the flag it now is. FT1409
+  also reports a grouped check whose at: and its group's meet only
+  depending on the item's role (one side holds Auto, the other names a
+  timing outside it). FT1427 warns about a .CheckExists() at Auto, which
+  every item runs already. FT1428 suggests CheckAt.Auto for an explicit
+  set on a .ReadOnly() item that spells out what Auto derives there.
+  * feat(analyzers): remove a redundant .CheckExists() and write restated timings as Auto
+  Ft1427RemoveCheckExistsFix removes the call with its line, keeping a
+  comment above it. CheckTimingNarrowFix fixes FT1428 by writing Auto
+  beside the timings it doesn't derive, and the narrowing fixes keep the
+  Auto flag when they rewrite an at:.
+  * test(core): default "should exist", additive Auto, missing configuration and duplicate item labels
+  * test(analyzers): FT1427, FT1428 and FT1409's role-dependent groups, with Auto as a flag
+  * test(cli): ask for on-demand observations with Auto | OnDemand
+  * test(funit): drop restated .CheckExists() and opt the bare item out of the default
+  * test(efcore): drop a .CheckExists() the default runs
+  * refactor(examples): drop the .CheckExists() calls every item now runs by default
+  Applied with dotnet format analyzers --diagnostics FT1427.
+  * fix(examples): ask for Auto plus OnDemand where SpaceflightsFUnit meant both
+  Auto | OnDemand used to mean only OnDemand, so the raw companies group
+  spelled the derived timings out by hand. With Auto a flag, it and the
+  observations and the intermediate row check that should keep running in
+  flowthru check say Auto | OnDemand.
+  * docs(adr): "should exist" is on by default, and CheckAt.Auto is a flag that combines
+  * docs(diagnostics): FT1427, FT1428 and FT3007 pages; FT1409 covers role-dependent groups
+  * docs(examples): examples rely on the default "should exist" and write Auto | OnDemand
+  * docs: the default "should exist", additive Auto and duplicate item labels, with their breaking changes
+  * style: format ticket 74 files with CSharpier
+  * test(core): drive the fake clock through lock releases and contended waits
+  A release or acquire that collides with a renewal pauses on the lock's
+  clock before retrying; on a fake clock that pause never ends unless the
+  test moves time on.
+  * fix(core): a directory save refuses keys its load can't read back
+  A DirectoryStorageAdapter save wrote entries Load never reads: keys in a
+  subdirectory (Load reads the top level only) and names outside the file
+  pattern. Such a save now fails before writing anything, naming the key
+  and why. The save-safety tests that pinned subdirectory writes now pin
+  the refusal.
+  * fix(efcore): the document store refuses bytes it can't keep as text
+  EFCoreDocumentStore keeps a document as UTF-8 text, so a binary payload
+  came back mangled or empty, and a leading byte-order mark was dropped. A
+  write whose bytes aren't valid UTF-8, or contain NUL, now fails before
+  anything is stored, naming the document; text, a byte-order mark
+  included, reads back byte for byte.
+  * test(kits): a medium keeps binary bytes or refuses them as a value
+  IStorageMediumLaws states its payload contract: every writable medium
+  keeps NUL-free UTF-8 text, and may refuse other bytes only as a failed
+  write that leaves what it held. A new law writes every byte value and
+  checks the medium either reads them back exactly or refused them.
+  * docs: directory saves and EF Core documents refuse what they can't keep
+  * feat(core): local bindings name their root
+  A local binding names the directory it sits under, as an S3 binding names
+  its bucket: b.Csv().OnLocal(Roots.Data).At("_01_Raw/companies.csv").
+  The host binds each root (flowthru.BindRoot(root, directory)) and
+  configuration can set or move it under Flowthru:Roots:<Name>. A root a
+  binding names that nothing binds fails pre-flight (FT3019), naming every
+  item on it. AtPath keeps only absolute paths; a relative one fails when the
+  item binds.
+  UseDataRoot, its DataRoot singleton and BindingContext's dataRoot are
+  removed. BindingContext.WithRoot binds a root for a hand-built catalog, and
+  BindingContext.ResolvePath(root, path) resolves a local path from the
+  binding's own root. The local medium's configurable keys are Root and Path.
+  catalog list shows each root's name and resolved directory. The state
+  stores keep their .flowthru/ defaults, now on an internal working-directory
+  root.
+  * feat(analyzers): FT1421 relative AtPath and FT1422 removed data root
+  FT1421 reports .AtPath with a relative path the compiler can read, on a
+  file format or a directory binding. FT1422 reports the removed data root:
+  UseDataRoot(…) on a Flowthru builder and dataRoot: on new BindingContext(…).
+  One code fix rewrites all three onto LocalRoot.Data (OnLocal(…).At(…),
+  BindRoot(LocalRoot.Data, …), .WithRoot(LocalRoot.Data, …)) and adds the
+  using, so dotnet format analyzers --diagnostics FT1421 FT1422 migrates a
+  solution. [JsonItem] generates OnLocal(LocalRoot.Data) for a relative path.
+  * feat(cli): catalog list shows a local binding's root and directory
+  * docs(extensions): bind local examples on a root
+  * feat(core): an override that reaches nothing fails pre-flight (FT3017)
+  Bindings declare the configuration keys they read (IBinding<T>.AcceptedKeys,
+  abstract on Medium, FileFormat and StoreBinding). Pre-flight fails a
+  Flowthru:Catalog section whose label names no item, or a key the item's
+  binding in the selected environment doesn't read. The catalog listing
+  judges ignored keys by the same rule, and the duplicate-label check and
+  this one share one enumeration of the registered catalogs' items.
+  * feat(cli): catalog list marks keys and labels that reach nothing
+  * feat(extensions): stock bindings declare the configuration keys they read
+  * test(kits): IBindingLaws checks every key WithValues reads is accepted
+  * test(core): overrides that reach nothing, and test bindings declare their keys
+  * test(extensions): S3 Path and CSV NullValues overrides, EF Core document binding laws
+  * docs: FT3017, the accepted-keys obligation, and the upgrade notes
+  * fix(core): a binding's root survives a round trip through its values
+  The working-directory root behind the state store defaults has a reserved
+  name, which LocalRoot.Named rejects. Reading a Root value back now accepts
+  it, so WithValues keeps the defaults on their root.
+  * fix(analyzers): FT1421 reads an interpolated path's relative start
+  $"_03_Primary/{name}.parquet" is relative whatever fills the hole, so FT1421
+  reports it and its code fix moves it onto LocalRoot.Data.
+  * fix(cli): catalog list shows a binding's root before its path
+  Root comes first in a local binding's values, so the documented sample
+  matches the output. Tests cover a root configuration moved.
+  * test(core): bind roots in tests, and cover roots end to end
+  Catalogs built in tests bind LocalRoot.Data (TestItems binds it by default).
+  Data-root tests become root tests: two roots resolve apart, configuration
+  moves a root, an unbound root fails pre-flight once with its items, and
+  binding a root twice to different directories throws. The FT1421/FT1422
+  code fixes migrated the remaining declarations.
+  * test(extensions): move relative AtPath declarations onto LocalRoot.Data
+  Applied with dotnet format analyzers --diagnostics FT1421 FT1422.
+  * refactor(examples): local items name their root and hosts bind it
+  dotnet format analyzers --diagnostics FT1421 FT1422 moved every relative
+  AtPath onto LocalRoot.Data and UseDataRoot to BindRoot. The
+  SpaceflightsDistributed host, which has no analyzer reference, and the
+  comments that described the data root were edited by hand.
+  * docs(core): amend ADR 0011 for named roots, and document FT1421, FT1422, FT3019
+  * docs: local bindings name their root in guides, skills and the glossary
+  Adds Root to the examples glossary and the breaking changes to the upgrade
+  guide. Every relative AtPath sample now names LocalRoot.Data, and hosts
+  call BindRoot.
+  * test(extensions): binding values carry the item's root
+  * test(core): name tests for roots, not the data root
+  * style: format the root changes with CSharpier
+  * docs: sync snippets with the formatted examples
+  * feat(core): pre-flight fails a configured root nothing uses (FT3018)
+  FT3017 judges Flowthru:Catalog only. A Flowthru:Roots:<Name> that no
+  BindRoot, item or state store uses moves nothing, so pre-flight reports it
+  with the roots in use and the closest name. A declaration keeps its binding
+  failure, so an item on an unbound root still counts its root as in use.
+  * test(core): a mistyped Flowthru:Roots name fails pre-flight with a suggestion
+  * docs: document FT3018
+  * fix(examples): WideTransformBenchmark's sized shards sit on LocalRoot.Data
+  Their paths are built at run time, so FT1421 couldn't see them and the
+  run failed when the items bound. Program comments that still described
+  relative AtPath values now name the root.
+  * docs: sync snippets with the example comments
+  * docs(examples): FailsToLoad is only for items that opted out of "should exist
+
+### ❤️ Thank You
+
+- Spencer Elkington
+
 ## 0.31.0 (2026-12-12)
 
 ### 🚀 Features

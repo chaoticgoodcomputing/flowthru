@@ -32,7 +32,7 @@
   <!-- Flowthru* packages. The version is the release this example was written
        against, so a copy of the directory restores as it stands. -->
   <PropertyGroup>
-    <FlowthruVersion>0.31.0</FlowthruVersion>
+    <FlowthruVersion>1.0.0</FlowthruVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Flowthru.Cli" Version="$(FlowthruVersion)" />
