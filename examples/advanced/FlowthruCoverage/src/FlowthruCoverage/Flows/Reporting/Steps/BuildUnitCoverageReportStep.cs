@@ -448,7 +448,7 @@ public static class BuildUnitCoverageReportStep
       foreach (var m in list.Take(perLibrary))
         sb.AppendLine($"- `{FileOf(m.Id)}` → **{m.Label}**: {describe(m)}");
       if (list.Count > perLibrary)
-        sb.AppendLine($"- … and {list.Count - perLibrary} more (`_03_Primary/Datasets/method_hit_summary.csv`, library {library.Key}).");
+        sb.AppendLine($"- … and {list.Count - perLibrary} more (`03_Primary/method_hit_summary.csv`, library {library.Key}).");
       sb.AppendLine();
     }
     return sb.ToString().TrimEnd();
@@ -537,7 +537,7 @@ public static class BuildUnitCoverageReportStep
       sb.AppendLine(
         $"An entry's report lists every measured assembly its test process loaded. One it loaded but never ran (no covered line, not its target) says nothing about any test, "
           + $"so it is dropped ({h.Dropped.Where(d => d.Reason == FlattenCoberturaStep.ZeroHitNonTarget).Sum(d => d.Entries)} (entry, assembly) pairs); "
-          + "an entry whose target has no code measures nothing (its empty report is accepted and disclosed in the header). Every drop is a row of `_02_Intermediate/Datasets/dropped_coverage.csv`."
+          + "an entry whose target has no code measures nothing (its empty report is accepted and disclosed in the header). Every drop is a row of `02_Intermediate/dropped_coverage.csv`."
       );
       sb.AppendLine();
       sb.AppendLine("| Assembly | Reason | Entries | Instrumented lines (per report) |");

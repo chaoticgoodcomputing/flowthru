@@ -2,7 +2,7 @@
 // entry's run, when an entry is stale, and how projects, owners and exclusions
 // are derived.
 //
-//   node --test examples/advanced/FlowthruCoverage/scripts/stage-lib.test.mjs
+//   node --test examples/advanced/FlowthruCoverage/src/FlowthruCoverage/scripts/stage-lib.test.mjs
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -211,10 +211,11 @@ test('an entry\'s tests are its test project and the test kits it references; an
     'tests/helpers/Kits/',
     'tests/helpers/Helpers/',
   ]);
-  assert.deepEqual(testDirs({ kind: 'example', csproj: 'examples/starter/Iris/Iris.csproj' }, refsOf), [
+  assert.deepEqual(testDirs({ kind: 'example', csproj: 'examples/starter/Iris/src/Iris/Iris.csproj' }, refsOf), [
     EXAMPLES_TEST_DIR,
-    'examples/starter/Iris/',
+    'examples/starter/Iris/src/Iris/',
     'tests/helpers/Helpers/',
+    'examples/starter/Iris/data/',
   ]);
 });
 

@@ -102,7 +102,7 @@ if (!from) {
   process.exit(2);
 }
 const src = resolve(from);
-const dest = resolve(arg('dest', join(here, '..', 'Data', '_01_Raw', 'Fixtures', 'staged-run')));
+const dest = resolve(arg('dest', join(here, '..', '..', '..', 'data', '01_Raw', 'SampleRun')));
 const read = (f) => readFileSync(join(src, f), 'utf8');
 const columns = (text) => text.slice(0, text.indexOf('\n')).split(',');
 

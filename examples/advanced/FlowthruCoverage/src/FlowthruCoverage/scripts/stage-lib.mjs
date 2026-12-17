@@ -12,7 +12,7 @@ import {
   entryKey,
   newerFailures,
   newestOkResults,
-} from '../../../../scripts/coverage-runner/overlay.mjs';
+} from '../../../../../../scripts/coverage-runner/overlay.mjs';
 
 export { entryKey };
 
@@ -187,7 +187,10 @@ export function testDirs(result, refsOf = () => []) {
     seen.add(csproj);
     for (const ref of refsOf(csproj)) if (!ref.startsWith('src/')) queue.push(ref);
   }
-  return [...new Set([...seen].map(dirOf).filter(Boolean))];
+  const dirs = [...seen].map(dirOf);
+  // An example's data/ is beside the src/ its project is in, and its run reads it.
+  if (result.kind === 'example') dirs.push(result.csproj?.match(/^(examples\/[^/]+\/[^/]+\/)src\//)?.[1].concat('data/'));
+  return [...new Set(dirs.filter(Boolean))];
 }
 
 /** File names that configure the build of every project under their directory. */

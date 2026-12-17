@@ -1,15 +1,15 @@
 {
   "name": "FlowthruCoverage",
-  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "sourceRoot": "examples/advanced/FlowthruCoverage",
+  "sourceRoot": "examples/advanced/FlowthruCoverage/src/FlowthruCoverage",
   "tags": [ "scope:examples", "scope:advanced" ],
   "targets": {
     "stage": {
-      "//": "Stages coverage into Data/_01_Raw/Staged. By default, the overlay of every finished run under dist/coverage/runs: each library test project and example from the newest run in which it passed, judged fresh or stale against a snapshot of the working tree. `-- --run <id|dir>` stages exactly one run instead, and refuses anything but a full run that finished, passed, was not filtered and measured every library test project and example.",
+      "//": "Stages coverage into data/01_Raw/Staged. By default, the overlay of every finished run under dist/coverage/runs: each library test project and example from the newest run in which it passed, judged fresh or stale against a snapshot of the working tree. `-- --run <id|dir>` stages exactly one run instead, and refuses anything but a full run that finished, passed, was not filtered and measured every library test project and example.",
       "executor": "nx:run-commands",
       "options": {
-        "command": "node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs",
+        "command": "node examples/advanced/FlowthruCoverage/src/FlowthruCoverage/scripts/stage-coverage.mjs",
         "forwardAllArgs": true
       }
     },
@@ -18,8 +18,8 @@
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          "node scripts/stage-coverage.mjs",
-          "dotnet run"
+          "node src/FlowthruCoverage/scripts/stage-coverage.mjs",
+          "dotnet run --project src/FlowthruCoverage"
         ],
         "cwd": "examples/advanced/FlowthruCoverage",
         "parallel": false

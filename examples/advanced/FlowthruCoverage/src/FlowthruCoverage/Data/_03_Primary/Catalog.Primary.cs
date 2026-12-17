@@ -26,7 +26,7 @@ public partial class Catalog
           condition: f => f.BranchesValid >= Math.Max(f.UnitBranchesCovered, Math.Max(f.IntegrationBranchesCovered, f.PeerBranchesCovered)),
           label: "covered branches should not exceed the line's branches"
         )
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/line_facts.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/line_facts.csv"))
     );
 
   /// <summary>
@@ -41,21 +41,21 @@ public partial class Catalog
           condition: r => r.DuplicateValues(u => u.Library).MustBe(0),
           label: "each library should have at most one unit entry"
         )
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/unit_reconciliation.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/unit_reconciliation.csv"))
     );
 
   /// <summary>Lines of each library each entry ran, over the library's coverable lines: the heatmap's cells.</summary>
   public IItem<IEnumerable<PackageCoverageRow>> PackageCoverage =>
     Declare(
       Item.Of<IEnumerable<PackageCoverageRow>>("PackageCoverage")
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/package_coverage.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/package_coverage.csv"))
     );
 
   /// <summary>Method coverage nested library → namespace → class → method, counted from <see cref="LineFacts"/>.</summary>
   public IItem<IEnumerable<PackageCoverageReport>> MethodCoverage =>
     Declare(
       Item.Of<IEnumerable<PackageCoverageReport>>("MethodCoverage")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_coverage.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("03_Primary/method_coverage.json"))
     );
 
   /// <summary>One row per method (per overload): the fraction of its lines covered, least covered first.</summary>
@@ -63,7 +63,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodHitSummary")
         .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_hit_summary.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_hit_summary.csv")
         )
     );
 
@@ -72,7 +72,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodNameSummary")
         .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_03_Primary/Datasets/method_name_summary.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_name_summary.csv")
         )
     );
 }

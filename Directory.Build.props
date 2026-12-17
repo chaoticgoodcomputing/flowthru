@@ -15,8 +15,8 @@
     
     <!-- src/ packages land flat in dist/packages/ for NuGet local feed compatibility -->
     <!-- All other packages (examples, tests) are namespaced under their relative path -->
-    <PackageOutputPath Condition="$(ProjectRelativePath.StartsWith('src'))">$(RepoRoot)dist/packages</PackageOutputPath>
-    <PackageOutputPath Condition="!$(ProjectRelativePath.StartsWith('src'))">$(RepoRoot)dist/packages/$(ProjectRelativePath)</PackageOutputPath>
+    <PackageOutputPath Condition="$(ProjectRelativePath.StartsWith('src/'))">$(RepoRoot)dist/packages</PackageOutputPath>
+    <PackageOutputPath Condition="!$(ProjectRelativePath.StartsWith('src/'))">$(RepoRoot)dist/packages/$(ProjectRelativePath)</PackageOutputPath>
   </PropertyGroup>
   <PropertyGroup>
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
@@ -33,12 +33,12 @@
   </PropertyGroup>
   
   <!-- Generate XML documentation for src/ projects (consumed by DocFX) -->
-  <PropertyGroup Condition="$(MSBuildProjectDirectory.Contains('src'))">
+  <PropertyGroup Condition="$(ProjectRelativePath.StartsWith('src/'))">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <!-- Centralized NuGet package configuration for all src/ projects -->
-  <PropertyGroup Condition="$(MSBuildProjectDirectory.Contains('src'))">
+  <PropertyGroup Condition="$(ProjectRelativePath.StartsWith('src/'))">
     <Version>0.31.0</Version>
     <Authors>Spencer Elkington</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
@@ -52,10 +52,10 @@
        One rule covers every shippable package; projects without a colocated
        README (source generators, code-fix projects) simply don't match Exists().
        The per-package README skeleton is enforced by the README conformance test. -->
-  <PropertyGroup Condition="$(MSBuildProjectDirectory.Contains('src')) AND Exists('$(MSBuildProjectDirectory)/README.md')">
+  <PropertyGroup Condition="$(ProjectRelativePath.StartsWith('src/')) AND Exists('$(MSBuildProjectDirectory)/README.md')">
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
-  <ItemGroup Condition="$(MSBuildProjectDirectory.Contains('src')) AND Exists('$(MSBuildProjectDirectory)/README.md')">
+  <ItemGroup Condition="$(ProjectRelativePath.StartsWith('src/')) AND Exists('$(MSBuildProjectDirectory)/README.md')">
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

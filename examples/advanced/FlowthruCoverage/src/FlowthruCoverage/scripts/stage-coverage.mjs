@@ -7,7 +7,7 @@
  * modification time.
  *
  * Usage (from anywhere in the repo):
- *   node examples/advanced/FlowthruCoverage/scripts/stage-coverage.mjs [options]
+ *   node examples/advanced/FlowthruCoverage/src/FlowthruCoverage/scripts/stage-coverage.mjs [options]
  *
  *   (no --run)          the overlay: every finished run under the run root,
  *                       stacked. For each library test project and example,
@@ -23,7 +23,7 @@
  *                       the reasons, and nothing is staged.
  *   --run-root <dir>    where the runs are (default dist/coverage/runs)
  *   --dest <dir>        where to stage (default: the example's
- *                       Data/_01_Raw/Staged). Replaced as a whole; nothing
+ *                       data/01_Raw/Staged). Replaced as a whole; nothing
  *                       outside it is touched.
  *
  * The staged tree. Staging snapshots the working tree (tracked files and
@@ -82,7 +82,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedFiles, objectExists, snapshotTree } from '../../../../scripts/coverage-runner/snapshot.mjs';
+import { changedFiles, objectExists, snapshotTree } from '../../../../../../scripts/coverage-runner/snapshot.mjs';
 import {
   STAGED_SCHEMA,
   attributeNames,
@@ -111,11 +111,12 @@ import {
 } from './stage-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const EXAMPLE_DIR = resolve(HERE, '..');
+const PROJECT_DIR = resolve(HERE, '..');
+const EXAMPLE_DIR = resolve(PROJECT_DIR, '../..');
 const ROOT = resolve(EXAMPLE_DIR, '../../..');
-const DEFAULT_DEST = join(EXAMPLE_DIR, 'Data', '_01_Raw', 'Staged');
+const DEFAULT_DEST = join(EXAMPLE_DIR, 'data', '01_Raw', 'Staged');
 const DEFAULT_RUN_ROOT = join(ROOT, 'dist', 'coverage', 'runs');
-const APPSETTINGS = join(EXAMPLE_DIR, 'appsettings.json');
+const APPSETTINGS = join(PROJECT_DIR, 'appsettings.json');
 
 /** Test projects no coverage run measures, with their reasons, from the example's configuration. */
 function declaredSkips() {

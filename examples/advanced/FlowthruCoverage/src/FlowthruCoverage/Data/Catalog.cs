@@ -10,13 +10,13 @@ namespace FlowthruCoverage.Data;
 public static class Roots
 {
   /// <summary>
-  /// The staged coverage run: <c>Data/_01_Raw/Staged</c>, written by
-  /// <c>scripts/stage-coverage.mjs</c>, or the committed fixture run when the
-  /// example runs under the examples harness.
+  /// The staged coverage run: <c>data/01_Raw/Staged</c>, written by
+  /// <c>scripts/stage-coverage.mjs</c>, or the committed sample run
+  /// (<c>data/01_Raw/SampleRun</c>) when nothing has been staged.
   /// </summary>
   public static readonly LocalRoot Staged = LocalRoot.Named("Staged");
 
-  /// <summary>Checked-in report templates: <c>Data/_01_Raw/Templates</c>.</summary>
+  /// <summary>Checked-in report templates: <c>data/01_Raw</c>.</summary>
   public static readonly LocalRoot Templates = LocalRoot.Named("Templates");
 }
 

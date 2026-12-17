@@ -19,7 +19,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<PivotCoverageRow>>("PivotCoverage")
         .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.csv")
         )
     );
 
@@ -27,7 +27,7 @@ public partial class Catalog
     Declare(
       Item.Of<byte[]>("CoverageHeatmap")
         .Bind(b =>
-          b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/coverage_heatmap.png")
+          b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.png")
         )
     );
 
@@ -42,7 +42,7 @@ public partial class Catalog
         .Bind(b =>
           b.Csv()
             .OnLocal(LocalRoot.Data)
-            .At("_04_Reporting/Datasets/icicle_coverage_provenance.csv")
+            .At("04_Reporting/icicle_coverage_provenance.csv")
         )
     );
 
@@ -57,7 +57,7 @@ public partial class Catalog
         .Bind(b =>
           b.Directory(file => file.Binary())
             .OnLocal(LocalRoot.Data)
-            .At("_04_Reporting/Datasets/icicles_provenance")
+            .At("04_Reporting/icicles_provenance")
             .WithFilePattern("*.svg")
         )
     );
@@ -67,7 +67,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHits")
         .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_hits.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_hits.csv")
         )
     );
 
@@ -76,7 +76,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNames")
         .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/uncovered_method_names.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_names.csv")
         )
     );
 
@@ -90,7 +90,7 @@ public partial class Catalog
     Declare(
       Item.Of<byte[]>("UnitCoverageReport")
         .Bind(b =>
-          b.Binary().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/unit_coverage_report.md")
+          b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/unit_coverage_report.md")
         )
     );
 
@@ -105,14 +105,14 @@ public partial class Catalog
       Item.Of<ReportHeader>("ReportHeader")
         .Observe(metric: h => h.ContractVerdict, label: "contract verdict")
         .Observe(metric: h => h.Warnings.Count, label: "warnings")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/report_header.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("04_Reporting/report_header.json"))
     );
 
   /// <summary>The header's banner lines and warnings, for the charts.</summary>
   public IItem<ReportBanner> ReportBanner =>
     Declare(
       Item.Of<ReportBanner>("ReportBanner")
-        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/report_banner.json"))
+        .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("04_Reporting/report_banner.json"))
     );
 
   /// <summary>
@@ -146,7 +146,7 @@ public partial class Catalog
             ) is { Length: > 0 } m ? m : "none",
           label: "manifest mismatches"
         )
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_04_Reporting/Datasets/library_coverage.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/library_coverage.csv"))
     );
 
 #if FUNIT_ENABLED
