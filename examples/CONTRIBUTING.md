@@ -43,6 +43,7 @@ Spaceflights/
 - **`starter/Minimal` has no layers.** It has the same `src/` and `data/`, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `data/`, so it stays the smallest project that works.
 - **FUnit fixtures stay beside the C#**, in `src/<Name>/Catalogs/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
 - **An example is sealed.** Its directory, copied into an empty repository, runs with the command above. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each new example to it.
+- **No data file in a starter is named after it.** `dotnet new` also replaces the starter's name in lowercase inside files, but doesn't rename such a file, so the Catalog Item's path would stop matching it. That's why `Iris` reads `flowers.json`. `Starter_ScaffoldedUnderAnotherName_Runs` (Flowthru.Tests.Packaging) checks this.
 - **The example directory's name never changes**, because people link to it.
 
 **Scripts an example ships** go in its project, in `src/<Name>/scripts/`.

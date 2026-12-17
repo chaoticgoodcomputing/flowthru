@@ -310,7 +310,7 @@ Catalog Developers have a parallel experience. They write:
 ```csharp
 public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
   Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("01_Raw/iris.json")));
+    .Bind(b => b.Json().OnLocal(LocalRoot.Data).At("01_Raw/flowers.json")));
 ```
 
 `Declare` returns an `IItem<IEnumerable<IrisRawSchema>>` whose `Load()` and `Save(…)` are `FlowIO`-typed. But the catalog developer never calls those methods — they hand the `IItem<…>` to a step's `AddStep` call, and the framework calls `Load`/`Save` from inside the generated `loadInputs` / `saveOutputs` closures. From the catalog developer's perspective, an `IItem<T>` is a typed handle to a place data lives. The fact that it's also a Kleisli arrow into the runtime is a framework concern.

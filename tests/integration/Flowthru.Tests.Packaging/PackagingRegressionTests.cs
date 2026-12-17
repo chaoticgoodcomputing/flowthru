@@ -146,6 +146,47 @@ public class PackagingRegressionTests
   }
 
   /// <summary>
+  /// <c>dotnet new</c> under another name gives a project that runs. The
+  /// template engine replaces the starter's name inside files in lowercase
+  /// too, but renames only files that match its case. So a path that contains
+  /// the lowercase name (<c>01_Raw/iris.json</c> in Iris) stops matching its
+  /// file, which a run under the starter's own name never shows.
+  /// </summary>
+  [TestCase("Iris")]
+  [TestCase("IrisFUnit")]
+  [TestCase("IrisPython")]
+  [TestCase("Minimal")]
+  [TestCase("SimpleEffectsExample")]
+  [TestCase("Spaceflights")]
+  [TestCase("SpaceflightsDuckDB")]
+  [TestCase("SpaceflightsEFCore")]
+  [TestCase("SpaceflightsFUnit")]
+  [TestCase("SpaceflightsPython")]
+  public async Task Starter_ScaffoldedUnderAnotherName_Runs(string starter)
+  {
+    using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
+    sandbox.WriteNuGetConfig();
+    var version = sandbox.ResolveFlowthruVersionFromFeed();
+    var package = Path.Combine(_localFeed, $"Flowthru.{version}.nupkg");
+
+    await Succeeds($"new install \"{package}\"");
+    await Succeeds($"new Flowthru.{starter} -n Renamed");
+    await Succeeds("run --project src/Renamed", "Renamed");
+
+    async Task Succeeds(string args, string directory = "")
+    {
+      var result = await sandbox.RunDotnetAsync(args, directory);
+      Assert.That(
+        result.ExitCode,
+        Is.EqualTo(0),
+        $"`dotnet {args}` for the {starter} starter failed.\n"
+          + $"Sandbox preserved at: {sandbox.Dir}\n\n"
+          + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
+      );
+    }
+  }
+
+  /// <summary>
   /// The template package ships each starter's committable files and nothing a
   /// run generated. The skill files injected at pack time are the one addition.
   /// </summary>
@@ -364,8 +405,8 @@ public class PackagingRegressionTests
       await p.WaitForExitAsync();
 
       var result = new DotnetResult(p.ExitCode, stdOut.ToString(), stdErr.ToString());
-      if (result.ExitCode == 0)
-        _success = true;
+      // The last command decides: a test can run several.
+      _success = result.ExitCode == 0;
       return result;
     }
 

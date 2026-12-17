@@ -84,13 +84,13 @@ public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
     Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/iris.csv")));
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/flowers.csv")));
 }
 ```
 
 1. The **schema** is a list (`IEnumerable`) of `IrisRawSchema` entries.
 2. The **name** is `IrisRaw`. You'd be able to reference this catalog item in your flows with `catalog.IrisRaw`.
-3. The **binding** is CSV, and the data will be stored in the example's `data` directory at `data/01_Raw/iris.csv`. The item names its root, `LocalRoot.Data`, and the path is under it; `Program.cs` binds that root to the `data` directory with `BindRoot(…)`.
+3. The **binding** is CSV, and the data will be stored in the example's `data` directory at `data/01_Raw/flowers.csv`. The item names its root, `LocalRoot.Data`, and the path is under it; `Program.cs` binds that root to the `data` directory with `BindRoot(…)`.
 
 In this example:
 

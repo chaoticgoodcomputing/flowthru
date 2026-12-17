@@ -6,7 +6,7 @@
   "tags": [ "type:test", "scope:packaging" ],
   "targets": {
     "test": {
-      "//": "Packaged-consumer regression suite. Shells out to `dotnet build` against a hermetic temp project that restores from the local dist/packages feed. dependsOn names every package the sandboxes restore, because this project references none of them and '^pack' would pack nothing. Also copies an example out of the repo and runs it (Example_CopiedOutOfTheRepo_Runs). [Category(\"Integration\")] tags push the actual run cost to the test:integration lane so the fast `nx test` loop stays fast.",
+      "//": "Packaged-consumer regression suite. Shells out to `dotnet build` against a hermetic temp project that restores from the local dist/packages feed. dependsOn names every package the sandboxes restore, because this project references none of them and '^pack' would pack nothing. Also copies an example out of the repo and runs it (Example_CopiedOutOfTheRepo_Runs). Also scaffolds each starter with dotnet new and runs it (Starter_ScaffoldedUnderAnotherName_Runs). [Category(\"Integration\")] tags push the actual run cost to the test:integration lane so the fast `nx test` loop stays fast.",
       "dependsOn": [
         "build",
         {
