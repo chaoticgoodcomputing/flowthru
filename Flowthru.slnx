@@ -68,7 +68,7 @@
   <Project Path="examples/advanced/SpaceflightsDistributed/src/SpaceflightsDistributed.Reporting/SpaceflightsDistributed.Reporting.csproj" />
   <Project Path="examples/advanced/SpaceflightsDistributed/src/SpaceflightsDistributed/SpaceflightsDistributed.csproj" />
   <Project Path="examples/advanced/SpaceflightsEnhanced/SpaceflightsEnhanced.csproj" />
-  <Project Path="examples/advanced/SpaceflightsGQL/SpaceflightsGQL.csproj" />
+  <Project Path="examples/advanced/SpaceflightsGQL/src/SpaceflightsGQL/SpaceflightsGQL.csproj" />
   <Project Path="examples/advanced/SpaceflightsHybridCatalog/SpaceflightsHybridCatalog.csproj" />
   <Project Path="examples/advanced/SpaceflightsPythonEFCore/SpaceflightsPythonEFCore.csproj" />
   <Project Path="examples/advanced/SpaceflightsStagingSchema/SpaceflightsStagingSchema.csproj" />

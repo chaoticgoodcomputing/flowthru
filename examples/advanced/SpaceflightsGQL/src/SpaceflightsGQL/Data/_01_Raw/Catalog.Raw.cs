@@ -16,7 +16,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<CompanySchema>>("SeedCompanies")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
   /// <summary>
@@ -26,7 +26,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ReviewSchema>>("SeedReviews")
         .CheckConformsToSchema()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
   /// <summary>
@@ -36,9 +36,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ShuttleSchema>>("SeedShuttles")
         .CheckConformsToSchema()
-        .Bind(b =>
-          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
-        )
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
 
   /// <summary>

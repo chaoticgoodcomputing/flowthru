@@ -1,0 +1,45 @@
+<!--
+  Directory.Packages.props — Central Package Management for this example.
+
+  The csproj uses <PackageReference Include="X" /> (no Version) and resolves
+  against the PackageVersion entries below, so a copy of this directory
+  restores as it stands.
+
+  In the Flowthru repository, this file is shadowed by the repo-root
+  Directory.Packages.props (Directory.Build.props sets
+  DirectoryPackagesPropsPath to it), which declares the same versions.
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="HotChocolate.AspNetCore" Version="15.1.14" />
+    <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.5" />
+    <PackageVersion Include="Plotly.NET" Version="5.1.0" />
+    <PackageVersion Include="Plotly.NET.CSharp" Version="0.13.0" />
+    <PackageVersion Include="Plotly.NET.ImageExport" Version="6.1.0" />
+    <PackageVersion Include="StrawberryShake.Server" Version="15.1.14" />
+  </ItemGroup>
+
+  <!-- Flowthru* packages. The version is the release this example was written
+       against. -->
+  <PropertyGroup>
+    <FlowthruVersion>0.31.0</FlowthruVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Flowthru.Cli" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Core" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Csv" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Excel" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.GQL" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Json" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Mermaid" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Parquet" Version="$(FlowthruVersion)" />
+  </ItemGroup>
+
+</Project>

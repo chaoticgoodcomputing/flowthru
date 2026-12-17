@@ -81,6 +81,9 @@ public class Program
     HttpMessageHandler? gqlHandler
   )
   {
+    // Everything the pipeline reads or writes is in data/, beside src/.
+    var dataPath = System.IO.Path.Combine(basePath, "data");
+
     services
       .AddSpaceflightsClient()
       .ConfigureHttpClient(
@@ -95,7 +98,7 @@ public class Program
       );
 
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(System.IO.Path.Combine(basePath, "src", "SpaceflightsGQL"))
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
       .Build();
@@ -109,8 +112,16 @@ public class Program
       // factories no longer take a second FlowConfig parameter
       // (Phase 5/8 of the smart-caching RFC).
       flowthru.UseConfiguration(configuration);
-      // The catalog's items are on LocalRoot.Data, under this directory.
-      flowthru.BindRoot(LocalRoot.Data, System.IO.Path.Combine(basePath, "Data"));
+      // The Catalog's items are on LocalRoot.Data, so their .At(…) paths are
+      // under this directory.
+      flowthru.BindRoot(LocalRoot.Data, dataPath);
+      // Flowthru's own state goes there too, not in the working directory.
+      flowthru.UseCacheStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json")
+      );
+      flowthru.UseRecordedMetadataStorage(item =>
+        item.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json")
+      );
       flowthru.RegisterCatalog(_ => new Catalog());
 
       // Pre-flight inspector for the StrawberryShake client. The probe here is a
@@ -122,7 +133,7 @@ public class Program
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = System.IO.Path.Combine(basePath, "Metadata");
+        var metadataPath = System.IO.Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath));
         meta.AddMermaidMetadata(opt =>
           opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
