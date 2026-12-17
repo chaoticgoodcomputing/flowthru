@@ -64,6 +64,8 @@
         the same relative paths. Two examples shipping
         `Flows/DataScience/Steps/train_model.py` with different content
         means last-writer-wins corrupts the test shards.
+        PublishPythonSteps puts them back for the project being
+        published.
 
       `None` rather than `Content` is also intentional: Content
       items get implicitly packaged into NuGet, which is wrong for
@@ -71,7 +73,7 @@
       ship .py files via NuGet can override locally.
     -->
     <None Include="**\*.py"
-          Exclude="bin\**;obj\**;_generated\**;build\**"
+          Exclude="bin\**;obj\**;_generated\**;build\**;**\.venv\**"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="Never"
           Visible="false" />
@@ -149,6 +151,29 @@
           Visible="false"
           Link="flowthru\config.py" />
   </ItemGroup>
+
+  <!--
+    Publish the .py files a build puts in the output directory, including the
+    steps of referenced libraries, which CopyToPublishDirectory="Never" (above)
+    leaves out.
+
+    A project that only aggregates Python projects sets
+    FlowthruPublishPythonSteps=false, so their same-named steps don't overwrite
+    each other in its publish directory.
+  -->
+  <Target Name="PublishPythonSteps"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="GetCopyToOutputDirectoryItems"
+          Condition="'$(FlowthruPublishPythonSteps)' != 'false'">
+    <ItemGroup>
+      <_FlowthruPublishedPython Include="@(AllItemsFullPathWithTargetPath)"
+                                Exclude="@(ResolvedFileToPublish->'%(FullPath)')"
+                                Condition="'%(Extension)' == '.py'" />
+      <ResolvedFileToPublish Include="@(_FlowthruPublishedPython)"
+                             RelativePath="%(_FlowthruPublishedPython.TargetPath)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <!--
     Build-time Python environment validation.

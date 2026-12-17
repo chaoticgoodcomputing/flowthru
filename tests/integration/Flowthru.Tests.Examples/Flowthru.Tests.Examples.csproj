@@ -5,6 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- Examples have steps at the same relative paths, which would overwrite
+         each other in the one publish directory. Each example's own output
+         directory has its steps. -->
+    <FlowthruPublishPythonSteps>false</FlowthruPublishPythonSteps>
   </PropertyGroup>
 
   <ItemGroup>

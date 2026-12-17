@@ -126,13 +126,7 @@ public class PackagingRegressionTests
   {
     using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
     sandbox.WriteNuGetConfig();
-    var copy = Path.GetFileName(example);
-    foreach (var file in CommittableFiles(example))
-    {
-      var target = Path.Combine(sandbox.Dir, copy, Path.GetRelativePath(example, file));
-      Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-      File.Copy(Path.Combine(_workspaceRoot, file), target);
-    }
+    var copy = CopyExample(example, sandbox);
 
     var result = await sandbox.RunDotnetAsync($"run --project src/{copy}", copy);
 
@@ -187,6 +181,37 @@ public class PackagingRegressionTests
   }
 
   /// <summary>
+  /// <c>dotnet publish</c> output has the Python steps, so it runs after their
+  /// source is gone.
+  /// </summary>
+  [Test]
+  public async Task PythonExample_Published_RunsWithoutTheStepSource()
+  {
+    using var sandbox = new ConsumerSandbox(TestContext.CurrentContext.Test);
+    sandbox.WriteNuGetConfig();
+    var copy = CopyExample("examples/starter/SpaceflightsPython", sandbox);
+    var app = Path.Combine(sandbox.Dir, "app");
+
+    var publish = await sandbox.RunDotnetAsync($"publish src/{copy} -c Release -o \"{app}\"", copy);
+    Assert.That(publish.ExitCode, Is.EqualTo(0), publish.StdOut + publish.StdErr);
+    foreach (var source in new[] { "Flows", "bin", "obj" })
+      Directory.Delete(Path.Combine(sandbox.Dir, copy, "src", copy, source), recursive: true);
+
+    // data/ stays where the example's catalog looks for it: the working directory.
+    var result = await sandbox.RunDotnetAsync(
+      $"\"{Path.Combine(app, "SpaceflightsPython.dll")}\"",
+      copy
+    );
+
+    Assert.That(
+      result.ExitCode,
+      Is.EqualTo(0),
+      $"The published app failed.\nSandbox preserved at: {sandbox.Dir}\n\n"
+        + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
+    );
+  }
+
+  /// <summary>
   /// The template package ships each starter's committable files and nothing a
   /// run generated. The skill files injected at pack time are the one addition.
   /// </summary>
@@ -220,6 +245,19 @@ public class PackagingRegressionTests
       Assert.That(packed.Except(expected), Is.Empty, $"generated files in {nupkg}");
       Assert.That(expected.Except(packed), Is.Empty, $"committed files missing from {nupkg}");
     });
+  }
+
+  /// <summary>Copies an example's committable files into the sandbox; returns the copy's directory name.</summary>
+  private static string CopyExample(string example, ConsumerSandbox sandbox)
+  {
+    var copy = Path.GetFileName(example);
+    foreach (var file in CommittableFiles(example))
+    {
+      var target = Path.Combine(sandbox.Dir, copy, Path.GetRelativePath(example, file));
+      Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+      File.Copy(Path.Combine(_workspaceRoot, file), target);
+    }
+    return copy;
   }
 
   /// <summary>The files git tracks or would track under <paramref name="directory"/>, so no run output is copied.</summary>
