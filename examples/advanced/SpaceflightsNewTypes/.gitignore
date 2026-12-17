@@ -1,19 +1,10 @@
-# Generated metadata
-Metadata/
+# Broadly exclude the `/data` directory to avoid committing outputs.
+/data/**
 
-# Ignore all generated data artifacts
-Data/**
+# Keep empty directories to preserve intended data layer structure
+!/data/**/.gitkeep
 
-# Un-ignore layer directories and their Schemas subdirectories so git can traverse them
-!Data/*/
-!Data/*/Schemas/
-!Data/_01_Raw/Datasets/
+# Keep raw data necessary for the pipeline to run
+!/data/01_Raw/**
 
-# Allow raw input dataset files
-!Data/_01_Raw/Datasets/*
-
-# Allow all schema and catalog .cs files
-!Data/**/*.cs
-
-# Un-ignore all .gitkeep files anywhere
-!**/.gitkeep
+!/data/**/
