@@ -122,24 +122,24 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 MnistDistributed/
-├── Program.cs  # entry point
-├── Data/
-│   ├── _05_ModelInput/
-│   │   └── Schemas/
-│   │       └── TrainingConfigSchema.cs
-│   └── _06_Models/
-│       └── Datasets/
-│           ├── model.pkl
-│           └── verification.pkl
-└── Flows/
-    └── Train/
-        └── Steps/
-            ├── __init__.py
-            ├── train_ddp.py
-            ├── verify_model.py
-            └── __pycache__/
-                ├── __init__.cpython-310.pyc
-                ├── train_ddp.cpython-310.pyc
-                └── verify_model.cpython-310.pyc
+├── data/
+│   ├── 05_ModelInput/
+│   └── 06_Models/
+│       ├── model.pkl
+│       └── verification.pkl
+└── src/
+    └── MnistDistributed/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _05_ModelInput/
+        │   │   └── Schemas/
+        │   │       └── TrainingConfigSchema.cs
+        │   └── _06_Models/
+        └── Flows/
+            └── Train/
+                └── Steps/
+                    ├── __init__.py
+                    ├── train_ddp.py
+                    └── verify_model.py
 ```
 <!-- flowthru:filetree:end -->

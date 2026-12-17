@@ -28,7 +28,7 @@ Bring the `System.Xml.Serialization` mental model: annotate the document type wi
 ```csharp
 public IItem<CoberturaReport> CoverageReport =>
   Declare(Item.Of<CoberturaReport>("CoverageReport")
-    .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("_01_Raw/coverage.xml")));
+    .Bind(b => b.Xml().OnLocal(LocalRoot.Data).At("01_Raw/coverage.xml")));
 ```
 
 The path is under the root the item names, which the host binds (`BindRoot(LocalRoot.Data, …)`).
@@ -43,23 +43,28 @@ public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
       .ReadOnly()
       .Check(
         condition: d => d.Values.All(r => r.Sources.Count == 1),
-        label: "[paths] each report should name one source directory", at: Contract
+        label: "[paths] each report should name one source directory",
+        at: Contract
       )
       .Check(
         condition: d => d.Values.All(r => r.LinesValid > 0),
-        label: "[collection] each report should have instrumented lines", at: Contract
+        label: "[collection] each report should have instrumented lines",
+        at: Contract
       )
       .Check(
         condition: d => !Filenames(d).Any(IsUrl),
-        label: "[paths] class filenames should not be urls", at: Contract
+        label: "[paths] class filenames should not be urls",
+        at: Contract
       )
       .Check(
         condition: d => Filenames(d).All(f => IsUrl(f) || IsRelative(f)),
-        label: "[paths] class filenames should be relative to their report's source", at: Contract
+        label: "[paths] class filenames should be relative to their report's source",
+        at: Contract
       )
       .Check(
         condition: d => d.Values.All(TotalsCountUniqueLines),
-        label: "[xml-reconciles] each report's totals should count its own unique lines", at: Contract
+        label: "[xml-reconciles] each report's totals should count its own unique lines",
+        at: Contract
       )
       .Observe(metric: d => d.Count, label: "reports")
       .Bind(b =>
@@ -70,7 +75,7 @@ public IItem<DirectoryOf<CoberturaReport>> CoverageXmlFiles =>
       )
   );
 ```
-_(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`FlowthruCoverage/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/FlowthruCoverage/src/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-xml:end -->
 
 ## Notes

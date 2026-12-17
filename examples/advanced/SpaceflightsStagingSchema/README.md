@@ -81,11 +81,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres serviceNode
 
     subgraph DataScience_ds["DataScience"]
         BuildModelInputTable["BuildModelInputTable"]
@@ -100,17 +100,17 @@ flowchart TB
     LandingCompanies --> ConformCompanies
     ConformCompanies --> ProductionCompanies_Staging
     ProductionCompanies_Staging --> Publish_ProductionCompanies
-    Publish_ProductionCompanies --> ProductionCompanies
+    Publish_ProductionCompanies -->|native| ProductionCompanies
     LandingShuttles --> ConformShuttles
     ProductionCompanies --> ConformShuttles
     ConformShuttles --> ProductionShuttles_Staging
     ProductionShuttles_Staging --> Publish_ProductionShuttles
-    Publish_ProductionShuttles --> ProductionShuttles
+    Publish_ProductionShuttles -->|native| ProductionShuttles
     LandingReviews --> ConformReviews
     ProductionShuttles --> ConformReviews
     ConformReviews --> ProductionReviews_Staging
     ProductionReviews_Staging --> Publish_ProductionReviews
-    Publish_ProductionReviews --> ProductionReviews
+    Publish_ProductionReviews -->|native| ProductionReviews
     ProductionShuttles --> BuildModelInputTable
     ProductionCompanies --> BuildModelInputTable
     ProductionReviews --> BuildModelInputTable
@@ -143,11 +143,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres serviceNode
 
     subgraph Conform_ds["Conform"]
         ConformCompanies["ConformCompanies"]
@@ -202,11 +202,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres serviceNode
 
     subgraph Reporting_ds["Reporting"]
         GenerateConfusionMatrixChart["GenerateConfusionMatrixChart"]
@@ -260,11 +260,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
+        svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres["db:tcp://localhost:5432/spaceflights<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___localhost_5432_spaceflights serviceNode
+    class svc_efcore_Npgsql_EntityFrameworkCore_PostgreSQL_tcp___127_0_0_1_55439_postgres serviceNode
 
     %% Edges
     ProductionShuttles --> ComparePassengerCapacity
@@ -285,55 +285,58 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsStagingSchema/
-├── Program.cs  # entry point
-├── Data/
-│   ├── LandingCatalog.cs
-│   ├── LandingDbContext.cs
-│   ├── ProductionCatalog.cs
-│   ├── ProductionDbContext.cs
-│   ├── RawCatalog.cs
-│   ├── StagingDbContext.cs
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   ├── companies.csv
-│   │   │   ├── NOTICE
-│   │   │   ├── reviews.csv
-│   │   │   └── shuttles.xlsx
-│   │   └── Schemas/
-│   │       ├── CompanySchema.cs
-│   │       ├── ReviewSchema.cs
-│   │       └── ShuttleSchema.cs
+├── data/
+│   ├── 01_Raw/
+│   │   ├── companies.csv
+│   │   ├── NOTICE
+│   │   ├── reviews.csv
+│   │   └── shuttles.xlsx
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   └── shuttle_capacity_report.json
-│       └── Schemas/
-│           └── ShuttleCapacityReport.cs
-├── Flows/
-│   ├── Conform/
-│   │   └── Steps/
-│   │       ├── ConformCompaniesStep.cs
-│   │       ├── ConformReviewsStep.cs
-│   │       └── ConformShuttlesStep.cs
-│   ├── DataProcessing/
-│   │   ├── SeedingOptions.cs
-│   │   ├── SyntheticDataSeeder.cs
-│   │   └── Steps/
-│   │       ├── PreprocessCompaniesStep.cs
-│   │       ├── PreprocessReviewsStep.cs
-│   │       └── PreprocessShuttlesStep.cs
-│   ├── DataScience/
-│   │   └── Steps/
-│   │       ├── BuildModelInputTableStep.cs
-│   │       ├── EvaluateModelStep.cs
-│   │       ├── SplitDataStep.cs
-│   │       └── TrainModelStep.cs
-│   └── Reporting/
-│       └── Steps/
-│           ├── ComparePassengerCapacityStep.cs
-│           ├── CreateConfusionMatrixStep.cs
-│           └── GeneratePassengerCapacityChartStep.cs
-└── Tests/
-    └── StagingSchemaTests.cs
+│   └── 08_Reporting/
+│       └── shuttle_capacity_report.json
+└── src/
+    └── SpaceflightsStagingSchema/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── LandingCatalog.cs
+        │   ├── LandingDbContext.cs
+        │   ├── ProductionCatalog.cs
+        │   ├── ProductionDbContext.cs
+        │   ├── RawCatalog.cs
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        │       └── Schemas/
+        │           └── ShuttleCapacityReport.cs
+        ├── Flows/
+        │   ├── Conform/
+        │   │   └── Steps/
+        │   │       ├── ConformCompaniesStep.cs
+        │   │       ├── ConformReviewsStep.cs
+        │   │       └── ConformShuttlesStep.cs
+        │   ├── DataProcessing/
+        │   │   ├── SeedingOptions.cs
+        │   │   ├── SyntheticDataSeeder.cs
+        │   │   └── Steps/
+        │   │       ├── PreprocessCompaniesStep.cs
+        │   │       ├── PreprocessReviewsStep.cs
+        │   │       └── PreprocessShuttlesStep.cs
+        │   ├── DataScience/
+        │   │   └── Steps/
+        │   │       ├── BuildModelInputTableStep.cs
+        │   │       ├── EvaluateModelStep.cs
+        │   │       ├── SplitDataStep.cs
+        │   │       └── TrainModelStep.cs
+        │   └── Reporting/
+        │       └── Steps/
+        │           ├── ComparePassengerCapacityStep.cs
+        │           ├── CreateConfusionMatrixStep.cs
+        │           └── GeneratePassengerCapacityChartStep.cs
+        └── Tests/
+            └── StagingSchemaTests.cs
 ```
 <!-- flowthru:filetree:end -->

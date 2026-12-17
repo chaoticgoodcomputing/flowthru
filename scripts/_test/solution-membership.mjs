@@ -28,9 +28,9 @@ const EXAMPLES_DIR = join(ROOT, 'examples');
 // Flowthru.slnx instead of adding it here.
 const KNOWN_NOT_IN_SOLUTION = new Set([
   // Heavy ML/ONNX dependency footprint; excluded from the solution build.
-  'examples/advanced/MnistDistributed/MnistDistributed.csproj',
+  'examples/advanced/MnistDistributed/src/MnistDistributed/MnistDistributed.csproj',
   // WIP example, intentionally outside the solution.
-  'examples/advanced/SpaceflightsNewTypes/SpaceflightsNewTypes.csproj',
+  'examples/advanced/SpaceflightsNewTypes/src/SpaceflightsNewTypes/SpaceflightsNewTypes.csproj',
 ]);
 
 // Parse <Project Path="...csproj" /> entries from the solution.

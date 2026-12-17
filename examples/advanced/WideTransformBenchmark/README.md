@@ -139,29 +139,41 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 WideTransformBenchmark/
-├── Program.cs  # entry point
-├── Benchmark/
-│   ├── BenchmarkRunner.cs
-│   └── ReadingsGenerator.cs
-├── Data/
-│   ├── SizedBenchmarkCatalog.cs
-│   ├── _01_Raw/
-│   │   ├── Schemas/
-│   │   │   ├── BenchmarkMeasurement.cs
-│   │   │   └── RawReadingRow.cs
-│   │   └── Templates/
-│   │       └── benchmark_report.md
+├── data/
+│   ├── 01_Raw/
+│   │   ├── benchmark_measurements.csv
+│   │   ├── benchmark_report.md
+│   │   ├── readings_10000.parquet
+│   │   ├── readings_160000.parquet
+│   │   └── readings_40000.parquet
 │   ├── ...
-│   └── _04_Reporting/
-│       └── (benchmark_report.md, benchmark_summary.csv — generated)
-└── Flows/
-    ├── Analyze/
-    │   └── Steps/
-    │       ├── BuildComparisonStep.cs
-    │       └── RenderBenchmarkReportStep.cs
-    ├── EagerOptimize/
-    │   └── Steps/
-    │       └── OptimizeReadingsEagerStep.cs
-    └── EngineOptimize/
+│   └── 04_Reporting/
+│       ├── benchmark_report.md
+│       └── benchmark_summary.csv
+└── src/
+    └── WideTransformBenchmark/
+        ├── Program.cs  # entry point
+        ├── Benchmark/
+        │   ├── BenchmarkRunner.cs
+        │   └── ReadingsGenerator.cs
+        ├── Data/
+        │   ├── SizedBenchmarkCatalog.cs
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── BenchmarkMeasurement.cs
+        │   │       └── RawReadingRow.cs
+        │   ├── ...
+        │   └── _04_Reporting/
+        │       └── Schemas/
+        │           └── BenchmarkComparison.cs
+        └── Flows/
+            ├── Analyze/
+            │   └── Steps/
+            │       ├── BuildComparisonStep.cs
+            │       └── RenderBenchmarkReportStep.cs
+            ├── EagerOptimize/
+            │   └── Steps/
+            │       └── OptimizeReadingsEagerStep.cs
+            └── EngineOptimize/
 ```
 <!-- flowthru:filetree:end -->

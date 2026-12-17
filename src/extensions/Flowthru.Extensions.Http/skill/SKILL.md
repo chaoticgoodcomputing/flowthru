@@ -31,12 +31,12 @@ flowthru.UseHttp(http =>
 {
   http.Cache = new Flowthru.Data.Storage.Http.HttpCacheOptions
   {
-    Directory = Path.Combine(basePath, ".http-cache"),
+    Directory = Path.Combine(dataPath, ".http-cache"),
     MaxAge = TimeSpan.FromHours(24),
   };
 });
 ```
-_(source: [`RetailDataSplitFlow/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/Program.cs))_
+_(source: [`RetailDataSplitFlow/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/src/RetailDataSplitFlow/Program.cs))_
 <!-- flowthru:snippet:docs:register-http:end -->
 
 An Item bound to HTTP without `UseHttp()` fails pre-flight naming it.
@@ -64,7 +64,7 @@ public IItem<IEnumerable<RetailTransactionSchema>> RetailTransactionsRaw =>
       )
   );
 ```
-_(source: [`RetailDataSplitFlow/CoreCatalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/Data/_01_Raw/CoreCatalog.Raw.cs))_
+_(source: [`RetailDataSplitFlow/CoreCatalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/RetailDataSplitFlow/src/RetailDataSplitFlow/Data/_01_Raw/CoreCatalog.Raw.cs))_
 <!-- flowthru:snippet:docs:item-http:end -->
 
 ## Notes

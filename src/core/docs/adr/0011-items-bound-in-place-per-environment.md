@@ -10,7 +10,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Catalog/LocalRoot.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/ConfigurationOverridePreFlight.cs
   - /src/core/Flowthru.Core/Validation/PreFlight/EnvironmentInvariantPreFlight.cs
-  - /examples/advanced/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
+  - /examples/advanced/SpaceflightsHybridCatalog/src/SpaceflightsHybridCatalog/Data/_02_Intermediate/Catalog.Intermediate.cs
 ---
 
 # Catalog items are bound in place, per environment, through inspectable binding descriptions

@@ -28,7 +28,7 @@ The metrics file lands at [`data/08_Reporting/metrics.json`](./data/08_Reporting
 - **[`FUnitContext`](./src/IrisFUnit/Flows/DataEngineering/Steps/SplitAndEncodeStep.cs):** the base class for FUnit test classes. Provides `Invoke()` (calls a Step's `Func` with tuple inputs), `Samples` (fluent test-data construction), and DI access. Each Step's nested `Tests` class inherits from it.
 - **[`[FUnitStepTest]`](./src/IrisFUnit/Flows/DataScience/Steps/TrainModelStep.cs):** the attribute marking test methods. Takes the Step type as a parameter so the FUnit source generator can link the test to its Step at compile time.
 - **[Test co-location](./src/IrisFUnit/Flows/):** each Step's tests nest inside the same `.cs` file as a `Tests : FUnitContext` class — no separate `*Tests.cs` file. All four `*Step.cs` files in `src/IrisFUnit/Flows/` follow this shape.
-- **[`#if FUNIT_ENABLED`](./IrisFUnit.csproj):** a Debug-only `DefineConstants` flag gating all test classes. In Release builds, the test code compiles out entirely.
+- **[`#if FUNIT_ENABLED`](./src/IrisFUnit/IrisFUnit.csproj):** a Debug-only `DefineConstants` flag gating all test classes. In Release builds, the test code compiles out entirely.
 - **[`Samples`](./src/IrisFUnit/Flows/DataScience/Steps/PredictStep.cs):** fluent builder for test fixtures. `Samples.Generate(n, factory)` and `Samples.Of(...)` produce ad-hoc data shaped to the input Schema, without snapshot files.
 - **[`Invoke()`](./src/IrisFUnit/Flows/DataScience/Steps/EvaluateModelStep.cs):** helper that calls the Step's returned `Func` with the supplied tuple input — the same shape FlowBuilder uses at runtime.
 

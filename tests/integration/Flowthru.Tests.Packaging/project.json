@@ -14,7 +14,7 @@
           "projects": [ "Flowthru", "Flowthru.Cli", "Flowthru.Core", "Flowthru.Extensions.Csv", "Flowthru.Extensions.DuckDB", "Flowthru.Extensions.EFCore", "Flowthru.Extensions.EFCore.Npgsql", "Flowthru.Extensions.Excel", "Flowthru.Extensions.GQL", "Flowthru.Extensions.Http", "Flowthru.Extensions.Metadata.Diagnostics", "Flowthru.Extensions.Metadata.Json", "Flowthru.Extensions.Metadata.Mermaid", "Flowthru.Extensions.Parquet", "Flowthru.Extensions.Python", "Flowthru.Extensions.Xml", "Flowthru.FUnit" ]
         }
       ],
-      "inputs": [ "default", "{workspaceRoot}/dist/packages/**", "{workspaceRoot}/examples/starter/**" ]
+      "inputs": [ "default", "{workspaceRoot}/dist/packages/**", "{workspaceRoot}/examples/starter/**", "{workspaceRoot}/examples/advanced/**" ]
     },
     "format": {
       "executor": "nx:run-commands",

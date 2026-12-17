@@ -83,7 +83,7 @@ public IItem<IEnumerable<ModelPredictions>> ModelPredictions =>
       )
   );
 ```
-_(source: [`SpaceflightsStagingSchema/Catalog.ModelOutput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/_07_ModelOutput/Catalog.ModelOutput.cs))_
+_(source: [`SpaceflightsStagingSchema/Catalog.ModelOutput.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Data/_07_ModelOutput/Catalog.ModelOutput.cs))_
 <!-- flowthru:snippet:docs:item-efcore-bulk:end -->
 
 | `BulkSave` | SQL semantics | Write mode | Runs on |
@@ -106,7 +106,7 @@ Map Flowthru's state table in the context (from SpaceflightsStagingSchema):
 ```csharp
 modelBuilder.AddFlowthruState();
 ```
-_(source: [`SpaceflightsStagingSchema/ProductionDbContext.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/ProductionDbContext.cs))_
+_(source: [`SpaceflightsStagingSchema/ProductionDbContext.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Data/ProductionDbContext.cs))_
 <!-- flowthru:snippet:docs:add-flowthru-state:end -->
 
 then bind the recorded metadata and the cache manifest to rows of it:
@@ -118,7 +118,7 @@ flowthru.UseRecordedMetadataStorage(b =>
 );
 flowthru.UseCacheStorage(b => b.Json().Using<ProductionDbContext>().EFCoreDocument("cache"));
 ```
-_(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Program.cs))_
+_(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Program.cs))_
 <!-- flowthru:snippet:docs:state-in-postgres:end -->
 
 ## Notes

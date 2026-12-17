@@ -29,7 +29,7 @@ Requires the Npgsql EF Core provider (`UseNpgsql`) on each `DbContext` factory, 
 ```csharp
 services.AddDbContextFactory<LandingDbContext>(options => options.UseNpgsql(database));
 ```
-_(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Program.cs))_
+_(source: [`SpaceflightsStagingSchema/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Program.cs))_
 <!-- flowthru:snippet:docs:register-efcore-npgsql:end -->
 
 Declare both transfer endpoints as Npgsql tables (each resolves its context factory from DI — every channel opens a dedicated connection), then write the transfer as intent:

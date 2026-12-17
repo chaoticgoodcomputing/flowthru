@@ -80,13 +80,13 @@ public partial class Catalog
 {
   public IItem<IEnumerable<IrisRawSchema>> IrisRaw =>
     Declare(Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
-      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/iris.csv")));
+      .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/iris.csv")));
 }
 ```
 
 1. The **schema** is a list (`IEnumerable`) of `IrisRawSchema` entries.
 2. The **name** is `IrisRaw`. You'd be able to reference this catalog item in your flows with `catalog.IrisRaw`.
-3. The **binding** is CSV, and the data will be stored in the Data directory at `Data/_01_Raw/Datasets/iris.csv`. The item names its root, `LocalRoot.Data`, and the path is under it; `Program.cs` binds that root to the `Data` directory with `BindRoot(…)`.
+3. The **binding** is CSV, and the data will be stored in the example's `data` directory at `data/01_Raw/iris.csv`. The item names its root, `LocalRoot.Data`, and the path is under it; `Program.cs` binds that root to the `data` directory with `BindRoot(…)`.
 
 In this example:
 
@@ -96,13 +96,13 @@ public partial class Catalog
 {
   public IItem<IEnumerable<IrisFeatureSchema>> IrisFeatures =>
     Declare(Item.Of<IEnumerable<IrisFeatureSchema>>("IrisFeatures")
-      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_04_Feature/Datasets/iris_features.parquet")));
+      .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("04_Feature/iris_features.parquet")));
 }
 ```
 
 1. The **schema** is a list of `IrisFeatureSchema` entries
 2. The **name** is `IrisFeatures`, which you could reference in your flows as `catalog.IrisFeatures`
-3. The **binding** is Parquet, located at `Data/_04_Feature/Datasets/iris_features.parquet`
+3. The **binding** is Parquet, located at `data/04_Feature/iris_features.parquet`
 
 An item with no `.Bind(…)` is kept in memory, which suits intermediate results that no one needs to read afterwards. Some step in the run has to write it: pre-flight fails a run that reads such an item without producing it. Once every step of the run that reads it has succeeded, Flowthru lets go of its value so the memory can be reclaimed, and reading it after the run fails. An item no step reads, such as a flow's final output, is kept.
 
@@ -123,21 +123,25 @@ Each layer has a numbered prefix to enforce a clear, linear structure.
 | `(7) ModelOutput`  | Model predictions and scores                    |
 | `(8) Reporting`    | Final reports and visualizations                |
 
-The file structure of the `Data` directory in the Flowthru starters reflects this structure:
+The Flowthru starters reflect this structure twice: in the C# `Data` directory of the project, and in the `data` directory beside `src`, which holds the files themselves:
 
 ```
 Iris/
-└── Data/
-    ├── Catalog.cs                    # Core catalog class
-    ├── _01_Raw/
-    │   ├── Catalog.Raw.cs            # Catalog items in this layer
-    │   ├── Schemas/                  # Schemas for this layer
-    │   └── Datasets/                 # Actual data files
+├── src/
+│   └── Iris/
+│       └── Data/
+│           ├── Catalog.cs                # Core catalog class
+│           ├── _01_Raw/
+│           │   ├── Catalog.Raw.cs        # Catalog items in this layer
+│           │   └── Schemas/              # Schemas for this layer
+│           ├── ...
+│           └── _08_Reporting/
+│               ├── Catalog.Reporting.cs  # Catalog items in this layer
+│               └── Schemas/              # Schemas for this layer
+└── data/
+    ├── 01_Raw/                           # Data files in this layer
     ├── ...
-    └── _08_Reporting/
-        ├── Catalog.Reporting.cs      # Catalog items in this layer
-        ├── Schemas/                  # Schemas for this layer
-        └── Datasets/                 # Actual data files
+    └── 08_Reporting/
 ```
 
 ### Catalog Root

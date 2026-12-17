@@ -70,7 +70,7 @@ Catalog 'Catalog', environment Production (16 items)
     Raw company data imported from external sources.
     binding      csv on local
       Root  Data = /srv/spaceflights  (← Flowthru:Roots:Data)
-      Path  _01_Raw/companies.csv
+      Path  01_Raw/companies.csv
     constraints  read-only
     metadata     grain = one row per company
 

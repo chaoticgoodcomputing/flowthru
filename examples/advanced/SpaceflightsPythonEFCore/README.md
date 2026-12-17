@@ -48,11 +48,11 @@ flowchart TB
 
     subgraph DataProcessing["DataProcessing"]
         PreprocessCompanies["PreprocessCompanies"]
-        PreprocessedCompanies[("PreprocessedCompanies<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/Data/spaceflights.db/main")]
+        PreprocessedCompanies[("PreprocessedCompanies<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/data/spaceflights.db/main")]
         PreprocessShuttles["PreprocessShuttles"]
-        PreprocessedShuttles[("PreprocessedShuttles<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/Data/spaceflights.db/main")]
+        PreprocessedShuttles[("PreprocessedShuttles<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/data/spaceflights.db/main")]
         CreateModelInputTable["CreateModelInputTable"]
-        ModelInputTable[("ModelInputTable<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/Data/spaceflights.db/main")]
+        ModelInputTable[("ModelInputTable<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/data/spaceflights.db/main")]
     end
 
     subgraph DataScience["DataScience"]
@@ -66,7 +66,7 @@ flowchart TB
         EvaluateModel["EvaluateModel<br>──<br>IPythonExecutor"]
         ModelMetrics[("ModelMetrics")]
         GeneratePredictions["GeneratePredictions<br>──<br>IPythonExecutor"]
-        ModelPredictions[("ModelPredictions<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/Data/spaceflights.db/main")]
+        ModelPredictions[("ModelPredictions<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/data/spaceflights.db/main")]
     end
 
     subgraph Reporting["Reporting"]
@@ -81,11 +81,11 @@ flowchart TB
     %% Service legend
     subgraph service_legend["services"]
         svc_Flowthru_Step_Python_IPythonExecutor["IPythonExecutor<br>• cache: neutral<br>• cap: 1"]
-        svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_advanced_SpaceflightsPythonEFCore_Data_spaceflights_db_main["db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/Data/spaceflights.db/main<br>• cap: ∞"]
+        svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_advanced_SpaceflightsPythonEFCore_data_spaceflights_db_main["db:/home/spelkington/Repos/cgc/flowthru/examples/advanced/SpaceflightsPythonEFCore/data/spaceflights.db/main<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_Flowthru_Step_Python_IPythonExecutor,svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_advanced_SpaceflightsPythonEFCore_Data_spaceflights_db_main serviceNode
+    class svc_Flowthru_Step_Python_IPythonExecutor,svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_advanced_SpaceflightsPythonEFCore_data_spaceflights_db_main serviceNode
 
     %% Edges
     Companies --> PreprocessCompanies
@@ -128,55 +128,50 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsPythonEFCore/
-├── Program.cs  # entry point
-├── Data/
+├── data/
 │   ├── spaceflights.db
-│   ├── SpaceflightsDbContext.cs
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   ├── companies.csv
-│   │   │   ├── NOTICE
-│   │   │   ├── reviews.csv
-│   │   │   └── shuttles.xlsx
-│   │   └── Schemas/
-│   │       ├── CompanySchema.cs
-│   │       ├── ReviewSchema.cs
-│   │       └── ShuttleSchema.cs
+│   ├── 01_Raw/
+│   │   ├── companies.csv
+│   │   ├── NOTICE
+│   │   ├── reviews.csv
+│   │   └── shuttles.xlsx
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   ├── shuttle_passenger_capacity_plot_exp.json
-│       │   └── shuttle_passenger_capacity_plot_go.json
-│       └── Images/
-│           └── confusion_matrix.png
-└── Flows/
-    ├── DataProcessing/
-    │   └── Steps/
-    │       ├── __init__.py
-    │       ├── CreateModelInputTableStep.cs
-    │       ├── PreprocessCompaniesStep.cs
-    │       └── PreprocessShuttlesStep.cs
-    ├── DataScience/
-    │   ├── Schemas/
-    │   │   └── SplitDataOptions.cs
-    │   └── Steps/
-    │       ├── evaluate_model.py
-    │       ├── generate_predictions.py
-    │       ├── split_data.py
-    │       ├── train_model.py
-    │       └── __pycache__/
-    │           ├── evaluate_model.cpython-310.pyc
-    │           ├── generate_predictions.cpython-310.pyc
-    │           ├── split_data.cpython-310.pyc
-    │           └── train_model.cpython-310.pyc
-    └── Reporting/
-        └── Steps/
-            ├── __init__.py
-            ├── compare_passenger_capacity.py
-            ├── create_confusion_matrix.py
-            └── __pycache__/
-                ├── __init__.cpython-310.pyc
-                ├── compare_passenger_capacity.cpython-310.pyc
-                └── create_confusion_matrix.cpython-310.pyc
+│   └── 08_Reporting/
+│       ├── confusion_matrix.png
+│       ├── shuttle_passenger_capacity_plot_exp.json
+│       └── shuttle_passenger_capacity_plot_go.json
+└── src/
+    └── SpaceflightsPythonEFCore/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── SpaceflightsDbContext.cs
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        └── Flows/
+            ├── DataProcessing/
+            │   └── Steps/
+            │       ├── __init__.py
+            │       ├── CreateModelInputTableStep.cs
+            │       ├── PreprocessCompaniesStep.cs
+            │       └── PreprocessShuttlesStep.cs
+            ├── DataScience/
+            │   ├── Schemas/
+            │   │   └── SplitDataOptions.cs
+            │   └── Steps/
+            │       ├── __init__.py
+            │       ├── evaluate_model.py
+            │       ├── generate_predictions.py
+            │       ├── split_data.py
+            │       └── train_model.py
+            └── Reporting/
+                └── Steps/
+                    ├── __init__.py
+                    ├── compare_passenger_capacity.py
+                    └── create_confusion_matrix.py
 ```
 <!-- flowthru:filetree:end -->

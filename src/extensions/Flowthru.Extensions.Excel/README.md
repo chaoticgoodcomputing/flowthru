@@ -29,7 +29,7 @@ name — a workbook can hold many sheets, so you say which one:
 ```csharp
 public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
     Declare(Item.Of<IEnumerable<ShuttleSchema>>("Shuttles")
-        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/shuttles.xlsx")));
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx")));
 ```
 
 The path is under the item's root, `LocalRoot.Data`, which the host binds to a directory with `BindRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`. The sheet can be repointed the same way, as

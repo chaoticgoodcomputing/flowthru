@@ -111,39 +111,43 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsNewTypes/
-├── Program.cs  # entry point
-├── Data/
-│   ├── _01_Raw/
-│   │   ├── Datasets/
-│   │   │   ├── companies.csv
-│   │   │   ├── NOTICE
-│   │   │   ├── reviews.csv
-│   │   │   └── shuttles.xlsx
-│   │   └── Schemas/
-│   │       ├── CompanySchema.cs
-│   │       ├── ReviewSchema.cs
-│   │       └── ShuttleSchema.cs
+├── data/
+│   ├── 01_Raw/
+│   │   ├── companies.csv
+│   │   ├── NOTICE
+│   │   ├── reviews.csv
+│   │   └── shuttles.xlsx
 │   ├── ...
-│   └── _08_Reporting/
-│       ├── Datasets/
-│       │   └── shuttle_capacity_report.json
-│       └── Schemas/
-│           └── ShuttleCapacityReport.cs
-└── Flows/
-    ├── DataProcessing/
-    │   └── Steps/
-    │       ├── CreateModelInputTableStep.cs
-    │       ├── PreprocessCompaniesStep.cs
-    │       └── PreprocessShuttlesStep.cs
-    ├── DataScience/
-    │   └── Steps/
-    │       ├── EvaluateModelStep.cs
-    │       ├── SplitDataStep.cs
-    │       └── TrainModelStep.cs
-    └── Reporting/
-        └── Steps/
-            ├── ComparePassengerCapacityStep.cs
-            ├── CreateConfusionMatrixStep.cs
-            └── GeneratePassengerCapacityChartStep.cs
+│   └── 08_Reporting/
+│       └── shuttle_capacity_report.json
+└── src/
+    └── SpaceflightsNewTypes/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        │       └── Schemas/
+        │           └── ShuttleCapacityReport.cs
+        └── Flows/
+            ├── DataProcessing/
+            │   └── Steps/
+            │       ├── CreateModelInputTableStep.cs
+            │       ├── PreprocessCompaniesStep.cs
+            │       └── PreprocessShuttlesStep.cs
+            ├── DataScience/
+            │   └── Steps/
+            │       ├── EvaluateModelStep.cs
+            │       ├── SplitDataStep.cs
+            │       └── TrainModelStep.cs
+            └── Reporting/
+                └── Steps/
+                    ├── ComparePassengerCapacityStep.cs
+                    ├── CreateConfusionMatrixStep.cs
+                    └── GeneratePassengerCapacityChartStep.cs
 ```
 <!-- flowthru:filetree:end -->

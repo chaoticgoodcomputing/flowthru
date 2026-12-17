@@ -34,7 +34,7 @@ A **catalog item** is a typed handle to a piece of stored data — `IItem<T>`, w
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
     .CheckConformsToSchema()
-    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")));
 
 public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("CleanedCompanies"));   // in memory
@@ -42,7 +42,7 @@ public IItem<IEnumerable<CompanySchema>> CleanedCompanies =>
 
 A step in the same run must write such an item: one the run reads but never writes fails hermetic pre-flight (FT3011). An item read from memory on purpose says so with `.Bind(b => b.Memory())`. A catalog that overrides `RequireExplicitBindings => true` makes a missing `.Bind` a build error (FT1410), with a code fix that adds `.Bind(b => b.Memory())` for you to replace.
 
-A local file names its **root**, the way an S3 object names its bucket: `.OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")`. A root is a typed name (`LocalRoot.Named("Raw")` declares another; Core ships `LocalRoot.Data`), and the host binds it to an absolute directory with `b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"))`. Configuration can set or move it under `Flowthru:Roots:<Name>`; a name there that no item or `BindRoot` uses fails pre-flight (FT3018). A root no host binds fails pre-flight (FT3019), naming the root and its items. `.AtPath(…)` takes only an absolute path: a relative literal is a build error (FT1421) whose code fix moves it onto `LocalRoot.Data`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`, which stays under the item's root, or `Flowthru:Catalog:Companies:Root`, which moves it to another root). The keys are the ones the binding reads (`Root` and `Path` for a local file, `Bucket` and `Key` for S3, a format's options such as `NullValues`); a label that names no item, or a key the selected environment's binding doesn't read, fails pre-flight (FT3017).
+A local file names its **root**, the way an S3 object names its bucket: `.OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")`. A root is a typed name (`LocalRoot.Named("Raw")` declares another; Core ships `LocalRoot.Data`), and the host binds it to an absolute directory with `b.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"))`. Configuration can set or move it under `Flowthru:Roots:<Name>`; a name there that no item or `BindRoot` uses fails pre-flight (FT3018). A root no host binds fails pre-flight (FT3019), naming the root and its items. `.AtPath(…)` takes only an absolute path: a relative literal is a build error (FT1421) whose code fix moves it onto `LocalRoot.Data`. Every binding value can be overridden from configuration without a rebuild, keyed by label: `Flowthru:Catalog:<Label>:<Key>` (e.g. `Flowthru:Catalog:Companies:Path`, which stays under the item's root, or `Flowthru:Catalog:Companies:Root`, which moves it to another root). The keys are the ones the binding reads (`Root` and `Path` for a local file, `Bucket` and `Key` for S3, a format's options such as `NullValues`); a label that names no item, or a key the selected environment's binding doesn't read, fails pre-flight (FT3017).
 
 The project's own example:
 
@@ -130,7 +130,7 @@ A catalog that runs against different stores per environment derives from `Catal
 ```csharp
 .Bind((env, b) => env switch
 {
-  Development => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/Datasets/companies.parquet"),
+  Development => b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/companies.parquet"),
   Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
 })
 ```
@@ -157,8 +157,8 @@ public IItem<CacheManifest> Cache =>
           env switch
           {
             Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
-            Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/cache.json"),
-            Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/cache.json"),
+            Staging => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/staging/cache.json"),
+            Production => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/production/cache.json"),
           }
       )
   );
@@ -173,13 +173,15 @@ public IItem<RecordedMetadata> Metadata =>
           env switch
           {
             Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json"),
-            Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/metadata.json"),
-            Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/metadata.json"),
+            Staging => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/staging/metadata.json"),
+            Production => b.Json()
+              .OnLocal(LocalRoot.Data)
+              .At(".flowthru/production/metadata.json"),
           }
       )
   );
 ```
-_(source: [`SpaceflightsHybridCatalog/StateCatalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Data/StateCatalog.cs))_
+_(source: [`SpaceflightsHybridCatalog/StateCatalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/src/SpaceflightsHybridCatalog/Data/StateCatalog.cs))_
 <!-- flowthru:snippet:docs:state-catalog:end -->
 
 <!-- flowthru:snippet:docs:state-storage-per-environment:start -->
@@ -192,7 +194,7 @@ flowthru.RegisterCatalog<StateCatalog>().SelectEnvironment(environment);
 flowthru.UseCacheStorage(sp => sp.GetRequiredService<StateCatalog>().Cache);
 flowthru.UseRecordedMetadataStorage(sp => sp.GetRequiredService<StateCatalog>().Metadata);
 ```
-_(source: [`SpaceflightsHybridCatalog/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Program.cs))_
+_(source: [`SpaceflightsHybridCatalog/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/src/SpaceflightsHybridCatalog/Program.cs))_
 <!-- flowthru:snippet:docs:state-storage-per-environment:end -->
 
 Recorded metadata must outlive the run, since no run can regenerate it. Its binding overload only takes a store that persists (a local file, an S3 object, or an EF Core document, `b.Json().Using<MyDb>().EFCoreDocument("metadata")`), so `b.Memory()` doesn't compile there, and a catalog's `BindRecordedMetadata` override returns `IBinding<RecordedMetadata, object, IPersistentMedium>?`. An item handed to the item overload must be declared `.Persistent()`, as `State.Metadata` above is: FT1419 reports it at build time, FT3033 at pre-flight. The store must also hold a state lock; pre-flight refuses one that can't (FT3031). The cache manifest can be rebuilt, so it may live in memory.

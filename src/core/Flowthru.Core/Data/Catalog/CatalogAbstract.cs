@@ -95,7 +95,7 @@ public abstract class CatalogAbstract
   /// <code>
   /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
   ///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
-  ///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
+  ///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")));
   /// </code>
   /// </example>
   protected IItem<T> Declare<T, TEnv>(

@@ -161,11 +161,11 @@ A local file names the root it is under, the way an S3 object names its bucket, 
 
 ```csharp
 // Before
-.Bind(b => b.Csv().AtPath("_01_Raw/companies.csv"))
+.Bind(b => b.Csv().AtPath("01_Raw/companies.csv"))
 flowthru.UseDataRoot(Path.Combine(basePath, "Data"));
 
 // After
-.Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv"))
+.Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
 flowthru.BindRoot(LocalRoot.Data, Path.Combine(basePath, "Data"));
 ```
 

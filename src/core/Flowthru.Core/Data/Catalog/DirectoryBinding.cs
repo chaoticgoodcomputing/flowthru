@@ -103,7 +103,7 @@ public sealed record DirectoryBinding<T>
   /// <summary>
   /// The directory is under <paramref name="root"/>; name it, relative to the
   /// root's directory, with <see cref="LocalDirectoryLocation{T}.At"/>:
-  /// <c>b.Directory(f =&gt; f.Json()).OnLocal(Roots.Data).At("_01_Raw/orders")</c>.
+  /// <c>b.Directory(f =&gt; f.Json()).OnLocal(Roots.Data).At("01_Raw/orders")</c>.
   /// </summary>
   public LocalDirectoryLocation<T> OnLocal(LocalRoot root)
   {
@@ -192,7 +192,7 @@ public sealed record DirectoryBinding<T>
 /// <summary>
 /// A directory binding and a <see cref="LocalRoot"/>, waiting for the
 /// directory's path under the root:
-/// <c>.OnLocal(Roots.Data).At("_01_Raw/orders")</c>.
+/// <c>.OnLocal(Roots.Data).At("01_Raw/orders")</c>.
 /// </summary>
 /// <typeparam name="T">The value one file holds.</typeparam>
 public sealed class LocalDirectoryLocation<T>

@@ -100,7 +100,17 @@ public class PackagingRegressionTests
   /// <c>src/</c> and <c>data/</c> are held to it.
   /// </summary>
   [TestCase("examples/advanced/FlowthruCoverage")]
+  [TestCase("examples/advanced/MnistDistributed")]
+  [TestCase("examples/advanced/RetailDataSplitFlow")]
   [TestCase("examples/advanced/SpaceflightsDistributed")]
+  [TestCase("examples/advanced/SpaceflightsEnhanced")]
+  [TestCase("examples/advanced/SpaceflightsGQL")]
+  [TestCase("examples/advanced/SpaceflightsHybridCatalog")]
+  [TestCase("examples/advanced/SpaceflightsNewTypes")]
+  [TestCase("examples/advanced/SpaceflightsPythonEFCore")]
+  [TestCase("examples/advanced/SpaceflightsStagingSchema", Category = "RequiresDocker")]
+  [TestCase("examples/advanced/StreamingBulkLoad")]
+  [TestCase("examples/advanced/WideTransformBenchmark")]
   [TestCase("examples/starter/Iris")]
   [TestCase("examples/starter/IrisFUnit")]
   [TestCase("examples/starter/IrisPython")]

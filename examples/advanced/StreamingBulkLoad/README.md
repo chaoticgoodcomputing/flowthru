@@ -24,7 +24,7 @@ dotnet run --project src/StreamingBulkLoad
 Crank the dataset up (wider memory gap, longer runtime), then run:
 
 ```bash
-STREAMINGBULKLOAD_ROWS=2000000 ./scripts/generate-dataset.sh
+STREAMINGBULKLOAD_ROWS=2000000 ./src/StreamingBulkLoad/scripts/generate-dataset.sh
 dotnet run --project src/StreamingBulkLoad
 ```
 
@@ -99,32 +99,39 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 StreamingBulkLoad/
-├── Program.cs  # entry point
-├── Data/
-│   ├── TransactionsDbContext.cs
-│   ├── _01_Raw/
-│   │   ├── Schemas/
-│   │   │   ├── MemorySample.cs
-│   │   │   └── TransactionRecord.cs
-│   │   └── Templates/
-│   │       └── memory_report.md
+├── data/
+│   ├── 01_Raw/
+│   │   ├── memory_report.md
+│   │   ├── memory_samples.csv
+│   │   └── transactions.parquet
 │   ├── ...
-│   └── _04_Reporting/
-│       └── (memory_report.md — generated)
-├── Flows/
-│   ├── Shared/
-│   │   └── TransactionCleaning.cs
-│   ├── EagerIngest/
-│   │   └── Steps/
-│   │       └── NormalizeTransactionsStep.cs
-│   ├── StreamingIngest/
-│   │   └── Steps/
-│   │       └── CleanTransactionStreamView.cs
-│   └── Reporting/
-│       └── Steps/
-│           ├── RenderMemoryReportStep.cs
-│           └── SummarizeMemoryStep.cs
-└── scripts/
-    └── generate-dataset.sh
+│   └── 04_Reporting/
+│       └── memory_report.md
+└── src/
+    └── StreamingBulkLoad/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── TransactionsDbContext.cs
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── MemorySample.cs
+        │   │       └── TransactionRecord.cs
+        │   ├── ...
+        │   └── _04_Reporting/
+        ├── Flows/
+        │   ├── EagerIngest/
+        │   │   └── Steps/
+        │   │       └── NormalizeTransactionsStep.cs
+        │   ├── Reporting/
+        │   │   └── Steps/
+        │   │       ├── RenderMemoryReportStep.cs
+        │   │       └── SummarizeMemoryStep.cs
+        │   ├── Shared/
+        │   │   └── TransactionCleaning.cs
+        │   └── StreamingIngest/
+        │       └── Steps/
+        │           └── CleanTransactionStreamView.cs
+        └── scripts/
+            └── generate-dataset.sh
 ```
 <!-- flowthru:filetree:end -->

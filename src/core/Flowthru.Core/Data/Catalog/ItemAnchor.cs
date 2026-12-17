@@ -653,7 +653,7 @@ public sealed class ItemAnchor<T, TEnv> : ItemAnchorBase<T, TEnv, ItemAnchor<T, 
 /// <code>
 /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; Companies =&gt;
 ///   Declare(Item.Of&lt;IEnumerable&lt;CompanySchema&gt;&gt;("Companies")
-///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
+///     .Bind(b =&gt; b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")));
 ///
 /// // An intermediate with no Bind lives in memory.
 /// public IItem&lt;IEnumerable&lt;CompanySchema&gt;&gt; XTrain =&gt;

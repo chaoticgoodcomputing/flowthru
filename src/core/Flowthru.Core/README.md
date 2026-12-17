@@ -60,5 +60,5 @@ takes a store that persists (a local file, an S3 object, an EF Core document,
 An item handed to the item overload must be declared `.Persistent()` (FT1419 at build time, FT3033
 at pre-flight). The store must also hold a state lock; pre-flight refuses one that can't (FT3031).
 The cache manifest can be rebuilt by running again, so it may live in memory.
-[SpaceflightsHybridCatalog](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/Data/StateCatalog.cs) keeps its
+[SpaceflightsHybridCatalog](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsHybridCatalog/src/SpaceflightsHybridCatalog/Data/StateCatalog.cs) keeps its
 state per environment this way.

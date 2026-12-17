@@ -62,4 +62,4 @@ Single-box multi-GPU is the floor for ML to be a credible use case for Flowthru.
 - `src/extensions/Flowthru.Extensions.Python/build/flowthru_worker.py` — rank-aware distributed dispatch in the Python worker
 - `tests/extensions/Flowthru.Extensions.Python.Tests/AccelerateLauncherTests.cs` — AccelerateLauncher unit tests
 - `tests/extensions/Flowthru.Extensions.Python.Tests/TorchrunLauncherTests.cs` — TorchrunLauncher unit tests
-- `examples/advanced/MnistDistributed/Program.cs` — distributed training example using TorchrunLauncher
+- `examples/advanced/MnistDistributed/src/MnistDistributed/Program.cs` — distributed training example using TorchrunLauncher

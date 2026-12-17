@@ -106,7 +106,7 @@ public sealed class LocalRootAnalyzer : DiagnosticAnalyzer
   /// <summary>
   /// The path, or the start of it, that the compiler can read: a constant's
   /// value, or an interpolated string's leading text
-  /// (<c>$"_03_Primary/{name}.parquet"</c> starts <c>_03_Primary/</c>).
+  /// (<c>$"03_Primary/{name}.parquet"</c> starts <c>_03_Primary/</c>).
   /// </summary>
   private static string? ReadablePrefix(
     SyntaxNodeAnalysisContext context,

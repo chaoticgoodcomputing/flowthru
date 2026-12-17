@@ -69,7 +69,7 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>, IDeclaresByteE
   /// Store the value in a local file under <paramref name="root"/>; name the
   /// file, relative to the root's directory, with
   /// <see cref="LocalLocation{T, TFormat}.At"/>:
-  /// <c>b.Csv().OnLocal(Roots.Data).At("_01_Raw/companies.csv")</c>. The host
+  /// <c>b.Csv().OnLocal(Roots.Data).At("01_Raw/companies.csv")</c>. The host
   /// binds the root (<c>flowthru.BindRoot(Roots.Data, directory)</c>);
   /// a root nothing binds fails pre-flight.
   /// </summary>
@@ -163,7 +163,7 @@ public abstract record FileFormat<T, TSelf> : IAnd<TSelf, TSelf>, IDeclaresByteE
 
 /// <summary>
 /// A file format and a <see cref="LocalRoot"/>, waiting for the file's path
-/// under the root: <c>.OnLocal(Roots.Data).At("_01_Raw/companies.csv")</c>.
+/// under the root: <c>.OnLocal(Roots.Data).At("01_Raw/companies.csv")</c>.
 /// </summary>
 /// <typeparam name="T">The value the file holds.</typeparam>
 /// <typeparam name="TFormat">The file format.</typeparam>

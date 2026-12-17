@@ -28,7 +28,7 @@ Declare a Parquet-backed Item in your Catalog:
 ```csharp
 public IItem<IEnumerable<PreprocessedShuttleSchema>> PreprocessedShuttles =>
     Declare(Item.Of<IEnumerable<PreprocessedShuttleSchema>>("PreprocessedShuttles")
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/preprocessed_shuttles.parquet")));
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/preprocessed_shuttles.parquet")));
 ```
 
 The path is under the item's root, `LocalRoot.Data`, which the host binds to a directory with `BindRoot(…)`; configuration can repoint it per item as `Flowthru:Catalog:<Label>:Path`.

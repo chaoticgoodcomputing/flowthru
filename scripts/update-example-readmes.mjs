@@ -4,7 +4,7 @@
  * current state of the project. Two block types are managed:
  *
  *   - mermaid block (`<!-- flowthru:mermaid:start --> … <!-- flowthru:mermaid:end -->`):
- *     contents are replaced with `Metadata/dag-merged.md`, which is
+ *     contents are replaced with `data/.flowthru/Metadata/dag-merged.md`, which is
  *     emitted by the Flowthru Mermaid metadata extension during a
  *     `dotnet run -- --dry-run` invocation.
  *
@@ -15,9 +15,9 @@
  *     Layout rules:
  *       · Walk root is the example dir itself (so multi-project examples
  *         like SpaceflightsDistributed show their sibling-project topology).
- *       · `Data/` directories elide their `_NN_<name>` (or `NN_<name>`) category subdirs
+ *       · `Data/` and `data/` elide their `_NN_<name>` and `NN_<name>` category subdirs
  *         to first + last only, with a `...` placeholder between them.
- *         The kept categories show full contents (Datasets/, Schemas/, …).
+ *         The kept categories show full contents (Schemas/, …).
  *       · `Flows/` directories show full depth (per the user's intent:
  *         "Flows -> SpecificFlow -> Steps").
  *       · Build artefacts (bin/, obj/, TestResults/), the sync target's
@@ -26,7 +26,7 @@
  * Per example under `examples/{starter,advanced}/<name>/`:
  *   1. Run `dotnet run -- --dry-run` from the project directory (the dir
  *      containing `Program.cs`) so the Mermaid extension emits
- *      `<project-dir>/Metadata/dag-merged.md`.
+ *      `<example>/data/.flowthru/Metadata/dag-merged.md`.
  *   2. Build the filetree text by walking `<example-dir>/`.
  *   3. Splice both payloads into `<example-dir>/README.md`.
  *
@@ -45,8 +45,7 @@
  *
  * Discovery: examples are directories under `examples/starter/` or
  * `examples/advanced/` containing a `Program.cs` within three levels.
- * The project directory is wherever `Program.cs` lives: `src/<Name>/`, or in
- * an example not yet moved to `src/` and `data/`, the example dir or below.
+ * The project directory is the one holding `Program.cs`: `src/<Name>/`.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -432,9 +431,7 @@ function main() {
       );
       bump('skipped:dry-run-failed');
     } else {
-      // Examples with src/ and data/ write their metadata to data/.flowthru/.
-      const metadataParent = existsSync(join(ex.exampleDir, 'src')) ? join(ex.exampleDir, 'data', '.flowthru') : ex.projectDir;
-      const dagPath = join(metadataParent, 'Metadata', 'dag-merged.md');
+      const dagPath = join(ex.exampleDir, 'data', '.flowthru', 'Metadata', 'dag-merged.md');
       if (existsSync(dagPath)) {
         mermaidPayload = readFileSync(dagPath, 'utf8');
       } else {

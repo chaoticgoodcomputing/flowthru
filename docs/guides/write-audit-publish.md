@@ -14,7 +14,7 @@ public IItem<IEnumerable<Order>> Orders =>
     Declare(Item.Of<IEnumerable<Order>>("Orders")
         .CheckEach(o => o.Amount >= 0, label: "amounts should not be negative", at: CheckAt.AfterWrite)
         .Staged()
-        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_03_Primary/orders.parquet")));
+        .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("03_Primary/orders.parquet")));
 ```
 
 The staging item's binding is derived from the item's own, and each binding decides where its staging goes:
@@ -102,7 +102,7 @@ public IItem<IEnumerable<PreprocessedCompanySchema>> Companies =>
       )
   );
 ```
-_(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/Data/_02_Intermediate/Catalog.Intermediate.Production.cs))_
+_(source: [`SpaceflightsStagingSchema/Catalog.Intermediate.Production.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsStagingSchema/src/SpaceflightsStagingSchema/Data/_02_Intermediate/Catalog.Intermediate.Production.cs))_
 <!-- flowthru:snippet:docs:staged-efcore-item:end -->
 
 The staging table is the item's table, with its columns and keys:
@@ -138,7 +138,7 @@ dotnet run --project src/Spaceflights -- clean adopt Orders   # record the exist
 ```csharp
 Item.Of<IEnumerable<Order>>("JoinedOrders")
     .Transient()
-    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("_02_Intermediate/joined.parquet"))
+    .Bind(b => b.Parquet().OnLocal(LocalRoot.Data).At("02_Intermediate/joined.parquet"))
 ```
 
 `.Transient()` is an opt-in, so it comes before `.Bind`, and every environment's binding must be able to delete what it stores: the compiler rejects an arm that can't, the way it does for `.Persistent()`. A local file can delete; an in-memory item can't, and needs no clearing. Declared after `.Bind`, it fails the build ([FT1417](/docs/diagnostics/FT1417.md)), and its code fix moves it. If a store that can delete declines to in the selected environment, pre-flight fails ([FT3023](/docs/diagnostics/FT3023.md)).

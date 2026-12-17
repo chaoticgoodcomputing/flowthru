@@ -29,7 +29,7 @@ public partial class Catalog : CatalogAbstract
     public IItem<IEnumerable<Company>> Companies =>
         Declare(Item.Of<IEnumerable<Company>>("Companies")
             .ReadOnly()
-            .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")));
+            .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")));
 }
 ```
 

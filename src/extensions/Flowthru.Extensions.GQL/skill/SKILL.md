@@ -42,7 +42,7 @@ public IItem<GqlQuery<IGetCompaniesResult, IGetCompanies_Companies>> Companies =
       )
   );
 ```
-_(source: [`SpaceflightsGQL/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsGQL/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`SpaceflightsGQL/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/advanced/SpaceflightsGQL/src/SpaceflightsGQL/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:gql-usage:end -->
 
 ## Choosing an item shape

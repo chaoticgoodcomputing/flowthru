@@ -40,17 +40,17 @@ Spaceflights/
 - **The `data/` directories are committed**, with a `.gitkeep` in each `data/NN_<Name>/`: one for every category in the C# `Data/`, whether or not a run writes to it.
 - **`starter/Minimal` has no layers.** It has the same `src/` and `data/`, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `data/`, so it stays the smallest project that works.
 - **FUnit fixtures stay beside the C#**, in `src/<Name>/Data/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
-- **An example is sealed.** Its directory, copied into an empty repository, runs with the command above. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
+- **An example is sealed.** Its directory, copied into an empty repository, runs with the command above. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each new example to it.
 - **The example directory's name never changes**, because people link to it.
 
-Every starter is in this layout. The advanced examples still keep data files and C# together in `Data/` until they move.
+**Scripts an example ships** go in its project, in `src/<Name>/scripts/`.
 
 ## Per-Example Requirements
 
 Every example project in `starter/` and `advanced/` must include:
 
 1. **A README** that conforms to [§ README Standards](#readme-standards).
-2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `Metadata/dag-merged.md` (`data/.flowthru/Metadata/` in an example with `src/` and `data/`), then splices the contents between paired markers in the README:
+2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `data/.flowthru/Metadata/dag-merged.md`, then splices the contents between paired markers in the README:
 
    ```markdown
    <!-- flowthru:mermaid:start -->
@@ -68,9 +68,12 @@ Every example project in `starter/` and `advanced/` must include:
    <!-- flowthru:filetree:start -->
    ```
    ExampleName/
-   ├── Program.cs  # entry point
-   ├── Data/
-   …
+   ├── data/
+   │   …
+   └── src/
+       └── ExampleName/
+           ├── Program.cs  # entry point
+           …
    ```
    <!-- flowthru:filetree:end -->
    ```
@@ -158,7 +161,7 @@ Every Catalog Item runs "should exist" without declaring it: an Item a Flow read
 public IItem<IEnumerable<CompanySchema>> Companies =>
   Declare(Item.Of<IEnumerable<CompanySchema>>("Companies")
     .CheckConformsToSchema()
-    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv")));
+    .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")));
 ```
 
 To run a check at its derived timings and on demand too, write `at: CheckAt.Auto | CheckAt.OnDemand`: `Auto` adds to the timings beside it.
@@ -207,8 +210,8 @@ The lead-in has four subsections:
 
 A minimal, copy-pasteable invocation block.
 
-- **Starters:** assume the reader is outside this monorepo (they may have just `dotnet new`'d the template). The run command is `dotnet run --project src/<Name>`.
-- **Advanced:** assume the reader is inside this monorepo. The run command is `nx run <ProjectName>` (project name from the CSProj — `nx run FlowthruCoverage`, `nx run RetailDataSplitFlow`, etc.).
+- **The run command** is `dotnet run --project src/<Name>`, from the example's root. Assume the reader is outside this monorepo: they may have just `dotnet new`'d a starter, or copied an example out.
+- **Work that needs this monorepo** (`FlowthruCoverage`'s staging) comes after that command, and says where to run it.
 - **Prerequisites** (Python 3.10+, `uv sync`, Docker for Testcontainers, etc.) go inline above the run block as one sentence per prereq. Do not introduce a separate `### Prerequisites` subsection.
 - **What success looks like.** One sentence after the run block linking to the canonical output file(s).
 - **Multi-flow or env-var-driven examples** document only first-time-reader invocations; defer the full surface to `--help` or a code link. Exception: when the invocations themselves are the concepts being demonstrated (e.g., `SpaceflightsHybridCatalog`'s `ASPNETCORE_ENVIRONMENT` toggle, or `SpaceflightsStagingSchema`'s `--dry-run` lifecycle), they may be enumerated explicitly here.
@@ -230,21 +233,17 @@ Two sub-headers in order: `### Diagram` (mermaid marker pair) and `### Files` (f
 
 ### Linking
 
-Starter READMEs travel with their project — `dotnet new Flowthru.<X>` clones the directory into a downstream user's repo, and the README has to keep resolving its links from that new location. Advanced READMEs don't travel (they're not templates), so the rule is starter-specific.
+READMEs travel with their project: `dotnet new Flowthru.<X>` clones a starter's directory into a downstream user's repo, an advanced example can be copied out the same way, and the README has to keep resolving its links from that new location.
 
-For starters:
-
-- **Intra-project links** (anywhere under `./`): use relative paths — they survive the `dotnet new` move.
+- **Intra-project links** (anywhere under `./`): use relative paths — they survive the move.
   ```markdown
-  [Step](./Flows/DataEngineering/Steps/SplitAndEncodeStep.cs)
+  [Step](./src/Iris/Flows/DataEngineering/Steps/SplitAndEncodeStep.cs)
   ```
 - **Cross-project links** (sibling examples, repo-level files): use absolute URLs to `chaoticgoodcomputing/flowthru` on GitHub — relative paths break after cloning.
   ```markdown
   [Iris](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Iris)
   ```
 - **External links** (Kedro, docs.microsoft.com, etc.): absolute URLs as usual.
-
-For advanced READMEs, sibling-example links may stay relative (`../SpaceflightsEFCore/`), since the README is read in-repo.
 
 ### Vocabulary
 
@@ -409,7 +408,7 @@ _Avoid_: feature, trait (Flowthru's `BindingTraits` are fixed facts about a bind
 **Built-in check**: A structural check the Item's binding answers by probing the store — `.CheckExists()` ("should exist"), `.CheckConformsToSchema()` ("should conform to the schema"), `.CheckEveryRowDeserializes()` ("every row should deserialize") and `.CheckWriteTarget()` ("write target should be reachable"). "Should exist" runs on every Item without declaring it (`.WithoutCheckExists()` opts out); the others are opt-in, declared on the Item like any check. Each takes an optional `at:` and runs only at pre-flight or on demand. A failed one marks the checks after it Skipped.
 _Avoid_: inspection, InspectShallow/InspectDeep (the pre-check names)
 
-**Data category**: A directory under `Data/` indicating where in the Flow lifecycle a Catalog Item sits — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
+**Data category**: A directory indicating where in the Flow lifecycle a Catalog Item sits, `_NN_<Name>` in the C# `Data/` and `NN_<Name>` for its files in `data/` — `_01_Raw`, `_02_Intermediate`, `_03_Primary`, `_04_Feature`, `_05_ModelInput`, `_06_Models`, `_07_ModelOutput`, `_08_Reporting`. The Catalog is split into `Catalog.{Category}.cs` partial files per category; not every project uses all eight.
 _Avoid_: data layer (collides with three-tier/onion architecture), tier, zone, lake layer
 *Note*: the Core context's `DAG` entry uses "category" in the formal mathematical sense (objects + morphisms); here, "category" is the classification sense (Raw, Models, etc.). Context disambiguates.
 
@@ -452,7 +451,7 @@ _Avoid_: serializer, file type
 **Medium**: The half of a file binding that says where the bytes live and how they're reached: a local file under a [[Root]] (`.OnLocal(LocalRoot.Data).At(path)`), or a remote store through its own method (`.OnS3(bucket).At(key)`, `.OnHttp(baseUri).At(path)`). A medium's capabilities are about the store, such as staging a write or exposing the bytes' location. `.AtPath(…)` takes an absolute local path only: a relative one is a build error (FT1421) or fails pre-flight, and a location with a scheme (`s3://`) fails pre-flight.
 _Avoid_: backend, storage (too broad: a database binding is both format and medium)
 
-**Root**: A named directory that local files sit under, the way an S3 object sits in a bucket: `LocalRoot.Data` (shipped by Flowthru) or one a Catalog declares with `LocalRoot.Named("Raw")`. An Item names its root and a path under it (`b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/companies.csv")`); the host says where the root is with `flowthru.BindRoot(LocalRoot.Data, "/srv/data")`, and configuration can move it under `Flowthru:Roots:<Name>`. A root no host binds fails pre-flight (FT3019), naming the Items on it. `flowthru catalog list` shows each local Item's root and the directory it resolved to.
+**Root**: A named directory that local files sit under, the way an S3 object sits in a bucket: `LocalRoot.Data` (shipped by Flowthru) or one a Catalog declares with `LocalRoot.Named("Raw")`. An Item names its root and a path under it (`b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv")`); the host says where the root is with `flowthru.BindRoot(LocalRoot.Data, "/srv/data")`, and configuration can move it under `Flowthru:Roots:<Name>`. A root no host binds fails pre-flight (FT3019), naming the Items on it. `flowthru catalog list` shows each local Item's root and the directory it resolved to.
 _Avoid_: data root, base path, data directory
 
 **Opt-in**: A call on an Item's declaration, before `.Bind`, that asks for a [[Capability]]: `Item.Of<IEnumerable<Order>>("Orders").Streamable().Bind(…)`. Opt-ins can come in any order. A view that needs a capability (`catalog.Orders.AsStream()`) is a build error (FT1414) when the declaration doesn't opt in.
