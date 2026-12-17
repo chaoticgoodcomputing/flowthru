@@ -7,17 +7,15 @@ namespace Flowthru.Extensions.Python.Tests;
 /// Pins the venv-resolution priority chain inside
 /// <see cref="PythonEnvironmentResolver"/>. The resolver is purely
 /// filesystem + environment driven, so all branches can be exercised
-/// deterministically by scaffolding temp directories — no Python
-/// subprocess is spawned by these tests.
+/// deterministically by scaffolding temp directories.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The "uv sync actually executes" branch of
 /// <see cref="PythonEnvironmentResolver.EnsureVenvViaUv(string, string)"/>
 /// is deliberately not covered here: it shells out to <c>uv</c> on PATH
-/// and would make CI depend on a Python toolchain. Every other branch —
-/// including the early-return path where <c>pyvenv.cfg</c> already
-/// exists — is reachable without spawning <c>uv</c>.
+/// and would make CI depend on a Python toolchain. Tests of what follows a
+/// sync use a shell script in place of <c>uv</c>.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -100,6 +98,29 @@ public class PythonEnvironmentResolverTests
     OperatingSystem.IsWindows()
       ? Path.Combine(venvPath, "Lib", "site-packages", entry)
       : Path.Combine(venvPath, "lib", "python3.12", "site-packages", entry);
+
+  private string MakeUvProject(string name)
+  {
+    var dir = Path.Combine(_tempRoot, name);
+    Directory.CreateDirectory(dir);
+    File.WriteAllText(Path.Combine(dir, "pyproject.toml"), string.Empty);
+    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    return dir;
+  }
+
+  /// <summary>A stand-in uv that runs <paramref name="script"/>.</summary>
+  private string FakeUv(string script)
+  {
+    var uv = Path.Combine(_tempRoot, "fake-uv");
+    File.WriteAllText(uv, $"#!/bin/sh\n{script}\n");
+#pragma warning disable CA1416 // callers exclude Windows
+    File.SetUnixFileMode(
+      uv,
+      UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+    );
+#pragma warning restore CA1416
+    return uv;
+  }
 
   // ── ResolvePythonExe: VenvPath branch ─────────────────────────────────
 
@@ -318,68 +339,73 @@ public class PythonEnvironmentResolverTests
   }
 
   [Test]
-  public void EnsureVenvViaUv_PyprojectAndLock_PreExistingPyvenvCfg_ReturnsVenvPathWithoutSpawningUv()
+  public void EnsureVenvViaUv_UvMissing_Throws_EvenWithAVenv()
   {
-    var dir = Path.Combine(_tempRoot, "ready-venv");
-    Directory.CreateDirectory(dir);
-    File.WriteAllText(Path.Combine(dir, "pyproject.toml"), string.Empty);
-    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    // Without uv nothing can tell whether the venv matches the lock.
+    var dir = MakeUvProject("no-uv");
+    MakeSyncedVenv(Path.Combine(dir, ".venv"));
 
-    var venvPath = Path.Combine(dir, ".venv");
-    MakeSyncedVenv(venvPath);
+    var ex = Assert.Throws<InvalidOperationException>(() =>
+      PythonEnvironmentResolver.EnsureVenvViaUv(dir, "/definitely/not/a/real/uv/binary")
+    );
 
-    // Sentinel value for uvPath — if the resolver tried to actually spawn
-    // it, ProcessStartInfo would attempt to launch this nonexistent binary.
-    // The "pyvenv.cfg already exists" short-circuit MUST return before
-    // hitting that path; otherwise this test would surface an exception
-    // bubbling out, or at minimum a different result depending on the OS.
-    const string nonExistentUv = "/definitely/not/a/real/uv/binary";
-    var result = PythonEnvironmentResolver.EnsureVenvViaUv(dir, nonExistentUv);
-
-    Assert.That(result, Is.EqualTo(venvPath));
+    Assert.That(ex!.Message, Does.Contain("Install uv").And.Contain("VenvPath"));
   }
 
   [Test]
-  public void EnsureVenvViaUv_ReadyVenv_FeedsResolvePythonExe()
+  [Platform(Exclude = "Win")]
+  public void EnsureVenvViaUv_ExistingVenv_IsSyncedOncePerProcess()
   {
-    // End-to-end pin: ResolvePythonExe should consume the venv that
-    // EnsureVenvViaUv discovers via the existing-pyvenv.cfg short-circuit
-    // when VenvPath points at the project dir (not the venv itself).
-    var projectDir = Path.Combine(_tempRoot, "project-with-ready-venv");
-    Directory.CreateDirectory(projectDir);
-    File.WriteAllText(Path.Combine(projectDir, "pyproject.toml"), string.Empty);
-    File.WriteAllText(Path.Combine(projectDir, "uv.lock"), string.Empty);
-
-    var venvPath = Path.Combine(projectDir, ".venv");
+    var dir = MakeUvProject("existing");
+    var venvPath = Path.Combine(dir, ".venv");
     MakeSyncedVenv(venvPath);
-    var expectedExe = MakeVenvWithPythonExe(venvPath);
+    var log = Path.Combine(_tempRoot, "calls");
+    var uv = FakeUv($"echo \"$@\" >> '{log}'");
 
-    var opts = new PythonRuntimeOptions
+    var first = PythonEnvironmentResolver.EnsureVenvViaUv(dir, uv);
+    var second = PythonEnvironmentResolver.EnsureVenvViaUv(dir + Path.DirectorySeparatorChar, uv);
+
+    Assert.That(first, Is.EqualTo(venvPath));
+    Assert.That(second, Is.EqualTo(venvPath));
+    Assert.That(
+      File.ReadAllLines(log),
+      Is.EqualTo(new[] { "sync --frozen --no-dev --python-preference only-managed" })
+    );
+  }
+
+  [Test]
+  [Platform(Exclude = "Win")]
+  public void ResolvePythonExe_SyncFails_ThrowsUvsError_InsteadOfAnotherPython()
+  {
+    var dir = MakeUvProject("failing");
+    MakeVenvWithPythonExe(Path.Combine(_tempRoot, "other"));
+    Environment.SetEnvironmentVariable("VIRTUAL_ENV", Path.Combine(_tempRoot, "other"));
+    var log = Path.Combine(_tempRoot, "calls");
+    var uv = FakeUv($"echo call >> '{log}'; echo 'no route to pypi' >&2; exit 2");
+    var opts = new PythonRuntimeOptions { VenvPath = dir, UvPath = uv };
+
+    for (var step = 0; step < 3; step++)
     {
-      VenvPath = projectDir,
-      UvPath = "/definitely/not/a/real/uv/binary",
-    };
-    var result = PythonEnvironmentResolver.ResolvePythonExe(opts);
+      Assert.That(
+        () => PythonEnvironmentResolver.ResolvePythonExe(opts),
+        Throws.InvalidOperationException.With.Message.Contains("no route to pypi")
+      );
+    }
 
-    Assert.That(result, Is.EqualTo(expectedExe));
+    Assert.That(File.ReadAllLines(log), Has.Length.EqualTo(1), "Each step reran a failing uv.");
   }
 
   [Test]
-  public void EnsureVenvViaUv_PyvenvCfgWithNoPackages_IsNotTreatedAsReady()
+  [Platform(Exclude = "Win")]
+  public void ResolvePythonExe_VenvPathToAProjectDirectory_UsesItsVenv()
   {
-    // uv sync writes pyvenv.cfg before it installs anything; a sync that
-    // was killed leaves a venv with no packages, which must be re-synced.
-    var dir = Path.Combine(_tempRoot, "half-synced");
-    Directory.CreateDirectory(dir);
-    File.WriteAllText(Path.Combine(dir, "pyproject.toml"), string.Empty);
-    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    var dir = MakeUvProject("project");
     var venvPath = Path.Combine(dir, ".venv");
-    Directory.CreateDirectory(venvPath);
-    File.WriteAllText(Path.Combine(venvPath, "pyvenv.cfg"), string.Empty);
+    MakeSyncedVenv(venvPath);
+    var expected = MakeVenvWithPythonExe(venvPath);
+    var opts = new PythonRuntimeOptions { VenvPath = dir, UvPath = FakeUv("exit 0") };
 
-    var result = PythonEnvironmentResolver.EnsureVenvViaUv(dir, "/definitely/not/a/real/uv/binary");
-
-    Assert.That(result, Is.Null, "A venv with no packages isn't ready; uv couldn't repair it.");
+    Assert.That(PythonEnvironmentResolver.ResolvePythonExe(opts), Is.EqualTo(expected));
   }
 
   [Test]
@@ -398,17 +424,10 @@ public class PythonEnvironmentResolverTests
     // A stand-in uv that fills both pipes (well past a pipe buffer) before
     // it installs a package: the resolver must read them while it waits.
     var site = SitePackages(venvPath, "six-1.17.0.dist-info");
-    var uv = Path.Combine(_tempRoot, "fake-uv");
-    File.WriteAllText(
-      uv,
-      "#!/bin/sh\n"
-        + "head -c 300000 /dev/zero | tr '\\0' o\n"
+    var uv = FakeUv(
+      "head -c 300000 /dev/zero | tr '\\0' o\n"
         + "head -c 300000 /dev/zero | tr '\\0' e >&2\n"
-        + $"mkdir -p '{site}'\n"
-    );
-    File.SetUnixFileMode(
-      uv,
-      UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        + $"mkdir -p '{site}'"
     );
 
     var resolving = Task.Run(() => PythonEnvironmentResolver.EnsureVenvViaUv(dir, uv));
@@ -421,27 +440,37 @@ public class PythonEnvironmentResolverTests
   // ── EnsureVenvViaUv: actually-shell-out branch ───────────────────────
 
   [Test]
-  [Explicit("Spawns uv sync — requires uv on PATH and network. Run manually.")]
-  public void EnsureVenvViaUv_PyprojectAndLock_NoVenv_RunsUvSync()
+  [Category("Integration")]
+  public void EnsureVenvViaUv_LockGainedAPackage_InstallsIt()
   {
-    // Scaffold a minimal valid uv project. This test is explicit because
-    // it requires (a) uv on PATH, (b) network access for the python
-    // download, and (c) a real wall-clock budget. Kept here as a manual
-    // smoke check rather than skipped silently.
-    var dir = Path.Combine(_tempRoot, "real-uv-sync");
-    Directory.CreateDirectory(dir);
-    File.WriteAllText(
-      Path.Combine(dir, "pyproject.toml"),
-      "[project]\nname = \"flowthru-resolver-test\"\nversion = \"0.0.0\"\nrequires-python = \">=3.10\"\n"
-    );
-    File.WriteAllText(Path.Combine(dir, "uv.lock"), string.Empty);
+    var venv = PythonHermeticVenv.Provision("flowthru-resolver-test");
+    try
+    {
+      var pyproject = Path.Combine(venv.TempProjectDir, "pyproject.toml");
+      File.WriteAllText(
+        pyproject,
+        File.ReadAllText(pyproject).Replace("dependencies = []", "dependencies = [\"six\"]")
+      );
+      using (
+        var uvLock = System.Diagnostics.Process.Start(
+          new System.Diagnostics.ProcessStartInfo("uv", "lock -q")
+          {
+            WorkingDirectory = venv.TempProjectDir,
+          }
+        )!
+      )
+        uvLock.WaitForExit();
 
-    var result = PythonEnvironmentResolver.EnsureVenvViaUv(dir);
+      var result = PythonEnvironmentResolver.EnsureVenvViaUv(venv.TempProjectDir);
 
-    // Either uv was available and a venv was produced, OR uv was absent /
-    // the lock was malformed and the resolver swallowed the failure to
-    // return null. Both are documented contractual outcomes; this test
-    // exists for human inspection, not gated assertions.
-    Assert.That(result, Is.Null.Or.EqualTo(Path.Combine(dir, ".venv")));
+      Assert.That(
+        Directory.GetFiles(result!, "six.py", SearchOption.AllDirectories),
+        Is.Not.Empty
+      );
+    }
+    finally
+    {
+      PythonHermeticVenv.TryDelete(venv.TempProjectDir);
+    }
   }
 }

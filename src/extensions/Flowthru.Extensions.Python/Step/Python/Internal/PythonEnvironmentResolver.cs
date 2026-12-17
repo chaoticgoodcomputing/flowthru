@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
 
 namespace Flowthru.Step.Python.Internal;
 
@@ -18,12 +20,23 @@ namespace Flowthru.Step.Python.Internal;
 /// </remarks>
 internal static class PythonEnvironmentResolver
 {
-  private static readonly ConcurrentDictionary<string, SemaphoreSlim> _uvSyncLocks =
-    new(StringComparer.OrdinalIgnoreCase);
+  // How long a failed sync is reported again without rerunning uv. Every step
+  // resolves the environment, so a dead network would otherwise cost each of
+  // them uv's retries; a long-running host still recovers.
+  private static readonly TimeSpan _failureMemory = TimeSpan.FromSeconds(30);
+
+  private static readonly ConcurrentDictionary<string, ProjectEnvironment> _environments = new(
+    StringComparer.Ordinal
+  );
 
   /// <summary>
   /// Resolves the Python executable path for subprocess execution.
   /// </summary>
+  /// <exception cref="InvalidOperationException">
+  /// The directory has a uv project whose environment can't be brought in line
+  /// with its <c>uv.lock</c>. Falling back to another Python would run the
+  /// steps on packages the lock doesn't name.
+  /// </exception>
   public static string ResolvePythonExe(PythonRuntimeOptions options)
   {
     if (!string.IsNullOrWhiteSpace(options.VenvPath))
@@ -92,116 +105,106 @@ internal static class PythonEnvironmentResolver
   }
 
   /// <summary>
-  /// True when <paramref name="venvPath"/> is a venv <c>uv sync</c> finished:
-  /// it has a <c>pyvenv.cfg</c> and at least one installed distribution.
-  /// <c>uv sync</c> writes <c>pyvenv.cfg</c> before it installs anything, so
-  /// the file alone can be a sync that was killed partway.
+  /// The <c>.venv</c> of the uv project in <paramref name="directory"/>, synced
+  /// to its <c>uv.lock</c> once per process; <c>null</c> when the directory has
+  /// no uv project.
   /// </summary>
-  private static bool IsSynced(string venvPath)
-  {
-    if (!File.Exists(Path.Combine(venvPath, "pyvenv.cfg")))
-      return false;
-    var lib = Path.Combine(venvPath, "lib");
-    var sitePackages =
-      OperatingSystem.IsWindows() ? [Path.Combine(venvPath, "Lib", "site-packages")]
-      : Directory.Exists(lib)
-        ? Directory
-          .EnumerateDirectories(lib)
-          .Select(v => Path.Combine(v, "site-packages"))
-          .ToArray()
-      : Array.Empty<string>();
-    return sitePackages.Any(dir =>
-      Directory.Exists(dir) && Directory.EnumerateDirectories(dir, "*.dist-info").Any()
-    );
-  }
-
+  /// <remarks>
+  /// uv decides whether the environment is current: a sync with nothing to do
+  /// takes milliseconds and needs neither the network nor a writable directory.
+  /// </remarks>
+  /// <exception cref="InvalidOperationException">uv is missing or the sync failed.</exception>
   internal static string? EnsureVenvViaUv(string directory, string uvPath = "uv")
   {
-    var pyprojectPath = Path.Combine(directory, "pyproject.toml");
-    var uvLockPath = Path.Combine(directory, "uv.lock");
-    var venvPath = Path.Combine(directory, ".venv");
-    var pyvenvCfg = Path.Combine(venvPath, "pyvenv.cfg");
-
-    if (!File.Exists(pyprojectPath) || !File.Exists(uvLockPath))
+    if (
+      !File.Exists(Path.Combine(directory, "pyproject.toml"))
+      || !File.Exists(Path.Combine(directory, "uv.lock"))
+    )
     {
       return null;
     }
 
-    if (IsSynced(venvPath))
+    directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+    var environment = _environments.GetOrAdd(directory, _ => new ProjectEnvironment());
+    lock (environment)
     {
-      return venvPath;
+      if (environment.Synced)
+        return Path.Combine(directory, ".venv");
+
+      if (environment.Error is null || environment.FailedFor.Elapsed > _failureMemory)
+      {
+        environment.Error = Sync(directory, uvPath);
+        environment.Synced = environment.Error is null;
+        environment.FailedFor.Restart();
+      }
+
+      return environment.Error is null
+        ? Path.Combine(directory, ".venv")
+        : throw new InvalidOperationException(environment.Error);
     }
+  }
 
-    var semaphore = _uvSyncLocks.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
-    semaphore.Wait();
-    try
+  /// <summary>Runs <c>uv sync</c>; returns what went wrong, or <c>null</c>.</summary>
+  private static string? Sync(string directory, string uvPath)
+  {
+    var venvPath = Path.Combine(directory, ".venv");
+    var pyvenvCfg = Path.Combine(venvPath, "pyvenv.cfg");
+
+    // uv repairs a half-made venv in place, but a .venv with no pyvenv.cfg isn't a venv at all.
+    if (Directory.Exists(venvPath) && !File.Exists(pyvenvCfg))
     {
-      if (IsSynced(venvPath))
-      {
-        return venvPath;
-      }
-
-      // A pyvenv.cfg with no packages is a sync that was cut off; uv sync
-      // repairs it in place. A .venv with no pyvenv.cfg isn't a venv at all.
-      if (Directory.Exists(venvPath) && !File.Exists(pyvenvCfg))
-      {
-        try
-        {
-          Directory.Delete(venvPath, recursive: true);
-        }
-        catch
-        {
-          // Deletion failed — let uv sync handle it
-        }
-      }
-
       try
       {
-        var startInfo = new System.Diagnostics.ProcessStartInfo
-        {
-          FileName = uvPath,
-          Arguments = "sync --frozen --python-preference only-managed",
-          WorkingDirectory = directory,
-          UseShellExecute = false,
-          RedirectStandardOutput = true,
-          RedirectStandardError = true,
-          CreateNoWindow = true,
-        };
-
-        using var process = System.Diagnostics.Process.Start(startInfo);
-        if (process == null)
-        {
-          return null;
-        }
-
-        // Drain both pipes while waiting: uv blocks once a pipe buffer fills,
-        // so waiting before reading deadlocks on a chatty sync.
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderrRead = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        _ = stdout.GetAwaiter().GetResult();
-        var stderr = stderrRead.GetAwaiter().GetResult();
-
-        // Trust a sync that succeeded: a project with no dependencies installs nothing.
-        if (process.ExitCode == 0 && File.Exists(pyvenvCfg))
-        {
-          return venvPath;
-        }
-
-        if (!string.IsNullOrWhiteSpace(stderr))
-        {
-          Console.Error.WriteLine($"uv sync failed: {stderr}");
-        }
-        return null;
+        Directory.Delete(venvPath, recursive: true);
       }
       catch
       {
-        return null;
+        // Deletion failed — let uv sync handle it
       }
     }
-    finally
+
+    var startInfo = new ProcessStartInfo
     {
-      semaphore.Release();
+      FileName = uvPath,
+      Arguments = "sync --frozen --no-dev --python-preference only-managed",
+      WorkingDirectory = directory,
+      UseShellExecute = false,
+      RedirectStandardOutput = true,
+      RedirectStandardError = true,
+      CreateNoWindow = true,
+    };
+
+    try
+    {
+      using var process = Process.Start(startInfo)!;
+
+      // Drain both pipes while waiting: uv blocks once a pipe buffer fills,
+      // so waiting before reading deadlocks on a chatty sync.
+      var stdout = process.StandardOutput.ReadToEndAsync();
+      var stderr = process.StandardError.ReadToEndAsync();
+      process.WaitForExit();
+      _ = stdout.GetAwaiter().GetResult();
+      var error = stderr.GetAwaiter().GetResult().Trim();
+
+      if (process.ExitCode != 0)
+        return $"`uv sync` failed in '{directory}' (exit code {process.ExitCode}): {error}";
+      return File.Exists(pyvenvCfg)
+        ? null
+        : $"`uv sync` succeeded in '{directory}' but made no .venv there. "
+          + "Check whether UV_PROJECT_ENVIRONMENT points somewhere else.";
     }
+    catch (Win32Exception ex)
+    {
+      return $"Couldn't start uv ('{uvPath}') to sync the Python environment in '{directory}': "
+        + $"{ex.Message}. Install uv, set PythonRuntimeOptions.UvPath, or set "
+        + "PythonRuntimeOptions.VenvPath to an environment you manage yourself.";
+    }
+  }
+
+  private sealed class ProjectEnvironment
+  {
+    public bool Synced;
+    public string? Error;
+    public readonly Stopwatch FailedFor = new();
   }
 }

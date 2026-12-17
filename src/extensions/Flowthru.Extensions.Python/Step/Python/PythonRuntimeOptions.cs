@@ -14,8 +14,9 @@ namespace Flowthru.Step.Python;
 /// <strong>Developer workflow:</strong>
 /// Run <c>uv sync</c> in your project directory during development to create <c>.venv/</c>.
 /// During build, <c>pyproject.toml</c>, <c>uv.lock</c>, and <c>.python-version</c> are copied
-/// to the output directory. On first run, the application automatically executes <c>uv sync --frozen</c>
-/// in the output directory to materialize <c>.venv/</c> in-place.
+/// to the output directory. Each run starts with <c>uv sync --frozen --no-dev</c> there, so
+/// <c>.venv/</c> always has exactly the packages <c>uv.lock</c> names: a changed lock is picked up,
+/// and a package installed by hand is removed. A sync that fails stops the run at pre-flight.
 /// </para>
 /// </remarks>
 public sealed class PythonRuntimeOptions
@@ -27,14 +28,15 @@ public sealed class PythonRuntimeOptions
   /// <para>
   /// If not set, resolved in order:
   /// <list type="number">
-  /// <item>Auto-materialized via <c>uv sync --frozen</c> in output directory</item>
+  /// <item>Synced by <c>uv</c> in the output directory, when it has a <c>uv.lock</c></item>
   /// <item><c>VIRTUAL_ENV</c> environment variable</item>
   /// <item>None (uses system Python packages)</item>
   /// </list>
   /// </para>
   /// <para>
-  /// Setting this property explicitly skips <c>uv sync</c> auto-initialization.
-  /// Useful for pre-built containers or custom venv management.
+  /// A path to a virtual environment is used as it is and never synced, which suits
+  /// custom environment management. A path to a directory with <c>pyproject.toml</c> and
+  /// <c>uv.lock</c> means the <c>.venv/</c> that <c>uv</c> syncs there.
   /// </para>
   /// </remarks>
   public string? VenvPath { get; set; }
@@ -49,8 +51,7 @@ public sealed class PythonRuntimeOptions
   /// </para>
   /// <para>
   /// Used by auto-initialization when <c>pyproject.toml</c> and <c>uv.lock</c> exist in
-  /// the output directory. To disable auto-initialization entirely, set <c>VenvPath</c>
-  /// explicitly.
+  /// the output directory. To manage the environment yourself, set <c>VenvPath</c> to it.
   /// </para>
   /// </remarks>
   public string UvPath { get; set; } = "uv";

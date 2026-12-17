@@ -125,7 +125,7 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
 
   // The launcher's own checks (its binary, GPU count, config file), against
   // the interpreter its Build will receive. When the interpreter can't be
-  // resolved the step hook reports the broken venv, so this passes.
+  // resolved ValidateRequirements reports it, so this passes.
   private Validated<PreFlightError, FlowUnit> ProbeLauncher()
   {
     string pyExe;
@@ -155,6 +155,15 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
       return Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default);
     }
 
+    try
+    {
+      _ = _resolvePythonExe();
+    }
+    catch (Exception ex)
+    {
+      return EnvironmentFailure(ex.Message);
+    }
+
     var folded = PythonRequirementsAlgebra.Fold(allRequirements);
 
     var installed = _probe.TryProbe();
@@ -164,14 +173,9 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
       // rather than fan out per-requirement failures. The user
       // resolves by fixing the venv, not by chasing 13 separate
       // missing-package diagnostics.
-      return Validated<PreFlightError, FlowUnit>.Fail(
-        new PreFlightError.External(
-          new PythonPreFlightError.ServiceInspectionFailed(
-            ServiceClassPath: "(venv)",
-            Detail: "Could not probe installed packages via the venv interpreter (`importlib.metadata`). "
-              + "Check that the configured venv path is valid and its Python interpreter runs."
-          )
-        )
+      return EnvironmentFailure(
+        "Could not probe installed packages via the venv interpreter (`importlib.metadata`). "
+          + "Check that the configured venv path is valid and its Python interpreter runs."
       );
     }
 
@@ -236,4 +240,11 @@ internal sealed class PythonRequirementsValidationHook : IFlowValidationHook
       ? Validated<PreFlightError, FlowUnit>.Pure(FlowUnit.Default)
       : Validated<PreFlightError, FlowUnit>.Fail(failures);
   }
+
+  private static Validated<PreFlightError, FlowUnit> EnvironmentFailure(string detail) =>
+    Validated<PreFlightError, FlowUnit>.Fail(
+      new PreFlightError.External(
+        new PythonPreFlightError.ServiceInspectionFailed(ServiceClassPath: "(venv)", Detail: detail)
+      )
+    );
 }

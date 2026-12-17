@@ -289,7 +289,7 @@
       Importance="high" />
 
     <Exec 
-      Command="$(FlowthruUvPath) sync --frozen --python-preference only-managed"
+      Command="$(FlowthruUvPath) sync --frozen --no-dev --python-preference only-managed"
       WorkingDirectory="$(OutDir)"
       IgnoreExitCode="false" />
 
