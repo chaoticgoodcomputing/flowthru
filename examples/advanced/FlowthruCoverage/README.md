@@ -27,7 +27,7 @@ This analyses the coverage staged in `data/01_Raw/Staged/`. Until something is s
 To analyse real coverage you need the Flowthru repo. Run these commands from the **repo root**:
 
 ```bash
-uv sync --project examples/advanced/FlowthruCoverage/src/FlowthruCoverage                   # bootstrap the Python venv
+uv sync --project examples/advanced/FlowthruCoverage/src/FlowthruCoverage  # bootstrap the Python venv
 node scripts/coverage-runner/run.mjs --projects default --examples all  # one coverage run: every library test project and every example
 nx run FlowthruCoverage:run                                            # stage that run, then run the analysis
 ```
@@ -152,7 +152,7 @@ The headline outputs in [`data/04_Reporting/`](./data/04_Reporting/):
 
 - **[A contract that is only catalog checks](./src/FlowthruCoverage/Data/_01_Raw/Catalog.Raw.cs):** every rule of the coverage input contract is a check on one raw item, run at pre-flight and before the item is read, so a bad staged run never reaches a Step. Rules that relate two inputs became checks on one because staging denormalizes the facts they compare into the item they judge (each entry carries its tree and build id beside the staged ones). Each rule has an FUnit item test that breaks it with a JSON fixture.
 - **[Cobertura XML → flat row Schema](./src/FlowthruCoverage/Flows/CoverageAnalysis/Steps/FlattenCoberturaStep.cs):** the entire pipeline downstream of `FlattenCobertura` is Schema-to-Schema transformations over flat rows. The XML traversal happens exactly once, in one Step; every other Step composes by joining and projecting typed records. This is the analytical-pipeline reason to use Flowthru over an ad-hoc script — the XML never re-enters the picture.
-- **[Mixed C# + Python in one Reporting Flow](./src/FlowthruCoverage/Flows/Reporting/Steps/generate_coverage_heatmap.py):** the C# Steps build the data shape the visualizations need (`PivotCoverageRow`, `ProvenanceIcicleNode`); the Python Steps render the artifacts via Plotly. The seam is at the Catalog — C# writes a typed Item, Python reads it as a DataFrame via the same Arrow IPC bridge from [SpaceflightsPythonEFCore](../SpaceflightsPythonEFCore/).
+- **[Mixed C# + Python in one Reporting Flow](./src/FlowthruCoverage/Flows/Reporting/Steps/generate_coverage_heatmap.py):** the C# Steps build the data shape the visualizations need (`PivotCoverageRow`, `ProvenanceIcicleNode`); the Python Steps render the artifacts via Plotly. The seam is at the Catalog — C# writes a typed Item, Python reads it as a DataFrame via the same Arrow IPC bridge from [SpaceflightsPythonEFCore](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/advanced/SpaceflightsPythonEFCore/).
 - **[Provenance icicle visualization with RGB encoding](./src/FlowthruCoverage/Flows/Reporting/Steps/BuildProvenanceIcicleStep.cs):** per library, render a hierarchical icicle (project → directory → file → method) where each tile's R/G/B channels independently encode unit-test coverage, integration coverage, and combined coverage, and tiles that were not measured are grey. This is the analytical shape ReportGenerator and CodeCov don't give you — it's why the dogfood exists.
 - **[Templated Markdown work-queue](./data/01_Raw/unit_coverage_report.md):** the Markdown template is a checked-in Catalog Item — a Raw input, not a generated artifact. [`BuildUnitCoverageReportStep`](./src/FlowthruCoverage/Flows/Reporting/Steps/BuildUnitCoverageReportStep.cs) fills in tokens (run header, scoreboard table, not-measured section, per-library drill-downs, cold spots, quick wins, exclusions appendix) from the library table, the icicle nodes and a threshold config Item; it formats numbers but never counts lines. Updating the report layout is a template edit, not a Step rewrite.
 - **[Two forms of uncovered-method audit](./src/FlowthruCoverage/Flows/Reporting/ReportingFlow.cs):** `uncovered_method_hits.csv` lists methods (one row per overload) none of whose coverable lines any entry ran; `uncovered_method_names.csv` merges overloads by name and lists every name with at least one such overload. A compiler-generated body whose overload can't be identified keeps the compiler's ordinal (`#N`) as its signature and is listed in the report's appendix.
@@ -171,6 +171,7 @@ flowchart TB
 
     %% External Data Inputs
     CoverageEntries[("CoverageEntries")]
+    CoverageEntryFiles[("CoverageEntryFiles")]
     CoveragePackages[("CoveragePackages")]
     CoverageRun[("CoverageRun")]
     CoverageXmlFiles[("CoverageXmlFiles")]
@@ -210,6 +211,7 @@ flowchart TB
     CoverageEntries --> FlattenCobertura
     CoveragePackages --> FlattenCobertura
     SrcInventory --> FlattenCobertura
+    CoverageEntryFiles --> FlattenCobertura
     FlattenCobertura --> LineCoverage
     FlattenCobertura --> DroppedCoverage
     LineCoverage --> FoldCompilerGenerated
@@ -348,247 +350,190 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 FlowthruCoverage/
-├── Program.cs  # entry point
-├── Data/
-│   ├── _01_Raw/
-│   │   ├── Fixtures/
-│   │   │   ├── contract/
-│   │   │   │   ├── coverage_entries/
-│   │   │   │   │   ├── duplicate_name.json
-│   │   │   │   │   ├── empty_report_target_with_code.json
-│   │   │   │   │   ├── errored_entry.json
-│   │   │   │   │   ├── example_hit_nothing.json
-│   │   │   │   │   ├── filtered_entry.json
-│   │   │   │   │   ├── filtered_partial_entry.json
-│   │   │   │   │   ├── lines_valid_zero.json
-│   │   │   │   │   ├── newer_failure.json
-│   │   │   │   │   ├── no_tree.json
-│   │   │   │   │   ├── none.json
-│   │   │   │   │   ├── other_build.json
-│   │   │   │   │   ├── outside_solution.json
-│   │   │   │   │   ├── partly_stale_entry.json
-│   │   │   │   │   ├── profiler_not_attached.json
-│   │   │   │   │   ├── settings_mismatch_entry.json
-│   │   │   │   │   ├── stacked_runs.json
-│   │   │   │   │   ├── stale_entry.json
-│   │   │   │   │   ├── stale_entry_with_drops.json
-│   │   │   │   │   ├── stale_entry_with_report.json
-│   │   │   │   │   ├── stale_twin_of_a_unit_entry.json
-│   │   │   │   │   ├── target_not_hit.json
-│   │   │   │   │   ├── two_tests_one_target.json
-│   │   │   │   │   ├── unknown_kind.json
-│   │   │   │   │   └── valid.json
-│   │   │   │   ├── coverage_entry_files/
-│   │   │   │   │   ├── changed_file_counted.json
-│   │   │   │   │   ├── changed_file_dropped.json
-│   │   │   │   │   ├── file_built_two_ways.json
-│   │   │   │   │   ├── listed_twice.json
-│   │   │   │   │   ├── unchanged_file_dropped.json
-│   │   │   │   │   └── valid.json
-│   │   │   │   ├── coverage_packages/
-│   │   │   │   │   ├── listed_twice.json
-│   │   │   │   │   ├── valid.json
-│   │   │   │   │   └── zero_hit_target.json
-│   │   │   │   ├── coverage_run/
-│   │   │   │   │   ├── dirty_tree.json
-│   │   │   │   │   ├── ignored_v2_run.json
-│   │   │   │   │   ├── other_build.json
-│   │   │   │   │   ├── single_full_run.json
-│   │   │   │   │   ├── single_partial_run.json
-│   │   │   │   │   ├── static_instrumentation.json
-│   │   │   │   │   ├── undisclosed_settings.json
-│   │   │   │   │   ├── unknown_declared_skip.json
-│   │   │   │   │   ├── unknown_mode.json
-│   │   │   │   │   ├── unknown_schema.json
-│   │   │   │   │   ├── unnamed_tool_version.json
-│   │   │   │   │   ├── unnamed_tree.json
-│   │   │   │   │   └── valid.json
-│   │   │   │   ├── coverage_runs/
-│   │   │   │   │   ├── duplicate_run.json
-│   │   │   │   │   ├── failed_full_run_in_overlay.json
-│   │   │   │   │   ├── failed_partial_run.json
-│   │   │   │   │   ├── failed_run_staged_alone.json
-│   │   │   │   │   ├── full_run_filtered.json
-│   │   │   │   │   ├── full_run_incomplete.json
-│   │   │   │   │   ├── full_run_unfinished.json
-│   │   │   │   │   ├── full_run_without_examples.json
-│   │   │   │   │   ├── no_tree.json
-│   │   │   │   │   ├── none.json
-│   │   │   │   │   ├── static_instrumentation.json
-│   │   │   │   │   ├── unknown_scope.json
-│   │   │   │   │   └── valid.json
-│   │   │   │   ├── project_manifest/
-│   │   │   │   │   ├── duplicate_assembly.json
-│   │   │   │   │   ├── never_measured_overlay.json
-│   │   │   │   │   ├── no_data_in_single_run.json
-│   │   │   │   │   ├── skip_of_measured_project.json
-│   │   │   │   │   ├── unknown_type.json
-│   │   │   │   │   ├── unmeasured_example.json
-│   │   │   │   │   ├── unmeasured_test_project.json
-│   │   │   │   │   └── valid.json
-│   │   │   │   └── src_inventory/
-│   │   │   │       ├── duplicate_path.json
-│   │   │   │       ├── line_past_end.json
-│   │   │   │       ├── owned_by_no_library.json
-│   │   │   │       ├── reported_path_not_in_source.json
-│   │   │   │       ├── reported_url_as_staged.json
-│   │   │   │       └── valid.json
-│   │   │   └── staged-run/
-│   │   │       ├── entries.csv
-│   │   │       ├── entry_files.csv
-│   │   │       ├── packages.csv
-│   │   │       ├── projects.csv
-│   │   │       ├── runs.json
-│   │   │       ├── src_inventory.csv
-│   │   │       ├── staged.json
-│   │   │       └── coverage/
-│   │   │           ├── Flowthru.Extensions.Csv.Tests.xml
-│   │   │           └── Flowthru.Extensions.Excel.Tests.xml
-│   │   ├── Schemas/
-│   │   │   ├── CoberturaReport.cs
-│   │   │   ├── CoverageEntryRow.cs
-│   │   │   ├── CoveragePackageRow.cs
-│   │   │   ├── CoverageRunRecord.cs
-│   │   │   ├── EntryFileRow.cs
-│   │   │   ├── ProjectManifestEntry.cs
-│   │   │   └── SrcInventoryEntry.cs
-│   │   ├── Staged/
-│   │   │   ├── entries.csv
-│   │   │   ├── entry_files.csv
-│   │   │   ├── packages.csv
-│   │   │   ├── projects.csv
-│   │   │   ├── runs.json
-│   │   │   ├── src_inventory.csv
-│   │   │   ├── staged.json
-│   │   │   └── coverage/
-│   │   │       ├── Flowthru.Cli.Tests.xml
-│   │   │       ├── Flowthru.Core.Architecture.Tests.xml
-│   │   │       ├── Flowthru.Core.CodeFixes.Tests.xml
-│   │   │       ├── Flowthru.Core.SourceGenerators.Tests.xml
-│   │   │       ├── Flowthru.Core.Tests.xml
-│   │   │       ├── Flowthru.Extensions.AWS.S3.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Csv.Tests.xml
-│   │   │       ├── Flowthru.Extensions.DuckDB.Tests.xml
-│   │   │       ├── Flowthru.Extensions.EFCore.Npgsql.Tests.xml
-│   │   │       ├── Flowthru.Extensions.EFCore.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Excel.Tests.xml
-│   │   │       ├── Flowthru.Extensions.GQL.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Http.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Metadata.Diagnostics.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Metadata.Json.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Metadata.Mermaid.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Parquet.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Python.SourceGenerators.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Python.Tests.xml
-│   │   │       ├── Flowthru.Extensions.Xml.Tests.xml
-│   │   │       ├── Flowthru.FUnit.CodeFixes.Tests.xml
-│   │   │       ├── Flowthru.FUnit.SourceGenerators.Tests.xml
-│   │   │       ├── Flowthru.FUnit.Tests.xml
-│   │   │       ├── Flowthru.Misc.DataFrames.SourceGenerators.Tests.xml
-│   │   │       ├── Flowthru.Misc.DataFrames.Tests.xml
-│   │   │       ├── FlowthruCoverage.xml
-│   │   │       ├── Iris.xml
-│   │   │       ├── IrisFUnit.xml
-│   │   │       ├── IrisPython.xml
-│   │   │       ├── Minimal.xml
-│   │   │       ├── MnistDistributed.xml
-│   │   │       ├── RetailDataSplitFlow.xml
-│   │   │       ├── SimpleEffectsExample.xml
-│   │   │       ├── Spaceflights.xml
-│   │   │       ├── SpaceflightsDistributed.xml
-│   │   │       ├── SpaceflightsDuckDB.xml
-│   │   │       ├── SpaceflightsEFCore.xml
-│   │   │       ├── SpaceflightsEnhanced.xml
-│   │   │       ├── SpaceflightsFUnit.xml
-│   │   │       ├── SpaceflightsGQL.xml
-│   │   │       ├── SpaceflightsHybridCatalog.xml
-│   │   │       ├── SpaceflightsNewTypes.xml
-│   │   │       ├── SpaceflightsPython.xml
-│   │   │       ├── SpaceflightsPythonEFCore.xml
-│   │   │       ├── SpaceflightsStagingSchema.xml
-│   │   │       ├── StreamingBulkLoad.xml
-│   │   │       └── WideTransformBenchmark.xml
-│   │   └── Templates/
-│   │       └── unit_coverage_report.md
+├── data/
+│   ├── 01_Raw/
+│   │   ├── unit_coverage_report.md
+│   │   └── SampleRun/
+│   │       ├── entries.csv
+│   │       ├── entry_files.csv
+│   │       ├── packages.csv
+│   │       ├── projects.csv
+│   │       ├── runs.json
+│   │       ├── src_inventory.csv
+│   │       ├── staged.json
+│   │       └── coverage/
+│   │           ├── Flowthru.Extensions.Csv.Tests.xml
+│   │           └── Flowthru.Extensions.Excel.Tests.xml
 │   ├── ...
-│   └── _04_Reporting/
-│       ├── Datasets/
-│       │   ├── coverage_heatmap.csv
-│       │   ├── coverage_heatmap.png
-│       │   ├── icicle_coverage_provenance.csv
-│       │   ├── library_coverage.csv
-│       │   ├── report_banner.json
-│       │   ├── report_header.json
-│       │   ├── uncovered_method_hits.csv
-│       │   ├── uncovered_method_names.csv
-│       │   ├── unit_coverage_report.md
-│       │   └── icicles_provenance/
-│       │       ├── Flowthru.Cli.svg
-│       │       ├── Flowthru.Core.CodeFixes.svg
-│       │       ├── Flowthru.Core.SourceGenerators.svg
-│       │       ├── Flowthru.Core.svg
-│       │       ├── Flowthru.Extensions.AWS.S3.svg
-│       │       ├── Flowthru.Extensions.Csv.svg
-│       │       ├── Flowthru.Extensions.DuckDB.svg
-│       │       ├── Flowthru.Extensions.EFCore.Npgsql.svg
-│       │       ├── Flowthru.Extensions.EFCore.svg
-│       │       ├── Flowthru.Extensions.Excel.svg
-│       │       ├── Flowthru.Extensions.GQL.svg
-│       │       ├── Flowthru.Extensions.Http.svg
-│       │       ├── Flowthru.Extensions.Metadata.Diagnostics.svg
-│       │       ├── Flowthru.Extensions.Metadata.Json.svg
-│       │       ├── Flowthru.Extensions.Metadata.Mermaid.svg
-│       │       ├── Flowthru.Extensions.Parquet.svg
-│       │       ├── Flowthru.Extensions.Python.SourceGenerators.svg
-│       │       ├── Flowthru.Extensions.Python.svg
-│       │       ├── Flowthru.Extensions.Xml.svg
-│       │       ├── Flowthru.FUnit.CodeFixes.svg
-│       │       ├── Flowthru.FUnit.SourceGenerators.svg
-│       │       ├── Flowthru.FUnit.svg
-│       │       ├── Flowthru.Misc.DataFrames.SourceGenerators.svg
-│       │       └── Flowthru.Misc.DataFrames.svg
-│       └── Schemas/
-│           ├── LibraryCoverageRow.cs
-│           ├── PivotCoverageRow.cs
-│           ├── ProvenanceIcicleNode.cs
-│           └── ReportHeader.cs
-├── Flows/
-│   ├── CoverageAnalysis/
-│   │   ├── CoverageFlow.cs
-│   │   └── Steps/
-│   │       ├── AggregateCoverageStep.cs
-│   │       ├── BuildLineFactsStep.cs
-│   │       ├── BuildMethodCoverageStep.cs
-│   │       ├── BuildMethodHitSummaryStep.cs
-│   │       ├── BuildMethodNameSummaryStep.cs
-│   │       ├── CoberturaPaths.cs
-│   │       ├── CompilerGeneratedOwner.cs
-│   │       ├── CoverageDefinition.cs
-│   │       ├── FlattenCoberturaStep.cs
-│   │       └── FoldCompilerGeneratedStep.cs
-│   └── Reporting/
-│       ├── __init__.py
-│       ├── __pycache__/
-│       │   └── __init__.cpython-313.pyc
-│       └── Steps/
-│           ├── __init__.py
-│           ├── BuildLibraryCoverageStep.cs
-│           ├── BuildProvenanceIcicleStep.cs
-│           ├── BuildReportBannerStep.cs
-│           ├── BuildReportHeaderStep.cs
-│           ├── BuildUnitCoverageReportStep.cs
-│           ├── ClassifyCoverageStep.cs
-│           ├── generate_coverage_heatmap.py
-│           ├── generate_coverage_icicle.py
-│           └── __pycache__/
-│               ├── __init__.cpython-313.pyc
-│               ├── generate_coverage_heatmap.cpython-313.pyc
-│               └── generate_coverage_icicle.cpython-313.pyc
-└── scripts/
-    ├── make-contract-fixtures.mjs
-    ├── make-fixture.mjs
-    ├── stage-coverage.mjs
-    ├── stage-lib.mjs
-    └── stage-lib.test.mjs
+│   └── 04_Reporting/
+│       ├── coverage_heatmap.csv
+│       ├── coverage_heatmap.png
+│       ├── icicle_coverage_provenance.csv
+│       ├── library_coverage.csv
+│       ├── report_banner.json
+│       ├── report_header.json
+│       ├── uncovered_method_hits.csv
+│       ├── uncovered_method_names.csv
+│       ├── unit_coverage_report.md
+│       └── icicles_provenance/
+│           ├── Flowthru.Cli.svg
+│           ├── Flowthru.Core.CodeFixes.svg
+│           ├── Flowthru.Core.SourceGenerators.svg
+│           ├── Flowthru.Core.svg
+│           ├── Flowthru.Extensions.AWS.S3.svg
+│           ├── Flowthru.Extensions.Csv.svg
+│           ├── Flowthru.Extensions.DuckDB.svg
+│           ├── Flowthru.Extensions.EFCore.Npgsql.svg
+│           ├── Flowthru.Extensions.EFCore.svg
+│           ├── Flowthru.Extensions.Excel.svg
+│           ├── Flowthru.Extensions.GQL.svg
+│           ├── Flowthru.Extensions.Http.svg
+│           ├── Flowthru.Extensions.Metadata.Diagnostics.svg
+│           ├── Flowthru.Extensions.Metadata.Json.svg
+│           ├── Flowthru.Extensions.Metadata.Mermaid.svg
+│           ├── Flowthru.Extensions.Parquet.svg
+│           ├── Flowthru.Extensions.Python.SourceGenerators.svg
+│           ├── Flowthru.Extensions.Python.svg
+│           ├── Flowthru.Extensions.Xml.svg
+│           ├── Flowthru.FUnit.CodeFixes.svg
+│           ├── Flowthru.FUnit.SourceGenerators.svg
+│           ├── Flowthru.FUnit.svg
+│           ├── Flowthru.Misc.DataFrames.SourceGenerators.svg
+│           └── Flowthru.Misc.DataFrames.svg
+└── src/
+    └── FlowthruCoverage/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _01_Raw/
+        │   │   ├── Fixtures/
+        │   │   │   └── contract/
+        │   │   │       ├── coverage_entries/
+        │   │   │       │   ├── duplicate_name.json
+        │   │   │       │   ├── empty_report_target_with_code.json
+        │   │   │       │   ├── errored_entry.json
+        │   │   │       │   ├── example_hit_nothing.json
+        │   │   │       │   ├── filtered_entry.json
+        │   │   │       │   ├── filtered_partial_entry.json
+        │   │   │       │   ├── lines_valid_zero.json
+        │   │   │       │   ├── newer_failure.json
+        │   │   │       │   ├── no_tree.json
+        │   │   │       │   ├── none.json
+        │   │   │       │   ├── other_build.json
+        │   │   │       │   ├── outside_solution.json
+        │   │   │       │   ├── partly_stale_entry.json
+        │   │   │       │   ├── profiler_not_attached.json
+        │   │   │       │   ├── settings_mismatch_entry.json
+        │   │   │       │   ├── stacked_runs.json
+        │   │   │       │   ├── stale_entry_with_drops.json
+        │   │   │       │   ├── stale_entry_with_report.json
+        │   │   │       │   ├── stale_entry.json
+        │   │   │       │   ├── stale_twin_of_a_unit_entry.json
+        │   │   │       │   ├── target_not_hit.json
+        │   │   │       │   ├── two_tests_one_target.json
+        │   │   │       │   ├── unknown_kind.json
+        │   │   │       │   └── valid.json
+        │   │   │       ├── coverage_entry_files/
+        │   │   │       │   ├── changed_file_counted.json
+        │   │   │       │   ├── changed_file_dropped.json
+        │   │   │       │   ├── file_built_two_ways.json
+        │   │   │       │   ├── listed_twice.json
+        │   │   │       │   ├── unchanged_file_dropped.json
+        │   │   │       │   └── valid.json
+        │   │   │       ├── coverage_packages/
+        │   │   │       │   ├── listed_twice.json
+        │   │   │       │   ├── valid.json
+        │   │   │       │   └── zero_hit_target.json
+        │   │   │       ├── coverage_run/
+        │   │   │       │   ├── dirty_tree.json
+        │   │   │       │   ├── ignored_v2_run.json
+        │   │   │       │   ├── other_build.json
+        │   │   │       │   ├── single_full_run.json
+        │   │   │       │   ├── single_partial_run.json
+        │   │   │       │   ├── static_instrumentation.json
+        │   │   │       │   ├── undisclosed_settings.json
+        │   │   │       │   ├── unknown_declared_skip.json
+        │   │   │       │   ├── unknown_mode.json
+        │   │   │       │   ├── unknown_schema.json
+        │   │   │       │   ├── unnamed_tool_version.json
+        │   │   │       │   ├── unnamed_tree.json
+        │   │   │       │   └── valid.json
+        │   │   │       ├── coverage_runs/
+        │   │   │       │   ├── duplicate_run.json
+        │   │   │       │   ├── failed_full_run_in_overlay.json
+        │   │   │       │   ├── failed_partial_run.json
+        │   │   │       │   ├── failed_run_staged_alone.json
+        │   │   │       │   ├── full_run_filtered.json
+        │   │   │       │   ├── full_run_incomplete.json
+        │   │   │       │   ├── full_run_unfinished.json
+        │   │   │       │   ├── full_run_without_examples.json
+        │   │   │       │   ├── no_tree.json
+        │   │   │       │   ├── none.json
+        │   │   │       │   ├── static_instrumentation.json
+        │   │   │       │   ├── unknown_scope.json
+        │   │   │       │   └── valid.json
+        │   │   │       ├── project_manifest/
+        │   │   │       │   ├── duplicate_assembly.json
+        │   │   │       │   ├── never_measured_overlay.json
+        │   │   │       │   ├── no_data_in_single_run.json
+        │   │   │       │   ├── skip_of_measured_project.json
+        │   │   │       │   ├── unknown_type.json
+        │   │   │       │   ├── unmeasured_example.json
+        │   │   │       │   ├── unmeasured_test_project.json
+        │   │   │       │   └── valid.json
+        │   │   │       └── src_inventory/
+        │   │   │           ├── duplicate_path.json
+        │   │   │           ├── line_past_end.json
+        │   │   │           ├── owned_by_no_library.json
+        │   │   │           ├── reported_path_not_in_source.json
+        │   │   │           ├── reported_url_as_staged.json
+        │   │   │           └── valid.json
+        │   │   ├── Schemas/
+        │   │   │   ├── CoberturaReport.cs
+        │   │   │   ├── CoverageEntryRow.cs
+        │   │   │   ├── CoveragePackageRow.cs
+        │   │   │   ├── CoverageRunRecord.cs
+        │   │   │   ├── EntryFileRow.cs
+        │   │   │   ├── ProjectManifestEntry.cs
+        │   │   │   └── SrcInventoryEntry.cs
+        │   │   └── Templates/
+        │   ├── ...
+        │   └── _04_Reporting/
+        │       └── Schemas/
+        │           ├── LibraryCoverageRow.cs
+        │           ├── PivotCoverageRow.cs
+        │           ├── ProvenanceIcicleNode.cs
+        │           └── ReportHeader.cs
+        ├── Flows/
+        │   ├── CoverageAnalysis/
+        │   │   ├── CoverageFlow.cs
+        │   │   └── Steps/
+        │   │       ├── AggregateCoverageStep.cs
+        │   │       ├── BuildLineFactsStep.cs
+        │   │       ├── BuildMethodCoverageStep.cs
+        │   │       ├── BuildMethodHitSummaryStep.cs
+        │   │       ├── BuildMethodNameSummaryStep.cs
+        │   │       ├── CoberturaPaths.cs
+        │   │       ├── CompilerGeneratedOwner.cs
+        │   │       ├── CoverageDefinition.cs
+        │   │       ├── FlattenCoberturaStep.cs
+        │   │       └── FoldCompilerGeneratedStep.cs
+        │   └── Reporting/
+        │       ├── __init__.py
+        │       └── Steps/
+        │           ├── __init__.py
+        │           ├── BuildLibraryCoverageStep.cs
+        │           ├── BuildProvenanceIcicleStep.cs
+        │           ├── BuildReportBannerStep.cs
+        │           ├── BuildReportHeaderStep.cs
+        │           ├── BuildUnitCoverageReportStep.cs
+        │           ├── ClassifyCoverageStep.cs
+        │           ├── generate_coverage_heatmap.py
+        │           └── generate_coverage_icicle.py
+        └── scripts/
+            ├── make-contract-fixtures.mjs
+            ├── make-fixture.mjs
+            ├── stage-coverage.mjs
+            ├── stage-lib.mjs
+            └── stage-lib.test.mjs
 ```
 <!-- flowthru:filetree:end -->

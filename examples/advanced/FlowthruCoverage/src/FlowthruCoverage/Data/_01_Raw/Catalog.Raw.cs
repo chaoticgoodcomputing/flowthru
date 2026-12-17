@@ -44,7 +44,8 @@ public partial class Catalog
   /// whole value for a single-value item, every row at <c>--validation-depth
   /// deep</c>), and on every row again before the first step reads the item.
   /// </summary>
-  private const CheckAt Contract = CheckAt.PreFlightSample | CheckAt.PreFlightFull | CheckAt.BeforeRead;
+  private const CheckAt Contract =
+    CheckAt.PreFlightSample | CheckAt.PreFlightFull | CheckAt.BeforeRead;
 
   /// <summary>The contract's timings for a dataset check, which a sample can only fail, never pass.</summary>
   private const CheckAt ContractFull = CheckAt.PreFlightFull | CheckAt.BeforeRead;
@@ -75,15 +76,18 @@ public partial class Catalog
         // is missing is recorded per project instead (ProjectManifest).
         .Check(
           condition: r => r.Mode != "single-run" || r.SingleRunScope == "full",
-          label: "[complete-set] a single staged run should be a full run", at: Contract
+          label: "[complete-set] a single staged run should be a full run",
+          at: Contract
         )
         .Check(
           condition: r => Sha1.IsMatch(r.StagedTree) && Sha1.IsMatch(r.CommitSha),
-          label: "[single-sha] the staged tree and commit should be named", at: Contract
+          label: "[single-sha] the staged tree and commit should be named",
+          at: Contract
         )
         .Check(
           condition: r => r.BuildId.Length > 0 && r.BuildId == r.ReferenceRun.BuildId,
-          label: "[same-build] the staged build should be the reference run's", at: Contract
+          label: "[same-build] the staged build should be the reference run's",
+          at: Contract
         )
         .Check(
           condition: r =>
@@ -92,7 +96,8 @@ public partial class Catalog
             && r.RunSettings.ModuleInclude.Count > 0
             && r.ReferenceRun.CoverageTool.Length > 0
             && r.ReferenceRun.CoverageToolVersion.Length > 0,
-          label: "[exclusions] coverage tool and settings should be disclosed", at: Contract
+          label: "[exclusions] coverage tool and settings should be disclosed",
+          at: Contract
         )
         // Static instrumentation rewrites the assemblies under test on disk; a
         // run that used it may have measured a half-restored build.
@@ -101,7 +106,8 @@ public partial class Catalog
             r.RunSettings.DynamicManagedInstrumentation
             && !r.RunSettings.StaticManagedInstrumentation
             && r.ReferenceRun.Instrumentation == "dynamic",
-          label: "[exclusions] instrumentation should be dynamic only", at: Contract
+          label: "[exclusions] instrumentation should be dynamic only",
+          at: Contract
         )
         // An uncommitted tree is measured honestly (the staged tree says exactly
         // what), but the numbers describe code no commit holds.
@@ -112,13 +118,15 @@ public partial class Catalog
         )
         .Check(
           condition: r => r.UnknownDeclaredSkips.Count == 0,
-          label: "[stale-skip] declared skips should name projects of the solution", at: Contract,
+          label: "[stale-skip] declared skips should name projects of the solution",
+          at: Contract,
           severity: CheckSeverity.Warn
         )
         .Observe(metric: r => r.StagedId, label: "staged")
         .Observe(metric: r => r.ReferenceRun.RunId, label: "reference run")
         .Observe(
-          metric: r => $"{r.ReferenceRun.CoverageTool} {r.ReferenceRun.CoverageToolVersion} ({r.ReferenceRun.Instrumentation})",
+          metric: r =>
+            $"{r.ReferenceRun.CoverageTool} {r.ReferenceRun.CoverageToolVersion} ({r.ReferenceRun.Instrumentation})",
           label: "coverage tool"
         )
         .Observe(
@@ -129,7 +137,9 @@ public partial class Catalog
           metric: r =>
             string.Join(
               ", ",
-              r.ReferenceRun.GatedTiers.Where(t => !t.Active).Select(t => t.Name).DefaultIfEmpty("none")
+              r.ReferenceRun.GatedTiers.Where(t => !t.Active)
+                .Select(t => t.Name)
+                .DefaultIfEmpty("none")
             ),
           label: "gated tiers that did not run"
         )
@@ -157,38 +167,49 @@ public partial class Catalog
         )
         .CheckEach(
           condition: r => r.ScopeKind != "full" || r.FinishedAt.Length > 0,
-          label: "[run-status] a full run should have finished", at: Contract
+          label: "[run-status] a full run should have finished",
+          at: Contract
         )
         .CheckEach(
           condition: r => !r.StagedAlone || r.Status == "passed",
-          label: "[run-status] a run staged alone should have passed", at: Contract
+          label: "[run-status] a run staged alone should have passed",
+          at: Contract
         )
         .CheckEach(
           condition: r => r.ScopeKind != "full" || !r.Filtered,
-          label: "[run-status] a full run should not be filtered", at: Contract
+          label: "[run-status] a full run should not be filtered",
+          at: Contract
         )
         .CheckEach(
           condition: r => r.ScopeKind != "full" || r.CompleteLibrarySet,
-          label: "[complete-set] a full run should measure every library test project", at: Contract
+          label: "[complete-set] a full run should measure every library test project",
+          at: Contract
         )
         .CheckEach(
           condition: r => r.ScopeKind != "full" || r.CompleteExampleSet,
-          label: "[complete-set] a full run should measure every example", at: Contract
+          label: "[complete-set] a full run should measure every example",
+          at: Contract
         )
         .CheckEach(
           condition: r => Sha1.IsMatch(r.Tree),
-          label: "[single-sha] every run should name the tree it measured", at: Contract
+          label: "[single-sha] every run should name the tree it measured",
+          at: Contract
         )
         .CheckEach(
           condition: r => r.Instrumentation == "dynamic",
-          label: "[exclusions] every run should instrument dynamically", at: Contract
+          label: "[exclusions] every run should instrument dynamically",
+          at: Contract
         )
         .Check(
           condition: r => r.DuplicateValues(x => x.RunId).MustBe(0),
           label: "run ids should be unique"
         )
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
-        .Observe(metric: rows => string.Join(", ", rows.Select(r => $"{r.RunId} ({r.ScopeKind}, {r.Supplies})")), label: "runs")
+        .Observe(
+          metric: rows =>
+            string.Join(", ", rows.Select(r => $"{r.RunId} ({r.ScopeKind}, {r.Supplies})")),
+          label: "runs"
+        )
         .Bind(b => b.Json().OnLocal(Roots.Staged).At("runs.json"))
     );
 
@@ -198,24 +219,34 @@ public partial class Catalog
       Item.Of<IEnumerable<CoverageEntryRow>>("CoverageEntries")
         .ReadOnly()
         .CheckConformsToSchema()
-        .CheckEach(condition: e => e.Status == "ok", label: "[run-status] every entry should have passed", at: Contract)
+        .CheckEach(
+          condition: e => e.Status == "ok",
+          label: "[run-status] every entry should have passed",
+          at: Contract
+        )
         .CheckEach(
           condition: e => e.RunScope != "full" || !e.Filtered,
-          label: "[run-status] no entry of a full run should be filtered", at: Contract
+          label: "[run-status] no entry of a full run should be filtered",
+          at: Contract
         )
         // Which of its files still describe the staged content is judged per
         // file, on CoverageEntryFiles; here, that there is a tree to judge by.
         .CheckEach(
           condition: e => e.Stale || (Sha1.IsMatch(e.Tree) && Sha1.IsMatch(e.StagedTree)),
-          label: "[single-sha] every counted entry should name the tree it measured and the staged tree", at: Contract
+          label: "[single-sha] every counted entry should name the tree it measured and the staged tree",
+          at: Contract
         )
         .CheckEach(
-          condition: e => e.Stale == (e.StaleReason.Length > 0) && (!e.Stale || (e.XmlFile.Length == 0 && e.DroppedFiles == 0)),
-          label: "[single-sha] a stale entry should say why and have no staged report", at: Contract
+          condition: e =>
+            e.Stale == (e.StaleReason.Length > 0)
+            && (!e.Stale || (e.XmlFile.Length == 0 && e.DroppedFiles == 0)),
+          label: "[single-sha] a stale entry should say why and have no staged report",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.Stale || (e.BuildId.Length > 0 && e.BuildId == e.StagedBuildId),
-          label: "[same-build] every counted entry should measure the staged build", at: Contract
+          label: "[same-build] every counted entry should measure the staged build",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.Kind is "project" or "example",
@@ -223,16 +254,21 @@ public partial class Catalog
         )
         .CheckEach(
           condition: e =>
-            e.Kind == "example" ? e.ProjectType == "Example" : e.ProjectType is "LibraryTest" or "IntegrationTest",
-          label: "[complete-set] every entry should be a test project or example of the solution", at: Contract
+            e.Kind == "example"
+              ? e.ProjectType == "Example"
+              : e.ProjectType is "LibraryTest" or "IntegrationTest",
+          label: "[complete-set] every entry should be a test project or example of the solution",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.ProfilerInitialized,
-          label: "[collection] the coverage profiler should have attached", at: Contract
+          label: "[collection] the coverage profiler should have attached",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.LinesValid > 0 || e.EmptyReportAccepted,
-          label: "[collection] every report should have instrumented lines", at: Contract
+          label: "[collection] every report should have instrumented lines",
+          at: Contract
         )
         // The profiler reports only the assemblies a test loads, so the tests
         // of a target with no code (the umbrella package) may load none. That
@@ -240,16 +276,21 @@ public partial class Catalog
         .CheckEach(
           condition: e =>
             !e.EmptyReportAccepted
-            || (e.TargetState == "target-has-no-code" && e.LinesValid == 0 && e.XmlFile.Length == 0),
-          label: "[collection] only a test project whose target has no code may have an empty report", at: Contract
+            || (
+              e.TargetState == "target-has-no-code" && e.LinesValid == 0 && e.XmlFile.Length == 0
+            ),
+          label: "[collection] only a test project whose target has no code may have an empty report",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.TargetState != "measured" || e.TargetLinesCovered > 0,
-          label: "[collection] every target with code should be hit", at: Contract
+          label: "[collection] every target with code should be hit",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.Kind != "example" || e.LinesCovered > 0,
-          label: "[collection] every example should hit library code", at: Contract
+          label: "[collection] every example should hit library code",
+          at: Contract
         )
         .Check(
           condition: r => r.DuplicateValues(e => e.Name).MustBe(0),
@@ -259,7 +300,8 @@ public partial class Catalog
         // counted test projects declaring one target would make that ambiguous.
         .Check(
           condition: r => r.DuplicateValues(e => UnitTarget(e)).MustBe(0),
-          label: "[complete-set] no two counted test projects should target the same assembly", at: ContractFull
+          label: "[complete-set] no two counted test projects should target the same assembly",
+          at: ContractFull
         )
         .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
         .Observe(
@@ -267,7 +309,10 @@ public partial class Catalog
           label: "entries with tests that did not run"
         )
         .Observe(metric: rows => Names(rows.Where(e => e.Stale)), label: "stale entries")
-        .Observe(metric: rows => Names(rows.Where(e => e.DroppedFiles > 0)), label: "partly stale entries")
+        .Observe(
+          metric: rows => Names(rows.Where(e => e.DroppedFiles > 0)),
+          label: "partly stale entries"
+        )
         .Observe(metric: rows => Names(rows.Where(e => e.Filtered)), label: "filtered entries")
         .Observe(
           metric: rows => Names(rows.Where(e => e.NewerFailureRunId.Length > 0)),
@@ -289,11 +334,13 @@ public partial class Catalog
         .CheckConformsToSchema()
         .CheckEach(
           condition: f => f.Dropped || f.EntryBlob == f.StagedBlob,
-          label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file", at: Contract
+          label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file",
+          at: Contract
         )
         .CheckEach(
           condition: f => !f.Dropped || f.EntryBlob != f.StagedBlob,
-          label: "[single-sha] only a file that changed since its entry's run should be dropped", at: Contract
+          label: "[single-sha] only a file that changed since its entry's run should be dropped",
+          at: Contract
         )
         // One build instruments a file the same way in every test process that
         // loads it; a counted file whose lines differ between entries would
@@ -301,7 +348,8 @@ public partial class Catalog
         // file's lines in the newest entry that counts it.
         .CheckEach(
           condition: f => f.Dropped || f.LinesDigest == f.ReferenceLinesDigest,
-          label: "[same-build] each file should have the same instrumented lines in every entry that counts it", at: Contract
+          label: "[same-build] each file should have the same instrumented lines in every entry that counts it",
+          at: Contract
         )
         .Check(
           condition: r => r.DuplicateValues(f => (f.Entry, f.RepoPath)).MustBe(0),
@@ -309,7 +357,15 @@ public partial class Catalog
         )
         .Observe(metric: rows => rows.Count(f => f.Dropped), label: "dropped (entry, file) facts")
         .Observe(
-          metric: rows => string.Join(", ", rows.Where(f => f.Dropped).Select(f => f.RepoPath).Distinct().Order(StringComparer.Ordinal).DefaultIfEmpty("none")),
+          metric: rows =>
+            string.Join(
+              ", ",
+              rows.Where(f => f.Dropped)
+                .Select(f => f.RepoPath)
+                .Distinct()
+                .Order(StringComparer.Ordinal)
+                .DefaultIfEmpty("none")
+            ),
           label: "files counted from fewer entries than measured them"
         )
         .Observe(
@@ -331,7 +387,8 @@ public partial class Catalog
         )
         .CheckEach(
           condition: p => !p.IsTarget || p.LinesValid == 0 || !p.ZeroHit,
-          label: "[collection] no target assembly with code should be zero-hit", at: Contract
+          label: "[collection] no target assembly with code should be zero-hit",
+          at: Contract
         )
         .Bind(b => b.Csv().OnLocal(Roots.Staged).At("packages.csv"))
     );
@@ -344,23 +401,28 @@ public partial class Catalog
         .ReadOnly()
         .Check(
           condition: d => d.Values.All(r => r.Sources.Count == 1),
-          label: "[paths] each report should name one source directory", at: Contract
+          label: "[paths] each report should name one source directory",
+          at: Contract
         )
         .Check(
           condition: d => d.Values.All(r => r.LinesValid > 0),
-          label: "[collection] each report should have instrumented lines", at: Contract
+          label: "[collection] each report should have instrumented lines",
+          at: Contract
         )
         .Check(
           condition: d => !Filenames(d).Any(IsUrl),
-          label: "[paths] class filenames should not be urls", at: Contract
+          label: "[paths] class filenames should not be urls",
+          at: Contract
         )
         .Check(
           condition: d => Filenames(d).All(f => IsUrl(f) || IsRelative(f)),
-          label: "[paths] class filenames should be relative to their report's source", at: Contract
+          label: "[paths] class filenames should be relative to their report's source",
+          at: Contract
         )
         .Check(
           condition: d => d.Values.All(TotalsCountUniqueLines),
-          label: "[xml-reconciles] each report's totals should count its own unique lines", at: Contract
+          label: "[xml-reconciles] each report's totals should count its own unique lines",
+          at: Contract
         )
         .Observe(metric: d => d.Count, label: "reports")
         .Bind(b =>
@@ -403,15 +465,23 @@ public partial class Catalog
             || p.Measured
             || p.DeclaredSkip.Length > 0
             || (p.StagedMode == "overlay" && p.NoDataReason.Length > 0),
-          label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay", at: Contract
+          label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay",
+          at: Contract
         )
         .CheckEach(
           condition: p => p.DeclaredSkip.Length == 0 || !p.Measured,
-          label: "[stale-skip] a declared skip should not name a measured project", at: Contract,
+          label: "[stale-skip] a declared skip should not name a measured project",
+          at: Contract,
           severity: CheckSeverity.Warn
         )
         .Observe(
-          metric: rows => string.Join(", ", rows.Where(p => p.NoDataReason.Length > 0).Select(p => p.AssemblyName).DefaultIfEmpty("none")),
+          metric: rows =>
+            string.Join(
+              ", ",
+              rows.Where(p => p.NoDataReason.Length > 0)
+                .Select(p => p.AssemblyName)
+                .DefaultIfEmpty("none")
+            ),
           label: "no data"
         )
         .Bind(b => b.Csv().OnLocal(Roots.Staged).At("projects.csv"))
@@ -433,15 +503,18 @@ public partial class Catalog
         )
         .CheckEach(
           condition: e => e.InSource,
-          label: "[paths] every reported file should be a source file of the staged tree", at: Contract
+          label: "[paths] every reported file should be a source file of the staged tree",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.ReportedMaxLine == 0 || e.AssemblyName.Length > 0,
-          label: "[paths] every reported file should be owned by a library", at: Contract
+          label: "[paths] every reported file should be owned by a library",
+          at: Contract
         )
         .CheckEach(
           condition: e => e.ReportedMaxLine <= e.TotalLines,
-          label: "[paths] no reported line should be past the end of its file", at: Contract
+          label: "[paths] no reported line should be past the end of its file",
+          at: Contract
         )
         .Bind(b => b.Csv().OnLocal(Roots.Staged).At("src_inventory.csv"))
     );
@@ -460,7 +533,9 @@ public partial class Catalog
 
   /// <summary>The assembly an entry is the unit entry of, or null when it is none (not compared).</summary>
   private static string? UnitTarget(CoverageEntryRow e) =>
-    e.Kind == "project" && e.TargetState == "measured" && !e.Stale && e.Status == "ok" ? e.TargetAssembly : null;
+    e.Kind == "project" && e.TargetState == "measured" && !e.Stale && e.Status == "ok"
+      ? e.TargetAssembly
+      : null;
 
   private static string Names(IEnumerable<CoverageEntryRow> entries) =>
     string.Join(", ", entries.Select(e => e.Name).DefaultIfEmpty("none"));
@@ -490,7 +565,8 @@ public partial class Catalog
       var lines = new Dictionary<(string, int), bool>();
       foreach (var cls in package.Classes)
       foreach (var line in cls.Lines)
-        lines[(cls.Filename, line.Number)] = lines.GetValueOrDefault((cls.Filename, line.Number)) || line.Hits > 0;
+        lines[(cls.Filename, line.Number)] =
+          lines.GetValueOrDefault((cls.Filename, line.Number)) || line.Hits > 0;
       valid += lines.Count;
       covered += lines.Values.Count(ran => ran);
     }
@@ -586,7 +662,11 @@ public partial class Catalog
     /// <c>mode: "overlay"</c> for an overlay. <paramref name="examples"/> says
     /// whether a counted example entry was staged.
     /// </summary>
-    public static CoverageRunRecord Record(bool examples = false, CoverageRunInfo? reference = null, string mode = "single-run")
+    public static CoverageRunRecord Record(
+      bool examples = false,
+      CoverageRunInfo? reference = null,
+      string mode = "single-run"
+    )
     {
       var run = reference ?? Run();
       return new()
@@ -693,7 +773,10 @@ public partial class Catalog
         NoDataReason = "",
       };
 
-    public static SrcInventoryEntry File(string repoPath = "src/core/Pkg/A.cs", int reportedMaxLine = 12) =>
+    public static SrcInventoryEntry File(
+      string repoPath = "src/core/Pkg/A.cs",
+      int reportedMaxLine = 12
+    ) =>
       new()
       {
         AssemblyName = "Pkg",
@@ -710,7 +793,11 @@ public partial class Catalog
     public static CoberturaReport Report(params string[] filenames) =>
       Report(filenames, sources: ["/repo/src/core/Pkg/"]);
 
-    public static CoberturaReport Report(string[] filenames, List<string> sources, string package = "Pkg") =>
+    public static CoberturaReport Report(
+      string[] filenames,
+      List<string> sources,
+      string package = "Pkg"
+    ) =>
       new()
       {
         LinesValid = 2 * filenames.Length,
@@ -726,7 +813,11 @@ public partial class Catalog
               {
                 Name = "Pkg.A",
                 Filename = f,
-                Lines = [new CoberturaLine { Number = 1, Hits = 1 }, new CoberturaLine { Number = 2, Hits = 0 }],
+                Lines =
+                [
+                  new CoberturaLine { Number = 1, Hits = 1 },
+                  new CoberturaLine { Number = 2, Hits = 0 },
+                ],
               })
               .ToList(),
           },
@@ -739,7 +830,10 @@ public partial class Catalog
   {
     [JsonFixture("Fixtures/contract/coverage_run/valid.json")]
     public void Overlay_PassesEveryRule(ItemReport<CoverageRunRecord> report) =>
-      Assert.That(report.Observed<string>(label: "coverage tool"), Is.EqualTo("Microsoft Code Coverage 18.13.0 (dynamic)"));
+      Assert.That(
+        report.Observed<string>(label: "coverage tool"),
+        Is.EqualTo("Microsoft Code Coverage 18.13.0 (dynamic)")
+      );
 
     [JsonFixture("Fixtures/contract/coverage_run/single_full_run.json")]
     public void SingleFullRun_PassesEveryRule(ItemReport<CoverageRunRecord> report) =>
@@ -791,13 +885,24 @@ public partial class Catalog
     /// <summary>An older run under the run root is left out of the overlay and named, not refused.</summary>
     [JsonFixture("Fixtures/contract/coverage_run/ignored_v2_run.json")]
     public void IgnoredOldRun_IsNamed(ItemReport<CoverageRunRecord> report) =>
-      Assert.That(report.Observed<string>(label: "ignored runs"), Is.EqualTo("20261210T120000Z-785054b6-4242"));
+      Assert.That(
+        report.Observed<string>(label: "ignored runs"),
+        Is.EqualTo("20261210T120000Z-785054b6-4242")
+      );
 
     [JsonFixture("Fixtures/contract/coverage_run/valid.json")]
-    public void ObservesTheAcceptedEmptyReportsAndTiersThatDidNotRun(ItemReport<CoverageRunRecord> report)
+    public void ObservesTheAcceptedEmptyReportsAndTiersThatDidNotRun(
+      ItemReport<CoverageRunRecord> report
+    )
     {
-      Assert.That(report.Observed<string>(label: "empty reports accepted (target has no code)"), Is.EqualTo("Umbrella.Tests"));
-      Assert.That(report.Observed<string>(label: "gated tiers that did not run"), Is.EqualTo("postgres"));
+      Assert.That(
+        report.Observed<string>(label: "empty reports accepted (target has no code)"),
+        Is.EqualTo("Umbrella.Tests")
+      );
+      Assert.That(
+        report.Observed<string>(label: "gated tiers that did not run"),
+        Is.EqualTo("postgres")
+      );
     }
   }
 
@@ -807,7 +912,10 @@ public partial class Catalog
     /// <summary>A full run and a later partial one (the on-stop hook's, filtered) stack.</summary>
     [JsonFixture("Fixtures/contract/coverage_runs/valid.json")]
     public void FullAndPartialRuns_PassEveryRule(ItemReport<CoverageRunInfo> report) =>
-      Assert.That(report.Observed<string>(label: "runs"), Is.EqualTo("hook (partial, 1), full (full, 3)"));
+      Assert.That(
+        report.Observed<string>(label: "runs"),
+        Is.EqualTo("hook (partial, 1), full (full, 3)")
+      );
 
     /// <summary>A partial run that failed still supplies the entries that passed in it.</summary>
     [JsonFixture("Fixtures/contract/coverage_runs/failed_partial_run.json")]
@@ -821,7 +929,11 @@ public partial class Catalog
     [JsonFixture("Fixtures/contract/coverage_runs/failed_run_staged_alone.json")]
     [Fails(label: "[run-status] a run staged alone should have passed")]
     public void FailedRunStagedAlone_Fails(ItemReport<CoverageRunInfo> report) =>
-      Assert.That(report[label: "[run-status] a run staged alone should have passed"].Offenders.Select(r => r.RunId), Is.EqualTo(new[] { "full" }));
+      Assert.That(
+        report[label: "[run-status] a run staged alone should have passed"]
+          .Offenders.Select(r => r.RunId),
+        Is.EqualTo(new[] { "full" })
+      );
 
     [JsonFixture("Fixtures/contract/coverage_runs/full_run_unfinished.json")]
     [Fails(label: "[run-status] a full run should have finished")]
@@ -878,7 +990,10 @@ public partial class Catalog
 
     [JsonFixture("Fixtures/contract/coverage_entries/newer_failure.json")]
     public void NewerFailure_IsObserved(ItemReport<CoverageEntryRow> report) =>
-      Assert.That(report.Observed<string>(label: "entries whose latest attempt failed"), Is.EqualTo("Pkg.Tests"));
+      Assert.That(
+        report.Observed<string>(label: "entries whose latest attempt failed"),
+        Is.EqualTo("Pkg.Tests")
+      );
 
     /// <summary>The on-stop hook's runs exclude RequiresDocker tests: allowed in a partial run, and said.</summary>
     [JsonFixture("Fixtures/contract/coverage_entries/filtered_partial_entry.json")]
@@ -888,7 +1003,10 @@ public partial class Catalog
     [JsonFixture("Fixtures/contract/coverage_entries/errored_entry.json")]
     [Fails(label: "[run-status] every entry should have passed")]
     public void ErroredEntry_Fails(ItemReport<CoverageEntryRow> report) =>
-      Assert.That(report[label: "[run-status] every entry should have passed"].Offenders.Select(e => e.Name), Is.EqualTo(new[] { "Pkg.Tests" }));
+      Assert.That(
+        report[label: "[run-status] every entry should have passed"].Offenders.Select(e => e.Name),
+        Is.EqualTo(new[] { "Pkg.Tests" })
+      );
 
     [JsonFixture("Fixtures/contract/coverage_entries/filtered_entry.json")]
     [Fails(label: "[run-status] no entry of a full run should be filtered")]
@@ -904,7 +1022,9 @@ public partial class Catalog
     public void StaleEntryWithDroppedFiles_Fails() { }
 
     [JsonFixture("Fixtures/contract/coverage_entries/no_tree.json")]
-    [Fails(label: "[single-sha] every counted entry should name the tree it measured and the staged tree")]
+    [Fails(
+      label: "[single-sha] every counted entry should name the tree it measured and the staged tree"
+    )]
     public void EntryWithoutATree_Fails() { }
 
     [JsonFixture("Fixtures/contract/coverage_entries/stale_entry_with_report.json")]
@@ -941,7 +1061,9 @@ public partial class Catalog
     public void LinesValidZero_Fails() { }
 
     [JsonFixture("Fixtures/contract/coverage_entries/empty_report_target_with_code.json")]
-    [Fails(label: "[collection] only a test project whose target has no code may have an empty report")]
+    [Fails(
+      label: "[collection] only a test project whose target has no code may have an empty report"
+    )]
     public void EmptyReportForATargetWithCode_Fails() { }
 
     [JsonFixture("Fixtures/contract/coverage_entries/target_not_hit.json")]
@@ -960,7 +1082,8 @@ public partial class Catalog
     [Fails(label: "[complete-set] no two counted test projects should target the same assembly")]
     public void TwoTestProjectsOfOneTarget_Fail(ItemReport<CoverageEntryRow> report) =>
       Assert.That(
-        report[label: "[complete-set] no two counted test projects should target the same assembly"].Offenders.Select(e => e.Name),
+        report[label: "[complete-set] no two counted test projects should target the same assembly"]
+          .Offenders.Select(e => e.Name),
         Is.EquivalentTo(new[] { "Pkg.Tests", "Pkg.MoreTests" })
       );
 
@@ -997,8 +1120,9 @@ public partial class Catalog
     [FUnitItemTest]
     public void RelativeFilenames_PassEveryRule() =>
       Assert.That(
-        EvaluateValue(Dir(Fixtures.Report("A.cs", "Sub/B.cs"), Fixtures.Report("A.cs", "Sub/B.cs")))
-          .Failures.Count == 0
+        EvaluateValue(
+          Dir(Fixtures.Report("A.cs", "Sub/B.cs"), Fixtures.Report("A.cs", "Sub/B.cs"))
+        ).Failures.Count == 0
       );
 
     [FUnitItemTest]
@@ -1042,7 +1166,9 @@ public partial class Catalog
       doubled.LinesValid = 4;
       Assert.That(
         EvaluateValue(Dir(doubled))
-          .FailedOnly(label: "[xml-reconciles] each report's totals should count its own unique lines")
+          .FailedOnly(
+            label: "[xml-reconciles] each report's totals should count its own unique lines"
+          )
       );
     }
 
@@ -1061,21 +1187,32 @@ public partial class Catalog
     /// <summary>Two entries of runs on different trees agree on every file neither changed.</summary>
     [JsonFixture("Fixtures/contract/coverage_entry_files/valid.json")]
     public void UnchangedFiles_PassEveryRule(ItemReport<EntryFileRow> report) =>
-      Assert.That(report.Observed<string>(label: "files counted from fewer entries than measured them"), Is.EqualTo("none"));
+      Assert.That(
+        report.Observed<string>(label: "files counted from fewer entries than measured them"),
+        Is.EqualTo("none")
+      );
 
     /// <summary>A file changed since one entry's run is dropped from that entry only, and said.</summary>
     [JsonFixture("Fixtures/contract/coverage_entry_files/changed_file_dropped.json")]
     public void ChangedFile_IsDroppedFromThatEntry(ItemReport<EntryFileRow> report)
     {
-      Assert.That(report.Observed<string>(label: "files counted from fewer entries than measured them"), Is.EqualTo("src/core/Pkg/A.cs"));
+      Assert.That(
+        report.Observed<string>(label: "files counted from fewer entries than measured them"),
+        Is.EqualTo("src/core/Pkg/A.cs")
+      );
       Assert.That(report.Observed<int>(label: "dropped (entry, file) facts"), Is.EqualTo(1));
     }
 
     [JsonFixture("Fixtures/contract/coverage_entry_files/changed_file_counted.json")]
-    [Fails(label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file")]
+    [Fails(
+      label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file"
+    )]
     public void ChangedFileCounted_Fails(ItemReport<EntryFileRow> report) =>
       Assert.That(
-        report[label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file"].Offenders.Select(f => f.Entry),
+        report[
+          label: "[single-sha] every counted (entry, file) fact should have measured the staged tree's content of that file"
+        ]
+          .Offenders.Select(f => f.Entry),
         Is.EqualTo(new[] { "Ex" })
       );
 
@@ -1085,9 +1222,14 @@ public partial class Catalog
 
     /// <summary>One file instrumented two ways by entries that both count it: not one build.</summary>
     [JsonFixture("Fixtures/contract/coverage_entry_files/file_built_two_ways.json")]
-    [Fails(label: "[same-build] each file should have the same instrumented lines in every entry that counts it")]
+    [Fails(
+      label: "[same-build] each file should have the same instrumented lines in every entry that counts it"
+    )]
     public void FileBuiltTwoWays_Fails(ItemReport<EntryFileRow> report) =>
-      Assert.That(report.Observed<string>(label: "files measured differently between entries"), Is.EqualTo("src/core/Pkg/B.cs"));
+      Assert.That(
+        report.Observed<string>(label: "files measured differently between entries"),
+        Is.EqualTo("src/core/Pkg/B.cs")
+      );
 
     [JsonFixture("Fixtures/contract/coverage_entry_files/listed_twice.json")]
     [Fails(label: "each entry should list a file once")]
@@ -1106,17 +1248,29 @@ public partial class Catalog
       Assert.That(report.Observed<string>(label: "no data"), Is.EqualTo("Umbrella.Tests"));
 
     [JsonFixture("Fixtures/contract/project_manifest/unmeasured_test_project.json")]
-    [Fails(label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay")]
+    [Fails(
+      label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay"
+    )]
     public void UnmeasuredTestProject_Fails(ItemReport<ProjectManifestEntry> report) =>
-      Assert.That(report[label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay"].Offenders.Select(p => p.AssemblyName), Is.EqualTo(new[] { "Umbrella.Tests" }));
+      Assert.That(
+        report[
+          label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay"
+        ]
+          .Offenders.Select(p => p.AssemblyName),
+        Is.EqualTo(new[] { "Umbrella.Tests" })
+      );
 
     /// <summary>Only the overlay may leave a project without data; a single run must measure it.</summary>
     [JsonFixture("Fixtures/contract/project_manifest/no_data_in_single_run.json")]
-    [Fails(label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay")]
+    [Fails(
+      label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay"
+    )]
     public void NoDataInASingleRun_Fails() { }
 
     [JsonFixture("Fixtures/contract/project_manifest/unmeasured_example.json")]
-    [Fails(label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay")]
+    [Fails(
+      label: "[complete-set] every test project and example should be measured, declared skipped, or recorded as no data by the overlay"
+    )]
     public void UnmeasuredExample_Fails() { }
 
     [JsonFixture("Fixtures/contract/project_manifest/skip_of_measured_project.json")]

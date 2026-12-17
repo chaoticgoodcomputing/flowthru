@@ -50,7 +50,11 @@ public static partial class CompilerGeneratedOwner
 
     var ownerClass = firstGenerated < 0 ? className : string.Join('/', segments[..firstGenerated]);
     var names = (firstGenerated < 0 ? [] : segments[firstGenerated..]).Append(methodName).ToList();
-    var owner = names.Select(n => OwnerName().Match(n)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+    var owner = names
+      .Select(n => OwnerName().Match(n))
+      .FirstOrDefault(m => m.Success)
+      ?.Groups[1]
+      .Value;
     var ordinal = names
       .Select(n => OrdinalPattern().Match(n))
       .Where(m => m.Success)

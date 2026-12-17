@@ -54,14 +54,34 @@ public static class BuildLineFactsStep
         .ToHashSet(StringComparer.Ordinal);
       var entries = entryRows.Where(CoverageDefinition.Counts).ToList();
       var unitEntries = UnitEntries(entries, libraries);
-      var unitOf = unitEntries.ToDictionary(kv => kv.Key, kv => kv.Value.Name, StringComparer.Ordinal);
-      var relative = inventory.ToDictionary(i => i.RepoPath, i => i.RelativePath, StringComparer.Ordinal);
-      var ownerOf = inventory.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
+      var unitOf = unitEntries.ToDictionary(
+        kv => kv.Key,
+        kv => kv.Value.Name,
+        StringComparer.Ordinal
+      );
+      var relative = inventory.ToDictionary(
+        i => i.RepoPath,
+        i => i.RelativePath,
+        StringComparer.Ordinal
+      );
+      var ownerOf = inventory.ToDictionary(
+        i => i.RepoPath,
+        i => i.AssemblyName,
+        StringComparer.Ordinal
+      );
       var runId = run.StagedId;
 
       var facts = rows.Where(r => libraries.Contains(r.FileOwner))
         .GroupBy(r => (r.FileOwner, r.RepoPath, r.LineNumber))
-        .Select(g => Fact(runId, g.Key.FileOwner, relative.GetValueOrDefault(g.Key.RepoPath, g.Key.RepoPath), unitOf.GetValueOrDefault(g.Key.FileOwner, ""), g.ToList()))
+        .Select(g =>
+          Fact(
+            runId,
+            g.Key.FileOwner,
+            relative.GetValueOrDefault(g.Key.RepoPath, g.Key.RepoPath),
+            unitOf.GetValueOrDefault(g.Key.FileOwner, ""),
+            g.ToList()
+          )
+        )
         .OrderBy(f => f.Library, StringComparer.Ordinal)
         .ThenBy(f => f.RepoPath, StringComparer.Ordinal)
         .ThenBy(f => f.LineNumber)
@@ -98,8 +118,8 @@ public static class BuildLineFactsStep
             LinkedInCovered = linked.Covered,
             TestsNotRun = kv.Value.TestsNotRun,
             NotRunReasons = kv.Value.NotRunReasons,
-            UnitDroppedFiles = kv.Value.DroppedPaths
-              .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            UnitDroppedFiles = kv
+              .Value.DroppedPaths.Split(';', StringSplitOptions.RemoveEmptyEntries)
               .Count(p => ownerOf.GetValueOrDefault(p) == kv.Key),
           };
         })
@@ -119,17 +139,28 @@ public static class BuildLineFactsStep
   )
   {
     var byTarget = entries
-      .Where(e => e.Kind == "project" && e.TargetState == "measured" && libraries.Contains(e.TargetAssembly))
+      .Where(e =>
+        e.Kind == "project" && e.TargetState == "measured" && libraries.Contains(e.TargetAssembly)
+      )
       .GroupBy(e => e.TargetAssembly, StringComparer.Ordinal);
     return byTarget.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
   }
 
-  private static LineFact Fact(string runId, string library, string relativePath, string unitEntry, List<MethodLineRow> rows)
+  private static LineFact Fact(
+    string runId,
+    string library,
+    string relativePath,
+    string unitEntry,
+    List<MethodLineRow> rows
+  )
   {
     var unit = false;
     var integration = new HashSet<string>(StringComparer.Ordinal);
     var peer = new HashSet<string>(StringComparer.Ordinal);
-    int branchesValid = 0, unitBranches = 0, integrationBranches = 0, peerBranches = 0;
+    int branchesValid = 0,
+      unitBranches = 0,
+      integrationBranches = 0,
+      peerBranches = 0;
     var assemblies = new SortedSet<string>(StringComparer.Ordinal);
     var coveredBy = new SortedSet<string>(StringComparer.Ordinal);
     foreach (var r in rows)
@@ -157,7 +188,10 @@ public static class BuildLineFactsStep
       }
     }
     // A report lists each line under one method; order makes the pick deterministic if it ever doesn't.
-    var owner = rows.MinBy(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature), OwnerOrder.Instance)!;
+    var owner = rows.MinBy(
+      r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature),
+      OwnerOrder.Instance
+    )!;
     return new LineFact
     {
       RunId = runId,
@@ -235,7 +269,12 @@ public static class BuildLineFactsStep
         BranchesValid = branchesValid,
       };
 
-    internal static CoverageEntryRow Entry(string name, int targetLines = 0, int targetCovered = 0, int notRun = 0) =>
+    internal static CoverageEntryRow Entry(
+      string name,
+      int targetLines = 0,
+      int targetCovered = 0,
+      int notRun = 0
+    ) =>
       new()
       {
         RunId = "lib",
@@ -266,7 +305,8 @@ public static class BuildLineFactsStep
         TargetHasCode = name.EndsWith(".Tests", StringComparison.Ordinal),
         TargetLinesValid = targetLines,
         TargetLinesCovered = targetCovered,
-        TargetState = name.StartsWith("Ex", StringComparison.Ordinal) ? "example"
+        TargetState =
+          name.StartsWith("Ex", StringComparison.Ordinal) ? "example"
           : name.EndsWith(".Tests", StringComparison.Ordinal) ? "measured"
           : "no-mirror-target",
         ProfilerInitialized = true,
@@ -303,7 +343,13 @@ public static class BuildLineFactsStep
         NoDataReason = "",
       };
 
-    internal static SrcInventoryEntry File(string owner, string relative, int lines = 50, string excludedByFile = "", string attributes = "") =>
+    internal static SrcInventoryEntry File(
+      string owner,
+      string relative,
+      int lines = 50,
+      string excludedByFile = "",
+      string attributes = ""
+    ) =>
       new()
       {
         AssemblyName = owner,
@@ -339,15 +385,30 @@ public static class BuildLineFactsStep
     public void Provenance_FollowsTheEntryThatRanTheLine()
     {
       var (facts, _) = Build(
-        [Row("Pkg.Tests", "Pkg", 1, 2), Row("Ex", "Pkg", 2, 3), Row("Peer.Tests", "Pkg", 3, 4), Row("Pkg.Tests", "Pkg", 4, 0)],
+        [
+          Row("Pkg.Tests", "Pkg", 1, 2),
+          Row("Ex", "Pkg", 2, 3),
+          Row("Peer.Tests", "Pkg", 3, 4),
+          Row("Pkg.Tests", "Pkg", 4, 0),
+        ],
         [Entry("Pkg.Tests"), Entry("Ex"), Entry("Peer.Tests")],
         "Pkg",
         "Peer"
       );
 
       Assert.That(
-        facts.Select(f => (f.LineNumber, f.UnitCovered, f.IntegrationEntries, f.PeerEntries, f.CoveredBy)),
-        Is.EqualTo(new[] { (1, true, 0, 0, "Pkg.Tests"), (2, false, 1, 0, "Ex"), (3, false, 0, 1, "Peer.Tests"), (4, false, 0, 0, "") })
+        facts.Select(f =>
+          (f.LineNumber, f.UnitCovered, f.IntegrationEntries, f.PeerEntries, f.CoveredBy)
+        ),
+        Is.EqualTo(
+          new[]
+          {
+            (1, true, 0, 0, "Pkg.Tests"),
+            (2, false, 1, 0, "Ex"),
+            (3, false, 0, 1, "Peer.Tests"),
+            (4, false, 0, 0, ""),
+          }
+        )
       );
       Assert.That(facts.All(f => f.UnitEntry == "Pkg.Tests"));
     }
@@ -357,14 +418,21 @@ public static class BuildLineFactsStep
     {
       // Pkg's A.cs line 1 is compiled into Peer too; Peer.Tests runs it there.
       var (facts, reconciliation) = Build(
-        [Row("Pkg.Tests", "Pkg", 1, 0), Row("Peer.Tests", "Peer", 1, 5), Row("Peer.Tests", "Peer", 9, 1, owner: "Peer", file: "src/core/Peer/B.cs")],
+        [
+          Row("Pkg.Tests", "Pkg", 1, 0),
+          Row("Peer.Tests", "Peer", 1, 5),
+          Row("Peer.Tests", "Peer", 9, 1, owner: "Peer", file: "src/core/Peer/B.cs"),
+        ],
         [Entry("Pkg.Tests", 1, 0), Entry("Peer.Tests", 2, 2)],
         "Pkg",
         "Peer"
       );
 
       var linked = facts.Single(f => f.Library == "Pkg");
-      Assert.That((linked.Assemblies, linked.UnitCovered, linked.PeerEntries), Is.EqualTo(("Peer|Pkg", false, 1)));
+      Assert.That(
+        (linked.Assemblies, linked.UnitCovered, linked.PeerEntries),
+        Is.EqualTo(("Peer|Pkg", false, 1))
+      );
       var peer = reconciliation.Single(r => r.Library == "Peer");
       Assert.That((peer.LinkedInLines, peer.LinkedInCovered), Is.EqualTo((1, 1)));
       Assert.That(reconciliation.Single(r => r.Library == "Pkg").LinkedInLines, Is.EqualTo(0));
@@ -384,17 +452,27 @@ public static class BuildLineFactsStep
       );
 
       var f = facts.Single();
-      Assert.That((f.BranchesValid, f.UnitBranchesCovered, f.IntegrationBranchesCovered), Is.EqualTo((4, 1, 3)));
+      Assert.That(
+        (f.BranchesValid, f.UnitBranchesCovered, f.IntegrationBranchesCovered),
+        Is.EqualTo((4, 1, 3))
+      );
       Assert.That(CoverageDefinition.CombinedBranches(f), Is.EqualTo(3));
     }
 
     [FUnitStepTest(typeof(BuildLineFactsStep))]
     public void Reconciliation_CarriesTheManifestCountsAndSkippedTests()
     {
-      var (_, reconciliation) = Build([Row("Pkg.Tests", "Pkg", 1, 1)], [Entry("Pkg.Tests", 7, 5, notRun: 3)], "Pkg");
+      var (_, reconciliation) = Build(
+        [Row("Pkg.Tests", "Pkg", 1, 1)],
+        [Entry("Pkg.Tests", 7, 5, notRun: 3)],
+        "Pkg"
+      );
 
       var r = reconciliation.Single();
-      Assert.That((r.UnitEntry, r.ManifestLines, r.ManifestCovered, r.TestsNotRun), Is.EqualTo(("Pkg.Tests", 7, 5, 3)));
+      Assert.That(
+        (r.UnitEntry, r.ManifestLines, r.ManifestCovered, r.TestsNotRun),
+        Is.EqualTo(("Pkg.Tests", 7, 5, 3))
+      );
     }
 
     /// <summary>A stale unit entry is no unit entry, and its rows were never flattened.</summary>
@@ -403,7 +481,14 @@ public static class BuildLineFactsStep
     {
       var (facts, reconciliation) = Build(
         [Row("Peer.Tests", "Pkg", 1, 1)],
-        [Entry("Pkg.Tests", 7, 5) with { Stale = true, StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs" }, Entry("Peer.Tests")],
+        [
+          Entry("Pkg.Tests", 7, 5) with
+          {
+            Stale = true,
+            StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs",
+          },
+          Entry("Peer.Tests"),
+        ],
         "Pkg"
       );
 
@@ -413,7 +498,11 @@ public static class BuildLineFactsStep
     [FUnitStepTest(typeof(BuildLineFactsStep))]
     public void LineOfNoLibrary_IsNotAFact()
     {
-      var (facts, _) = Build([Row("Pkg.Tests", "Pkg", 1, 1, owner: "")], [Entry("Pkg.Tests")], "Pkg");
+      var (facts, _) = Build(
+        [Row("Pkg.Tests", "Pkg", 1, 1, owner: "")],
+        [Entry("Pkg.Tests")],
+        "Pkg"
+      );
 
       Assert.That(facts, Is.Empty);
     }

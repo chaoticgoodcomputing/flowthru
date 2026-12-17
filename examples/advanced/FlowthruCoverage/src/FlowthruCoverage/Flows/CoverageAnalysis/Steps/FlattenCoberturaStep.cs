@@ -46,13 +46,25 @@ public static class FlattenCoberturaStep
     {
       var (reports, entryRows, packageRows, inventoryRows, entryFiles) = inputs;
       var changed = entryFiles.Where(f => f.Dropped).Select(f => (f.Entry, f.RepoPath)).ToHashSet();
-      var changedDrops = new Dictionary<(string Entry, string RunId, string Package), (HashSet<string> Files, int Lines)>();
-      var owners = inventoryRows.ToDictionary(i => i.RepoPath, i => i.AssemblyName, StringComparer.Ordinal);
+      var changedDrops =
+        new Dictionary<
+          (string Entry, string RunId, string Package),
+          (HashSet<string> Files, int Lines)
+        >();
+      var owners = inventoryRows.ToDictionary(
+        i => i.RepoPath,
+        i => i.AssemblyName,
+        StringComparer.Ordinal
+      );
       var dropped = packageRows
         .Where(p => !p.IsTarget && p.ZeroHit)
         .Select(p => (p.Entry, p.Package))
         .ToHashSet();
-      var byFile = reports.ToDictionary(kv => Path.GetFileName(kv.Key), kv => kv.Value, StringComparer.Ordinal);
+      var byFile = reports.ToDictionary(
+        kv => Path.GetFileName(kv.Key),
+        kv => kv.Value,
+        StringComparer.Ordinal
+      );
       var entries = entryRows.Where(CoverageDefinition.Counts).ToList();
 
       var rows = new List<LineCoverageRow>();
@@ -68,7 +80,10 @@ public static class FlattenCoberturaStep
             var key = (entry.Name, entry.RunId, pkg.Name);
             var (files, lines) = changedDrops.GetValueOrDefault(key, ([], 0));
             files.Add(repoPath);
-            changedDrops[key] = (files, lines + cls.Methods.SelectMany(m => m.Lines).Select(l => l.Number).Distinct().Count());
+            changedDrops[key] = (
+              files,
+              lines + cls.Methods.SelectMany(m => m.Lines).Select(l => l.Number).Distinct().Count()
+            );
             continue;
           }
           var owner = owners.GetValueOrDefault(repoPath, "");
@@ -149,7 +164,12 @@ public static class FlattenCoberturaStep
   /// <summary>FUnit tests for <see cref="FlattenCoberturaStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static CoberturaClass Class(string name, string file, string method, params (int Line, int Hits, string Cond)[] lines) =>
+    private static CoberturaClass Class(
+      string name,
+      string file,
+      string method,
+      params (int Line, int Hits, string Cond)[] lines
+    ) =>
       new()
       {
         Name = name,
@@ -161,13 +181,23 @@ public static class FlattenCoberturaStep
             Name = method,
             Signature = "()",
             Lines = lines
-              .Select(l => new CoberturaLine { Number = l.Line, Hits = l.Hits, ConditionCoverage = l.Cond })
+              .Select(l => new CoberturaLine
+              {
+                Number = l.Line,
+                Hits = l.Hits,
+                ConditionCoverage = l.Cond,
+              })
               .ToList(),
           },
         ],
       };
 
-    internal static CoveragePackageRow Package(string name, bool target, bool zeroHit, int lines = 1) =>
+    internal static CoveragePackageRow Package(
+      string name,
+      bool target,
+      bool zeroHit,
+      int lines = 1
+    ) =>
       new()
       {
         RunId = "lib",
@@ -235,7 +265,11 @@ public static class FlattenCoberturaStep
       return (rows.ToList(), drops.ToList());
     }
 
-    private static CoverageEntryRow Entry => Data.Catalog.Fixtures.Entry() with { SourceDir = "src/core/" };
+    private static CoverageEntryRow Entry =>
+      Data.Catalog.Fixtures.Entry() with
+      {
+        SourceDir = "src/core/",
+      };
 
     [FUnitStepTest(typeof(FlattenCoberturaStep))]
     public void Rows_AreKeyedByRepoPath_AndCarryRunAndCommit()
@@ -243,7 +277,14 @@ public static class FlattenCoberturaStep
       var report = new CoberturaReport
       {
         Sources = ["/repo/src/core/"],
-        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 2, "50% (1/2)"))] }],
+        Packages =
+        [
+          new CoberturaPackage
+          {
+            Name = "Pkg",
+            Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 2, "50% (1/2)"))],
+          },
+        ],
       };
 
       var row = Flatten(report, Entry, Package("Pkg", target: true, zeroHit: false)).Rows.Single();
@@ -264,10 +305,25 @@ public static class FlattenCoberturaStep
       var report = new CoberturaReport
       {
         Sources = ["/repo/src/core/"],
-        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))] }],
+        Packages =
+        [
+          new CoberturaPackage
+          {
+            Name = "Pkg",
+            Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))],
+          },
+        ],
       };
 
-      var (rows, drops) = Flatten(report, Entry with { Stale = true, StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs" }, Package("Pkg", target: true, zeroHit: false));
+      var (rows, drops) = Flatten(
+        report,
+        Entry with
+        {
+          Stale = true,
+          StaleReason = "1 file(s) changed since: src/core/Pkg/A.cs",
+        },
+        Package("Pkg", target: true, zeroHit: false)
+      );
 
       Assert.That((rows.Count, drops.Count), Is.EqualTo((0, 0)));
     }
@@ -287,7 +343,11 @@ public static class FlattenCoberturaStep
           new CoberturaPackage
           {
             Name = "Pkg",
-            Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""), (4, 0, "")), Class("Pkg.C", "Pkg/C.cs", "N", (7, 1, ""))],
+            Classes =
+            [
+              Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""), (4, 0, "")),
+              Class("Pkg.C", "Pkg/C.cs", "N", (7, 1, "")),
+            ],
           },
         ],
       };
@@ -307,12 +367,19 @@ public static class FlattenCoberturaStep
 
       var (rows, drops) = Flatten(
         report,
-        Entry with { DroppedFiles = 1, DroppedPaths = "src/core/Pkg/A.cs" },
+        Entry with
+        {
+          DroppedFiles = 1,
+          DroppedPaths = "src/core/Pkg/A.cs",
+        },
         [File("src/core/Pkg/A.cs", dropped: true), File("src/core/Pkg/C.cs", dropped: false)],
         Package("Pkg", target: true, zeroHit: false)
       );
 
-      Assert.That(rows.Select(r => r.RepoPath).Distinct(), Is.EqualTo(new[] { "src/core/Pkg/C.cs" }));
+      Assert.That(
+        rows.Select(r => r.RepoPath).Distinct(),
+        Is.EqualTo(new[] { "src/core/Pkg/C.cs" })
+      );
       var drop = drops.Single();
       Assert.That(
         (drop.TestProject, drop.SrcPackage, drop.Reason, drop.Files, drop.Lines),
@@ -328,8 +395,16 @@ public static class FlattenCoberturaStep
         Sources = ["/repo/src/core/"],
         Packages =
         [
-          new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))] },
-          new CoberturaPackage { Name = "Peer", Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 0, ""))] },
+          new CoberturaPackage
+          {
+            Name = "Pkg",
+            Classes = [Class("Pkg.A", "Pkg/A.cs", "M", (3, 1, ""))],
+          },
+          new CoberturaPackage
+          {
+            Name = "Peer",
+            Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 0, ""))],
+          },
         ],
       };
 
@@ -351,7 +426,14 @@ public static class FlattenCoberturaStep
       var report = new CoberturaReport
       {
         Sources = ["/repo/src/core/"],
-        Packages = [new CoberturaPackage { Name = "Peer", Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 1, ""))] }],
+        Packages =
+        [
+          new CoberturaPackage
+          {
+            Name = "Peer",
+            Classes = [Class("Peer.B", "Peer/B.cs", "N", (5, 1, ""))],
+          },
+        ],
       };
 
       var (rows, drops) = Flatten(report, Entry, Package("Peer", target: false, zeroHit: false));
@@ -367,7 +449,14 @@ public static class FlattenCoberturaStep
       var report = new CoberturaReport
       {
         Sources = ["/repo/src/core/"],
-        Packages = [new CoberturaPackage { Name = "Pkg", Classes = [Class("Pkg.B", "Peer/B.cs", "N", (5, 1, ""))] }],
+        Packages =
+        [
+          new CoberturaPackage
+          {
+            Name = "Pkg",
+            Classes = [Class("Pkg.B", "Peer/B.cs", "N", (5, 1, ""))],
+          },
+        ],
       };
 
       var row = Flatten(report, Entry, Package("Pkg", target: true, zeroHit: false)).Rows.Single();

@@ -160,7 +160,12 @@ public static class CoverageStates
   /// excluded by a source pattern; else unmeasured if its library was not measured;
   /// else excluded by an attribute its source declares; else it has nothing to cover.
   /// </summary>
-  public static string OfFile(bool hasLines, string excludedByFile, string excludeAttributes, bool libraryMeasured) =>
+  public static string OfFile(
+    bool hasLines,
+    string excludedByFile,
+    string excludeAttributes,
+    bool libraryMeasured
+  ) =>
     hasLines ? Measured
     : excludedByFile.Length > 0 ? ExcludedByFile
     : !libraryMeasured ? Unmeasured

@@ -45,7 +45,9 @@ public static class ClassifyCoverageStep
       var libraries = libraryRows
         .Where(l => l.State != CoverageStates.NoCode)
         .ToDictionary(l => l.Library, StringComparer.Ordinal);
-      var entries = entryRows.Where(e => e.Status == "ok").ToDictionary(e => e.Name, StringComparer.Ordinal);
+      var entries = entryRows
+        .Where(e => e.Status == "ok")
+        .ToDictionary(e => e.Name, StringComparer.Ordinal);
       var runId = libraryRows.Select(l => l.RunId).FirstOrDefault() ?? "";
 
       var dependents = projectRows
@@ -59,7 +61,8 @@ public static class ClassifyCoverageStep
 
       (string Section, string Subgroup, string Order) Column(CoverageEntryRow e) =>
         e.Kind == "example" ? ("Examples", "", e.Name)
-        : libraries.TryGetValue(e.TargetAssembly, out var target) && target.State == CoverageStates.Measured
+        : libraries.TryGetValue(e.TargetAssembly, out var target)
+        && target.State == CoverageStates.Measured
           ? ("Library Tests", target.Subgroup, e.TargetAssembly)
         : ("Other Tests", "", e.Name);
 
@@ -92,15 +95,20 @@ public static class ClassifyCoverageStep
         .ToList();
 
       var withCells = real.Select(r => r.TestProject).ToHashSet(StringComparer.Ordinal);
-      var anchorLibrary = real.Select(r => r.Library).OrderBy(l => l, StringComparer.Ordinal).FirstOrDefault()
+      var anchorLibrary =
+        real.Select(r => r.Library).OrderBy(l => l, StringComparer.Ordinal).FirstOrDefault()
         ?? libraries.Keys.OrderBy(l => l, StringComparer.Ordinal).FirstOrDefault()
         ?? "";
-      var anchorEntry = real.Select(r => r.TestProject).OrderBy(e => e, StringComparer.Ordinal).FirstOrDefault() ?? "";
+      var anchorEntry =
+        real.Select(r => r.TestProject).OrderBy(e => e, StringComparer.Ordinal).FirstOrDefault()
+        ?? "";
 
       PivotCoverageRow Ghost(string entry, string library, string reason)
       {
-        var (section, subgroup, _) = entries.TryGetValue(entry, out var e) ? Column(e)
-          : noData.TryGetValue(entry, out var p) ? (p.ProjectType == "Example" ? "Examples" : "Other Tests", "", entry)
+        var (section, subgroup, _) =
+          entries.TryGetValue(entry, out var e) ? Column(e)
+          : noData.TryGetValue(entry, out var p)
+            ? (p.ProjectType == "Example" ? "Examples" : "Other Tests", "", entry)
           : ("Library Tests", "", entry);
         return new PivotCoverageRow
         {
@@ -119,29 +127,37 @@ public static class ClassifyCoverageStep
         };
       }
 
-      var ghostColumns = entries.Values
-        .Where(e => !withCells.Contains(e.Name) && anchorLibrary.Length > 0)
-        .Select(e => Ghost(
-          e.Name,
-          anchorLibrary,
-          e.Stale ? $"stale: run {e.RunId} is stale ({e.StaleReason}); in no total"
-          : e.TargetState == FlattenCoberturaStep.TargetHasNoCode
-            ? $"target {e.TargetAssembly} has no code: this entry measures nothing"
-            : "ran no line of any library"
-        ))
+      var ghostColumns = entries
+        .Values.Where(e => !withCells.Contains(e.Name) && anchorLibrary.Length > 0)
+        .Select(e =>
+          Ghost(
+            e.Name,
+            anchorLibrary,
+            e.Stale ? $"stale: run {e.RunId} is stale ({e.StaleReason}); in no total"
+              : e.TargetState == FlattenCoberturaStep.TargetHasNoCode
+                ? $"target {e.TargetAssembly} has no code: this entry measures nothing"
+              : "ran no line of any library"
+          )
+        )
         .Concat(
-          noData.Values
-            .Where(_ => anchorLibrary.Length > 0)
+          noData
+            .Values.Where(_ => anchorLibrary.Length > 0)
             .Select(p => Ghost(p.AssemblyName, anchorLibrary, $"no data: {p.NoDataReason}"))
         );
-      var ghostRows = libraries.Values
-        .Where(l => l.State != CoverageStates.Measured && anchorEntry.Length > 0)
-        .Select(l => Ghost(anchorEntry, l.Library, "not measured: no report instrumented this library"));
+      var ghostRows = libraries
+        .Values.Where(l => l.State != CoverageStates.Measured && anchorEntry.Length > 0)
+        .Select(l =>
+          Ghost(anchorEntry, l.Library, "not measured: no report instrumented this library")
+        );
 
-      return real
-        .Concat(ghostColumns)
+      return real.Concat(ghostColumns)
         .Concat(ghostRows)
-        .Select(r => (Row: r, Order: entries.TryGetValue(r.TestProject, out var e) ? Column(e).Order : r.TestProject))
+        .Select(r =>
+          (
+            Row: r,
+            Order: entries.TryGetValue(r.TestProject, out var e) ? Column(e).Order : r.TestProject
+          )
+        )
         .OrderBy(t => SectionOrder(t.Row.Section))
         .ThenBy(t => SubgroupOrder(t.Row.Subgroup))
         .ThenByDescending(t => t.Row.Section == "Library Tests" ? DependentsOf(t.Order) : 0)
@@ -174,7 +190,12 @@ public static class ClassifyCoverageStep
   /// <summary>FUnit tests for <see cref="ClassifyCoverageStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static PackageCoverageRow Cell(string entry, string library, int covered, int total = 10) =>
+    private static PackageCoverageRow Cell(
+      string entry,
+      string library,
+      int covered,
+      int total = 10
+    ) =>
       new()
       {
         RunId = "lib",
@@ -185,17 +206,34 @@ public static class ClassifyCoverageStep
         CoveragePercent = CoverageDefinition.Percent(covered, total) ?? 0,
       };
 
-    private static LibraryCoverageRow Library(string name, string subgroup = "Core", string state = "measured") =>
-      BuildProvenanceIcicleStep.Tests.Library(state == "measured" ? [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "", library: name)] : [], name, state: state) with
+    private static LibraryCoverageRow Library(
+      string name,
+      string subgroup = "Core",
+      string state = "measured"
+    ) =>
+      BuildProvenanceIcicleStep.Tests.Library(
+        state == "measured"
+          ? [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "", library: name)]
+          : [],
+        name,
+        state: state
+      ) with
       {
         Subgroup = subgroup,
       };
 
-    private List<PivotCoverageRow> Run(PackageCoverageRow[] cells, CoverageEntryRow[] entries, params LibraryCoverageRow[] libraries) =>
-      Run(cells, entries, [], libraries);
+    private List<PivotCoverageRow> Run(
+      PackageCoverageRow[] cells,
+      CoverageEntryRow[] entries,
+      params LibraryCoverageRow[] libraries
+    ) => Run(cells, entries, [], libraries);
 
-    private List<PivotCoverageRow> Run(PackageCoverageRow[] cells, CoverageEntryRow[] entries, ProjectManifestEntry[] projects, params LibraryCoverageRow[] libraries) =>
-      Invoke(ClassifyCoverageStep.Create(), (cells, entries, projects, libraries)).ToList();
+    private List<PivotCoverageRow> Run(
+      PackageCoverageRow[] cells,
+      CoverageEntryRow[] entries,
+      ProjectManifestEntry[] projects,
+      params LibraryCoverageRow[] libraries
+    ) => Invoke(ClassifyCoverageStep.Create(), (cells, entries, projects, libraries)).ToList();
 
     /// <summary>A column pairs with a library by the entry's declared target, whatever the entry is called.</summary>
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
@@ -204,13 +242,23 @@ public static class ClassifyCoverageStep
       var oddlyNamed = BuildLineFactsStep.Tests.Entry("Pkg.Tests") with { Name = "PkgSpecs" };
       var rows = Run(
         [Cell("PkgSpecs", "Pkg", 5), Cell("Arch.Tests", "Pkg", 1), Cell("Ex", "Pkg", 2)],
-        [oddlyNamed, BuildLineFactsStep.Tests.Entry("Arch.Tests") with { TargetAssembly = "", TargetState = "no-mirror-target" }, BuildLineFactsStep.Tests.Entry("Ex")],
+        [
+          oddlyNamed,
+          BuildLineFactsStep.Tests.Entry("Arch.Tests") with
+          {
+            TargetAssembly = "",
+            TargetState = "no-mirror-target",
+          },
+          BuildLineFactsStep.Tests.Entry("Ex"),
+        ],
         Library("Pkg")
       );
 
       Assert.That(
         rows.Select(r => (r.TestProject, r.Section)),
-        Is.EqualTo(new[] { ("PkgSpecs", "Library Tests"), ("Arch.Tests", "Other Tests"), ("Ex", "Examples") })
+        Is.EqualTo(
+          new[] { ("PkgSpecs", "Library Tests"), ("Arch.Tests", "Other Tests"), ("Ex", "Examples") }
+        )
       );
     }
 
@@ -218,11 +266,21 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void EntryWithNoCodeTarget_IsAGhostColumn()
     {
-      var umbrella = BuildLineFactsStep.Tests.Entry("Umbrella.Tests") with { TargetState = "target-has-no-code" };
-      var rows = Run([Cell("Pkg.Tests", "Pkg", 5)], [BuildLineFactsStep.Tests.Entry("Pkg.Tests"), umbrella], Library("Pkg"));
+      var umbrella = BuildLineFactsStep.Tests.Entry("Umbrella.Tests") with
+      {
+        TargetState = "target-has-no-code",
+      };
+      var rows = Run(
+        [Cell("Pkg.Tests", "Pkg", 5)],
+        [BuildLineFactsStep.Tests.Entry("Pkg.Tests"), umbrella],
+        Library("Pkg")
+      );
 
       var ghost = rows.Single(r => r.IsGhost);
-      Assert.That((ghost.TestProject, ghost.Library, ghost.CoveragePercent), Is.EqualTo(("Umbrella.Tests", "Pkg", -1.0)));
+      Assert.That(
+        (ghost.TestProject, ghost.Library, ghost.CoveragePercent),
+        Is.EqualTo(("Umbrella.Tests", "Pkg", -1.0))
+      );
       Assert.That(ghost.GhostReason, Does.Contain("Umbrella has no code"));
     }
 
@@ -230,21 +288,38 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void StaleAndNoDataEntries_AreGhostColumns()
     {
-      var stale = BuildLineFactsStep.Tests.Entry("Old.Tests") with { Stale = true, StaleReason = "1 file(s) changed since: src/core/Old/A.cs" };
+      var stale = BuildLineFactsStep.Tests.Entry("Old.Tests") with
+      {
+        Stale = true,
+        StaleReason = "1 file(s) changed since: src/core/Old/A.cs",
+      };
       var rows = Run(
         [Cell("Pkg.Tests", "Pkg", 5)],
         [BuildLineFactsStep.Tests.Entry("Pkg.Tests"), stale],
-        [Data.Catalog.Fixtures.Project("Gone.Tests") with { Measured = false, StagedMode = "overlay", NoDataReason = "no run measured it" }],
+        [
+          Data.Catalog.Fixtures.Project("Gone.Tests") with
+          {
+            Measured = false,
+            StagedMode = "overlay",
+            NoDataReason = "no run measured it",
+          },
+        ],
         Library("Pkg")
       );
 
       Assert.That(
         rows.Where(r => r.IsGhost).Select(r => (r.TestProject, r.Section, r.GhostReason)),
-        Is.EqualTo(new[]
-        {
-          ("Gone.Tests", "Other Tests", "no data: no run measured it"),
-          ("Old.Tests", "Other Tests", "stale: run lib is stale (1 file(s) changed since: src/core/Old/A.cs); in no total"),
-        })
+        Is.EqualTo(
+          new[]
+          {
+            ("Gone.Tests", "Other Tests", "no data: no run measured it"),
+            (
+              "Old.Tests",
+              "Other Tests",
+              "stale: run lib is stale (1 file(s) changed since: src/core/Old/A.cs); in no total"
+            ),
+          }
+        )
       );
     }
 
@@ -252,10 +327,18 @@ public static class ClassifyCoverageStep
     [FUnitStepTest(typeof(ClassifyCoverageStep))]
     public void UnmeasuredLibrary_IsAGhostRow()
     {
-      var rows = Run([Cell("Pkg.Tests", "Pkg", 5)], [BuildLineFactsStep.Tests.Entry("Pkg.Tests")], Library("Pkg"), Library("Http", state: "unmeasured"));
+      var rows = Run(
+        [Cell("Pkg.Tests", "Pkg", 5)],
+        [BuildLineFactsStep.Tests.Entry("Pkg.Tests")],
+        Library("Pkg"),
+        Library("Http", state: "unmeasured")
+      );
 
       var ghost = rows.Single(r => r.IsGhost);
-      Assert.That((ghost.Library, ghost.GhostReason), Is.EqualTo(("Http", "not measured: no report instrumented this library")));
+      Assert.That(
+        (ghost.Library, ghost.GhostReason),
+        Is.EqualTo(("Http", "not measured: no report instrumented this library"))
+      );
     }
 
     /// <summary>Cells keep the fact table's counts; library tests are ordered by subgroup.</summary>
@@ -269,7 +352,10 @@ public static class ClassifyCoverageStep
         Library("Ext", "Extensions")
       );
 
-      Assert.That(rows.Select(r => (r.TestProject, r.CoveredLines, r.TotalLines, r.CoveragePercent)), Is.EqualTo(new[] { ("Core.Tests", 1, 2, 50.0), ("Ext.Tests", 3, 4, 75.0) }));
+      Assert.That(
+        rows.Select(r => (r.TestProject, r.CoveredLines, r.TotalLines, r.CoveragePercent)),
+        Is.EqualTo(new[] { ("Core.Tests", 1, 2, 50.0), ("Ext.Tests", 3, 4, 75.0) })
+      );
     }
 
     /// <summary>
@@ -281,14 +367,34 @@ public static class ClassifyCoverageStep
     public void LibraryTests_SortByTheirTargetsDependents_MostFirst()
     {
       ProjectManifestEntry Lib(string name, int dependents) =>
-        Data.Catalog.Fixtures.Project(name, "Library") with { LibraryDependents = dependents };
+        Data.Catalog.Fixtures.Project(name, "Library") with
+        {
+          LibraryDependents = dependents,
+        };
       var rows = Run(
-        [Cell("A.Tests", "A", 1), Cell("B.Tests", "B", 1), Cell("C.Tests", "C", 1), Cell("Ext.Tests", "Ext", 1)],
         [
-          BuildLineFactsStep.Tests.Entry("A.Tests") with { TargetAssembly = "A" },
-          BuildLineFactsStep.Tests.Entry("B.Tests") with { TargetAssembly = "B" },
-          BuildLineFactsStep.Tests.Entry("C.Tests") with { TargetAssembly = "C" },
-          BuildLineFactsStep.Tests.Entry("Ext.Tests") with { TargetAssembly = "Ext" },
+          Cell("A.Tests", "A", 1),
+          Cell("B.Tests", "B", 1),
+          Cell("C.Tests", "C", 1),
+          Cell("Ext.Tests", "Ext", 1),
+        ],
+        [
+          BuildLineFactsStep.Tests.Entry("A.Tests") with
+          {
+            TargetAssembly = "A",
+          },
+          BuildLineFactsStep.Tests.Entry("B.Tests") with
+          {
+            TargetAssembly = "B",
+          },
+          BuildLineFactsStep.Tests.Entry("C.Tests") with
+          {
+            TargetAssembly = "C",
+          },
+          BuildLineFactsStep.Tests.Entry("Ext.Tests") with
+          {
+            TargetAssembly = "Ext",
+          },
         ],
         [Lib("A", 0), Lib("B", 2), Lib("C", 2), Lib("Ext", 0)],
         Library("A", "Core"),
@@ -297,8 +403,14 @@ public static class ClassifyCoverageStep
         Library("Ext", "Extensions")
       );
 
-      Assert.That(rows.Select(r => r.TestProject), Is.EqualTo(new[] { "B.Tests", "C.Tests", "A.Tests", "Ext.Tests" }));
-      Assert.That(rows.Select(r => (r.Library, r.SrcDependentCount)), Is.EqualTo(new[] { ("B", 2), ("C", 2), ("A", 0), ("Ext", 0) }));
+      Assert.That(
+        rows.Select(r => r.TestProject),
+        Is.EqualTo(new[] { "B.Tests", "C.Tests", "A.Tests", "Ext.Tests" })
+      );
+      Assert.That(
+        rows.Select(r => (r.Library, r.SrcDependentCount)),
+        Is.EqualTo(new[] { ("B", 2), ("C", 2), ("A", 0), ("Ext", 0) })
+      );
     }
   }
 #endif

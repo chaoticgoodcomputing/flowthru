@@ -40,27 +40,40 @@ public static class BuildReportHeaderStep
     {
       var (run, runRows, entryRows, projectRows, dropped) = inputs;
       var runs = runRows.ToList();
-      var entries = entryRows.OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Name, StringComparer.Ordinal).ToList();
+      var entries = entryRows
+        .OrderBy(e => e.Kind, StringComparer.Ordinal)
+        .ThenBy(e => e.Name, StringComparer.Ordinal)
+        .ToList();
       var projects = projectRows.ToList();
       var counted = entries.Where(CoverageDefinition.Counts).ToList();
       var reference = run.ReferenceRun;
       var stagedAt = Instant(run.StagedAt);
 
-      var declared = projects.Where(p => p.DeclaredSkip.Length > 0).OrderBy(p => p.AssemblyName, StringComparer.Ordinal).ToList();
-      var staleSkips = run.UnknownDeclaredSkips
-        .Select(s => $"{s}: names no project of the solution")
-        .Concat(declared.Where(p => p.Measured).Select(p => $"{p.AssemblyName}: declared skipped, but the run measured it"))
+      var declared = projects
+        .Where(p => p.DeclaredSkip.Length > 0)
+        .OrderBy(p => p.AssemblyName, StringComparer.Ordinal)
+        .ToList();
+      var staleSkips = run
+        .UnknownDeclaredSkips.Select(s => $"{s}: names no project of the solution")
+        .Concat(
+          declared
+            .Where(p => p.Measured)
+            .Select(p => $"{p.AssemblyName}: declared skipped, but the run measured it")
+        )
         .ToList();
 
       var skipped = counted
         .Where(e => e.TestsNotRun > 0)
-        .SelectMany(e => Reasons(e.NotRunReasons).Select(r => new SkippedTests
-        {
-          Entry = e.Name,
-          Count = r.Count,
-          Tier = TierOf(r.Reason),
-          Reason = r.Reason,
-        }))
+        .SelectMany(e =>
+          Reasons(e.NotRunReasons)
+            .Select(r => new SkippedTests
+            {
+              Entry = e.Name,
+              Count = r.Count,
+              Tier = TierOf(r.Reason),
+              Reason = r.Reason,
+            })
+        )
         .OrderBy(s => s.Entry, StringComparer.Ordinal)
         .ThenByDescending(s => s.Count)
         .ToList();
@@ -74,7 +87,10 @@ public static class BuildReportHeaderStep
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)
         .ToList();
-      var noData = projects.Where(p => p.NoDataReason.Length > 0).OrderBy(p => p.AssemblyName, StringComparer.Ordinal).ToList();
+      var noData = projects
+        .Where(p => p.NoDataReason.Length > 0)
+        .OrderBy(p => p.AssemblyName, StringComparer.Ordinal)
+        .ToList();
       var failedSince = entries.Where(e => e.NewerFailureRunId.Length > 0).ToList();
       var filtered = counted.Where(e => e.Filtered).ToList();
 
@@ -112,17 +128,26 @@ public static class BuildReportHeaderStep
       if (notRun > 0)
         warnings.Add(
           $"PARTIAL: {notRun} test(s) in {counted.Count(e => e.TestsNotRun > 0)} test project(s) did not run"
-            + (inactive.Count > 0 ? $"; gated tiers not configured: {TierCounts(inactive, skipped)}" : "")
+            + (
+              inactive.Count > 0
+                ? $"; gated tiers not configured: {TierCounts(inactive, skipped)}"
+                : ""
+            )
             + ". Lines only they reach count as uncovered."
         );
       if (!run.ExamplesMeasured)
-        warnings.Add("INTEGRATION NOT MEASURED: no counted example entry, so integration coverage is shown as —, never 0%.");
+        warnings.Add(
+          "INTEGRATION NOT MEASURED: no counted example entry, so integration coverage is shown as —, never 0%."
+        );
       foreach (var s in staleSkips)
         warnings.Add($"CONTRACT WARNING [stale-skip] {s}");
 
       var verdict = warnings.Count > 0 ? "passed with warnings" : "passed";
-      var tool = $"{reference.CoverageTool} {reference.CoverageToolVersion} ({reference.Instrumentation})";
-      var collecting = runs.Where(r => counted.Any(e => e.RunId == r.RunId)).DefaultIfEmpty(reference).ToList();
+      var tool =
+        $"{reference.CoverageTool} {reference.CoverageToolVersion} ({reference.Instrumentation})";
+      var collecting = runs.Where(r => counted.Any(e => e.RunId == r.RunId))
+        .DefaultIfEmpty(reference)
+        .ToList();
       var from = collecting.Select(r => r.StartedAt).Min(StringComparer.Ordinal) ?? "";
       var to = collecting.Select(r => r.FinishedAt).Max(StringComparer.Ordinal) ?? "";
 
@@ -135,10 +160,13 @@ public static class BuildReportHeaderStep
           RunId = e.RunId,
           Age = Age(stagedAt, e.RunStartedAt),
           Filter = FilterNote(e.Filter),
-          LatestFailure = e.NewerFailureRunId.Length > 0 ? $"{e.NewerFailureRunId} ({e.NewerFailure})" : "",
+          LatestFailure =
+            e.NewerFailureRunId.Length > 0 ? $"{e.NewerFailureRunId} ({e.NewerFailure})" : "",
           DroppedFiles = e.DroppedFiles,
-          Note = e.Stale ? e.StaleReason
-            : e.DroppedFiles > 0 ? $"{e.DroppedFiles} changed file(s) not counted: {List(e.DroppedPaths.Split(';', StringSplitOptions.RemoveEmptyEntries))}"
+          Note =
+            e.Stale ? e.StaleReason
+            : e.DroppedFiles > 0
+              ? $"{e.DroppedFiles} changed file(s) not counted: {List(e.DroppedPaths.Split(';', StringSplitOptions.RemoveEmptyEntries))}"
             : "",
         })
         .Concat(
@@ -168,7 +196,11 @@ public static class BuildReportHeaderStep
           : $"run {run.StagedId} · commit {Short(run.CommitSha)}{dirty} · collected {from}",
         $"{tool} · settings {Short(run.RunSettings.Sha256)} · examples {(run.ExamplesMeasured ? "measured" : "not measured")}"
           + $" · contract {verdict}"
-          + (notRun > 0 ? $" · {notRun} tests not run (tiers off: {(inactive.Count > 0 ? string.Join(", ", inactive) : "none")})" : ""),
+          + (
+            notRun > 0
+              ? $" · {notRun} tests not run (tiers off: {(inactive.Count > 0 ? string.Join(", ", inactive) : "none")})"
+              : ""
+          ),
       };
       if (stale.Count + partly.Count + noData.Count + filtered.Count + failedSince.Count > 0)
         banner.Add(
@@ -187,10 +219,9 @@ public static class BuildReportHeaderStep
         Dirty = run.Dirty,
         CollectedFrom = from,
         CollectedTo = to,
-        Runs = runs
-          .Select(r =>
+        Runs = runs.Select(r =>
             $"{r.RunId} ({r.ScopeKind}{(r.Filtered ? $", {FilterNote(r.Filter)}" : "")}; "
-              + $"{r.Supplies} entr{(r.Supplies == 1 ? "y" : "ies")}; {Age(stagedAt, r.StartedAt)} old)"
+            + $"{r.Supplies} entr{(r.Supplies == 1 ? "y" : "ies")}; {Age(stagedAt, r.StartedAt)} old)"
           )
           .ToList(),
         Entries = provenance,
@@ -247,21 +278,32 @@ public static class BuildReportHeaderStep
   }
 
   private static DateTimeOffset? Instant(string iso) =>
-    DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+    DateTimeOffset.TryParse(
+      iso,
+      CultureInfo.InvariantCulture,
+      DateTimeStyles.AssumeUniversal,
+      out var t
+    )
+      ? t
+      : null;
 
   /// <summary>Up to eight names, then how many more.</summary>
   private static string List(IEnumerable<string> names)
   {
     var all = names.ToList();
-    return all.Count <= 8 ? string.Join(", ", all) : $"{string.Join(", ", all.Take(8))} and {all.Count - 8} more";
+    return all.Count <= 8
+      ? string.Join(", ", all)
+      : $"{string.Join(", ", all.Take(8))} and {all.Count - 8} more";
   }
 
-  private static readonly Regex ExcludedCategory = new(@"^\s*TestCategory\s*!=\s*(\w+)\s*$", RegexOptions.Compiled);
+  private static readonly Regex ExcludedCategory =
+    new(@"^\s*TestCategory\s*!=\s*(\w+)\s*$", RegexOptions.Compiled);
 
   private static string Short(string sha) => sha.Length > 8 ? sha[..8] : sha;
 
   private static readonly Regex Count = new(@"\s*\(x(\d+)\)\s*$", RegexOptions.Compiled);
-  private static readonly Regex Prefix = new(@"^(?:\w+:\s*)?(?:OneTimeSetUp:\s*)?", RegexOptions.Compiled);
+  private static readonly Regex Prefix =
+    new(@"^(?:\w+:\s*)?(?:OneTimeSetUp:\s*)?", RegexOptions.Compiled);
 
   /// <summary>The reasons in a manifest's <c>outcome: reason (xN) | …</c> list, without the outcome.</summary>
   internal static IEnumerable<(string Reason, int Count)> Reasons(string notRunReasons) =>
@@ -277,12 +319,17 @@ public static class BuildReportHeaderStep
   /// <summary>The gated tier a skip reason names, by the variable or marker the tier's tests print.</summary>
   internal static string TierOf(string reason) =>
     reason.Contains("FLOWTHRU_PG_TEST", StringComparison.Ordinal) ? "postgres"
-    : reason.Contains("FLOWTHRU_S3_TEST", StringComparison.Ordinal) || reason.Contains("[aws-s3]", StringComparison.Ordinal) ? "s3_live"
+    : reason.Contains("FLOWTHRU_S3_TEST", StringComparison.Ordinal)
+    || reason.Contains("[aws-s3]", StringComparison.Ordinal)
+      ? "s3_live"
     : reason.Contains("SPARK_HOME", StringComparison.Ordinal) ? "spark"
     : "";
 
   private static string TierCounts(List<string> inactive, List<SkippedTests> skipped) =>
-    string.Join(", ", inactive.Select(t => $"{t} ({TierNote(skipped.Where(s => s.Tier == t).Sum(s => s.Count))})"));
+    string.Join(
+      ", ",
+      inactive.Select(t => $"{t} ({TierNote(skipped.Where(s => s.Tier == t).Sum(s => s.Count))})")
+    );
 
   /// <summary>How many tests an unconfigured tier kept from running.</summary>
   internal static string TierNote(int count) => count > 0 ? $"{count} tests" : "no test needed it";
@@ -292,13 +339,27 @@ public static class BuildReportHeaderStep
   public class Tests : FUnitContext
   {
     private static CoverageEntryRow Entry(string name, int notRun = 0, string reasons = "") =>
-      BuildLineFactsStep.Tests.Entry(name, notRun: notRun) with { NotRunReasons = reasons };
+      BuildLineFactsStep.Tests.Entry(name, notRun: notRun) with
+      {
+        NotRunReasons = reasons,
+      };
 
-    private ReportHeader Run(CoverageRunRecord run, CoverageEntryRow[] entries, params ProjectManifestEntry[] projects) =>
-      Run(run, [run.ReferenceRun], entries, projects);
+    private ReportHeader Run(
+      CoverageRunRecord run,
+      CoverageEntryRow[] entries,
+      params ProjectManifestEntry[] projects
+    ) => Run(run, [run.ReferenceRun], entries, projects);
 
-    private ReportHeader Run(CoverageRunRecord run, CoverageRunInfo[] runs, CoverageEntryRow[] entries, params ProjectManifestEntry[] projects) =>
-      Invoke(BuildReportHeaderStep.Create(), (run, runs, entries, projects, Array.Empty<DroppedCoverageRow>()));
+    private ReportHeader Run(
+      CoverageRunRecord run,
+      CoverageRunInfo[] runs,
+      CoverageEntryRow[] entries,
+      params ProjectManifestEntry[] projects
+    ) =>
+      Invoke(
+        BuildReportHeaderStep.Create(),
+        (run, runs, entries, projects, Array.Empty<DroppedCoverageRow>())
+      );
 
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
     public void CleanCompleteRun_PassesWithoutWarnings()
@@ -306,11 +367,20 @@ public static class BuildReportHeaderStep
       var run = Data.Catalog.Fixtures.Record(examples: true);
       var header = Run(run, [Entry("Pkg.Tests")], Data.Catalog.Fixtures.Project("Pkg.Tests"));
 
-      Assert.That((header.ContractVerdict, header.Warnings.Count, header.Mode), Is.EqualTo(("passed", 0, "single-run")));
+      Assert.That(
+        (header.ContractVerdict, header.Warnings.Count, header.Mode),
+        Is.EqualTo(("passed", 0, "single-run"))
+      );
       Assert.That(header.Banner[0], Does.StartWith("run lib · commit 785054b6 · collected"));
-      Assert.That(header.Banner[1], Does.StartWith("Microsoft Code Coverage 18.13.0 (dynamic) · settings 62a9eca9"));
+      Assert.That(
+        header.Banner[1],
+        Does.StartWith("Microsoft Code Coverage 18.13.0 (dynamic) · settings 62a9eca9")
+      );
       Assert.That(header.Banner.Count, Is.EqualTo(2));
-      Assert.That(header.Entries.Select(e => (e.Entry, e.State, e.RunId, e.Age)), Is.EqualTo(new[] { ("Pkg.Tests", "counted", "lib", "20m") }));
+      Assert.That(
+        header.Entries.Select(e => (e.Entry, e.State, e.RunId, e.Age)),
+        Is.EqualTo(new[] { ("Pkg.Tests", "counted", "lib", "20m") })
+      );
     }
 
     [FUnitStepTest(typeof(BuildReportHeaderStep))]
@@ -319,16 +389,31 @@ public static class BuildReportHeaderStep
       var run = Data.Catalog.Fixtures.Record() with { Dirty = true };
       var header = Run(
         run,
-        [Entry("Pkg.Tests", 16, "NotExecuted: Set FLOWTHRU_PG_TEST_CONNSTRING to run. (x15) | NotExecuted: Benchmark (x1)")]
+        [
+          Entry(
+            "Pkg.Tests",
+            16,
+            "NotExecuted: Set FLOWTHRU_PG_TEST_CONNSTRING to run. (x15) | NotExecuted: Benchmark (x1)"
+          ),
+        ]
       );
 
       Assert.That(header.ContractVerdict, Is.EqualTo("passed with warnings"));
       Assert.That(header.Warnings[0], Does.StartWith("DIRTY TREE"));
-      Assert.That(header.Warnings[1], Does.Contain("16 test(s)").And.Contain("postgres (15 tests)"));
+      Assert.That(
+        header.Warnings[1],
+        Does.Contain("16 test(s)").And.Contain("postgres (15 tests)")
+      );
       Assert.That(header.Warnings[2], Does.StartWith("INTEGRATION NOT MEASURED"));
       Assert.That(
         header.SkippedTests.Select(s => (s.Count, s.Tier, s.Reason)),
-        Is.EqualTo(new[] { (15, "postgres", "Set FLOWTHRU_PG_TEST_CONNSTRING to run."), (1, "", "Benchmark") })
+        Is.EqualTo(
+          new[]
+          {
+            (15, "postgres", "Set FLOWTHRU_PG_TEST_CONNSTRING to run."),
+            (1, "", "Benchmark"),
+          }
+        )
       );
       Assert.That(header.Banner[0], Does.Contain("DIRTY"));
     }
@@ -344,20 +429,32 @@ public static class BuildReportHeaderStep
       var header = Run(
         run,
         [],
-        Data.Catalog.Fixtures.Project("Packaging.Tests", "IntegrationTest") with { Measured = false, DeclaredSkip = "tests the nupkgs" },
-        Data.Catalog.Fixtures.Project("Pkg.Tests") with { DeclaredSkip = "stale" }
+        Data.Catalog.Fixtures.Project("Packaging.Tests", "IntegrationTest") with
+        {
+          Measured = false,
+          DeclaredSkip = "tests the nupkgs",
+        },
+        Data.Catalog.Fixtures.Project("Pkg.Tests") with
+        {
+          DeclaredSkip = "stale",
+        }
       );
 
       Assert.That(header.ContractVerdict, Is.EqualTo("passed with warnings"));
       Assert.That(
         header.Warnings.Where(w => w.StartsWith("CONTRACT WARNING", StringComparison.Ordinal)),
-        Is.EqualTo(new[]
-        {
-          "CONTRACT WARNING [stale-skip] Gone.Tests: names no project of the solution",
-          "CONTRACT WARNING [stale-skip] Pkg.Tests: declared skipped, but the run measured it",
-        })
+        Is.EqualTo(
+          new[]
+          {
+            "CONTRACT WARNING [stale-skip] Gone.Tests: names no project of the solution",
+            "CONTRACT WARNING [stale-skip] Pkg.Tests: declared skipped, but the run measured it",
+          }
+        )
       );
-      Assert.That(header.DeclaredSkips, Is.EqualTo(new[] { "Packaging.Tests: tests the nupkgs", "Pkg.Tests: stale" }));
+      Assert.That(
+        header.DeclaredSkips,
+        Is.EqualTo(new[] { "Packaging.Tests: tests the nupkgs", "Pkg.Tests: stale" })
+      );
       Assert.That(header.EmptyReportsAccepted, Is.EqualTo(new[] { "Umbrella.Tests" }));
     }
 
@@ -375,7 +472,11 @@ public static class BuildReportHeaderStep
         Filtered = true,
         Filter = "TestCategory!=RequiresDocker",
       };
-      var full = Data.Catalog.Fixtures.Run("full") with { StartedAt = "2026-12-10T02:00:00Z", Supplies = 2 };
+      var full = Data.Catalog.Fixtures.Run("full") with
+      {
+        StartedAt = "2026-12-10T02:00:00Z",
+        Supplies = 2,
+      };
       var run = Data.Catalog.Fixtures.Record(examples: true, reference: hook, mode: "overlay");
       var header = Run(
         run,
@@ -407,35 +508,68 @@ public static class BuildReportHeaderStep
             DroppedPaths = "src/core/Pkg/A.cs",
           },
         ],
-        Data.Catalog.Fixtures.Project("Ex", "Example") with { Measured = false, StagedMode = "overlay", NoDataReason = "no run measured it" }
+        Data.Catalog.Fixtures.Project("Ex", "Example") with
+        {
+          Measured = false,
+          StagedMode = "overlay",
+          NoDataReason = "no run measured it",
+        }
       );
 
       Assert.That(
         header.Warnings,
-        Is.EqualTo(new[]
-        {
-          "LATEST ATTEMPT FAILED: Peer.Tests (run hook: tests-failed). Each shows its last passing result instead.",
-          "STALE: 1 entry (Peer.Tests) whose tests, settings or build changed since, or measured with other coverage settings: greyed, and excluded from every total. Re-run them to count them.",
-          "PARTLY STALE: 1 entry lost 1 changed file(s) (Iris); 1 file(s) are counted from fewer entries than measured them (src/core/Pkg/A.cs). Re-run them to count them.",
-          "NO DATA: 1 test project(s) or example(s) have no passing run (Ex). Lines only they reach count as uncovered.",
-          "FILTERED: Pkg.Tests (RequiresDocker tests excluded). Lines only the excluded tests reach count as uncovered.",
-        })
+        Is.EqualTo(
+          new[]
+          {
+            "LATEST ATTEMPT FAILED: Peer.Tests (run hook: tests-failed). Each shows its last passing result instead.",
+            "STALE: 1 entry (Peer.Tests) whose tests, settings or build changed since, or measured with other coverage settings: greyed, and excluded from every total. Re-run them to count them.",
+            "PARTLY STALE: 1 entry lost 1 changed file(s) (Iris); 1 file(s) are counted from fewer entries than measured them (src/core/Pkg/A.cs). Re-run them to count them.",
+            "NO DATA: 1 test project(s) or example(s) have no passing run (Ex). Lines only they reach count as uncovered.",
+            "FILTERED: Pkg.Tests (RequiresDocker tests excluded). Lines only the excluded tests reach count as uncovered.",
+          }
+        )
       );
       Assert.That(
-        header.Entries.Select(e => (e.Entry, e.State, e.RunId, e.Age, e.Filter, e.LatestFailure, e.DroppedFiles)),
-        Is.EqualTo(new[]
-        {
-          ("Peer.Tests", "stale", "full", "3d", "", "hook (tests-failed)", 0),
-          ("Pkg.Tests", "counted", "hook", "5m", "RequiresDocker tests excluded", "", 0),
-          ("Ex", "no data", "", "", "", "", 0),
-          ("Iris", "counted", "hook", "5m", "", "", 1),
-        })
+        header.Entries.Select(e =>
+          (e.Entry, e.State, e.RunId, e.Age, e.Filter, e.LatestFailure, e.DroppedFiles)
+        ),
+        Is.EqualTo(
+          new[]
+          {
+            ("Peer.Tests", "stale", "full", "3d", "", "hook (tests-failed)", 0),
+            ("Pkg.Tests", "counted", "hook", "5m", "RequiresDocker tests excluded", "", 0),
+            ("Ex", "no data", "", "", "", "", 0),
+            ("Iris", "counted", "hook", "5m", "", "", 1),
+          }
+        )
       );
       Assert.That(header.SkippedTests, Is.Empty, "a stale entry's skipped tests are in no total");
-      Assert.That(header.Banner[0], Does.StartWith("overlay of 2 run(s) · commit 785054b6 · collected 2026-12-13T01:55:00Z → 2026-12-13T01:56:00Z"));
-      Assert.That(header.Banner[2], Is.EqualTo("2 entries counted · 1 partly stale (1 file(s) lost) · 1 stale (grey) · 1 no data · 1 filtered · 1 latest attempt failed"));
-      Assert.That(header.Runs, Is.EqualTo(new[] { "hook (partial, RequiresDocker tests excluded; 1 entry; 5m old)", "full (full; 2 entries; 3d old)" }));
-      Assert.That(header.Entries.Single(e => e.Entry == "Iris").Note, Is.EqualTo("1 changed file(s) not counted: src/core/Pkg/A.cs"));
+      Assert.That(
+        header.Banner[0],
+        Does.StartWith(
+          "overlay of 2 run(s) · commit 785054b6 · collected 2026-12-13T01:55:00Z → 2026-12-13T01:56:00Z"
+        )
+      );
+      Assert.That(
+        header.Banner[2],
+        Is.EqualTo(
+          "2 entries counted · 1 partly stale (1 file(s) lost) · 1 stale (grey) · 1 no data · 1 filtered · 1 latest attempt failed"
+        )
+      );
+      Assert.That(
+        header.Runs,
+        Is.EqualTo(
+          new[]
+          {
+            "hook (partial, RequiresDocker tests excluded; 1 entry; 5m old)",
+            "full (full; 2 entries; 3d old)",
+          }
+        )
+      );
+      Assert.That(
+        header.Entries.Single(e => e.Entry == "Iris").Note,
+        Is.EqualTo("1 changed file(s) not counted: src/core/Pkg/A.cs")
+      );
     }
   }
 #endif

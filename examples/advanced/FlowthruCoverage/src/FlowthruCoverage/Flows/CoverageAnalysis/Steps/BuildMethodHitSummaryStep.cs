@@ -30,10 +30,11 @@ public static class BuildMethodHitSummaryStep
   }
 
   /// <summary>One row per method, with the entries that ran it and its name-only id.</summary>
-  internal static IEnumerable<(MethodHitSummaryRow Row, string NameId, IReadOnlyList<string> Entries)> Flatten(
-    IEnumerable<PackageCoverageReport> reports,
-    IEnumerable<ProjectManifestEntry> manifest
-  )
+  internal static IEnumerable<(
+    MethodHitSummaryRow Row,
+    string NameId,
+    IReadOnlyList<string> Entries
+  )> Flatten(IEnumerable<PackageCoverageReport> reports, IEnumerable<ProjectManifestEntry> manifest)
   {
     var subgroupOf = manifest
       .Where(e => e.ProjectType == "Library")
@@ -127,24 +128,50 @@ public static class BuildMethodHitSummaryStep
     internal static List<PackageCoverageReport> Reports(params LineFact[] facts) =>
       BuildMethodCoverageStep.Create()(facts).ToList();
 
-    private static LineFact Fact(string cls, string method, int line, string coveredBy = "", string signature = "()", string library = "Pkg") =>
-      BuildMethodCoverageStep.Tests.Fact(cls, method, line, coveredBy, signature, library);
+    private static LineFact Fact(
+      string cls,
+      string method,
+      int line,
+      string coveredBy = "",
+      string signature = "()",
+      string library = "Pkg"
+    ) => BuildMethodCoverageStep.Tests.Fact(cls, method, line, coveredBy, signature, library);
 
-    private List<MethodHitSummaryRow> Run(LineFact[] facts, params ProjectManifestEntry[] manifest) =>
-      Invoke(BuildMethodHitSummaryStep.Create(), (Reports(facts), manifest)).ToList();
+    private List<MethodHitSummaryRow> Run(
+      LineFact[] facts,
+      params ProjectManifestEntry[] manifest
+    ) => Invoke(BuildMethodHitSummaryStep.Create(), (Reports(facts), manifest)).ToList();
 
     /// <summary>Coverage is the fraction of the method's lines run, with unit coverage beside it.</summary>
     [FUnitStepTest(typeof(BuildMethodHitSummaryStep))]
     public void Row_CarriesFractionsOfTheMethodsLines()
     {
       var row = Run(
-        [Fact("Pkg.Ns.Foo", "Bar", 1, "Pkg.Tests"), Fact("Pkg.Ns.Foo", "Bar", 2, "Ex"), Fact("Pkg.Ns.Foo", "Bar", 3), Fact("Pkg.Ns.Foo", "Bar", 4)],
-        Manifest("Pkg", "Core")
-      ).Single();
+          [
+            Fact("Pkg.Ns.Foo", "Bar", 1, "Pkg.Tests"),
+            Fact("Pkg.Ns.Foo", "Bar", 2, "Ex"),
+            Fact("Pkg.Ns.Foo", "Bar", 3),
+            Fact("Pkg.Ns.Foo", "Bar", 4),
+          ],
+          Manifest("Pkg", "Core")
+        )
+        .Single();
 
       Assert.That(row.Id, Is.EqualTo("Pkg.Ns.Foo.Bar()"));
-      Assert.That((row.LineCount, row.CoveredLines, row.CoveredPercent, row.UnitCoveredLines, row.UnitPercent), Is.EqualTo((4, 2, (double?)50.0, 1, (double?)25.0)));
-      Assert.That((row.CoveringEntries, row.Overloads, row.UncoveredOverloads, row.Subgroup), Is.EqualTo((2, 1, 0, "Core")));
+      Assert.That(
+        (
+          row.LineCount,
+          row.CoveredLines,
+          row.CoveredPercent,
+          row.UnitCoveredLines,
+          row.UnitPercent
+        ),
+        Is.EqualTo((4, 2, (double?)50.0, 1, (double?)25.0))
+      );
+      Assert.That(
+        (row.CoveringEntries, row.Overloads, row.UncoveredOverloads, row.Subgroup),
+        Is.EqualTo((2, 1, 0, "Core"))
+      );
       Assert.That(row.BranchPercent, Is.Null);
     }
 
@@ -176,7 +203,15 @@ public static class BuildMethodHitSummaryStep
 
       Assert.That(
         rows.Select(r => r.Id),
-        Is.EqualTo(new[] { "Pkg.Foo.BigCold()", "Pkg.Foo.SmallCold()", "Pkg.Foo.Covered()", "Ext.Foo.Half()" })
+        Is.EqualTo(
+          new[]
+          {
+            "Pkg.Foo.BigCold()",
+            "Pkg.Foo.SmallCold()",
+            "Pkg.Foo.Covered()",
+            "Ext.Foo.Half()",
+          }
+        )
       );
     }
   }

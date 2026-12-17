@@ -37,7 +37,13 @@ public static class ReportingFlow
         >(
           label: "BuildReportHeader",
           transform: BuildReportHeaderStep.Create(),
-          inputs: (catalog.CoverageRun, catalog.CoverageRuns, catalog.CoverageEntries, catalog.ProjectManifest, catalog.DroppedCoverage),
+          inputs: (
+            catalog.CoverageRun,
+            catalog.CoverageRuns,
+            catalog.CoverageEntries,
+            catalog.ProjectManifest,
+            catalog.DroppedCoverage
+          ),
           outputs: catalog.ReportHeader
         );
 
@@ -58,7 +64,13 @@ public static class ReportingFlow
         >(
           label: "BuildLibraryCoverage",
           transform: BuildLibraryCoverageStep.Create(),
-          inputs: (catalog.LineFacts, catalog.UnitReconciliation, catalog.ProjectManifest, catalog.CoverageRun, catalog.SrcInventory),
+          inputs: (
+            catalog.LineFacts,
+            catalog.UnitReconciliation,
+            catalog.ProjectManifest,
+            catalog.CoverageRun,
+            catalog.SrcInventory
+          ),
           outputs: catalog.LibraryCoverage
         );
 
@@ -73,7 +85,12 @@ public static class ReportingFlow
         >(
           label: "ClassifyCoverage",
           transform: ClassifyCoverageStep.Create(),
-          inputs: (catalog.PackageCoverage, catalog.CoverageEntries, catalog.ProjectManifest, catalog.LibraryCoverage),
+          inputs: (
+            catalog.PackageCoverage,
+            catalog.CoverageEntries,
+            catalog.ProjectManifest,
+            catalog.LibraryCoverage
+          ),
           outputs: catalog.PivotCoverage
         );
 
@@ -139,8 +156,10 @@ public static class ReportingFlow
         // to source a code version from.
         Func<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>> filterUncovered =
           rows => rows.Where(r => r.CoveredLines == 0);
-        Func<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>> filterUncoveredNames =
-          rows => rows.Where(r => r.UncoveredOverloads > 0);
+        Func<
+          IEnumerable<MethodHitSummaryRow>,
+          IEnumerable<MethodHitSummaryRow>
+        > filterUncoveredNames = rows => rows.Where(r => r.UncoveredOverloads > 0);
 
         flow.AddStep<IEnumerable<MethodHitSummaryRow>, IEnumerable<MethodHitSummaryRow>>(
           label: "FilterUncoveredMethodHits",

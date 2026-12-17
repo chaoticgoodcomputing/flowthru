@@ -41,7 +41,8 @@ public static class BuildMethodNameSummaryStep
             return first with
             {
               Id = g.Key.NameId,
-              SourceFile = rows.Select(r => r.SourceFile).FirstOrDefault(s => s.Length > 0) ?? string.Empty,
+              SourceFile =
+                rows.Select(r => r.SourceFile).FirstOrDefault(s => s.Length > 0) ?? string.Empty,
               Overloads = rows.Count,
               UncoveredOverloads = rows.Sum(r => r.UncoveredOverloads),
               LineCount = lines,
@@ -52,7 +53,9 @@ public static class BuildMethodNameSummaryStep
               BranchesValid = branches,
               CombinedBranchesCovered = branchesCovered,
               BranchPercent = CoverageDefinition.Percent(branchesCovered, branches),
-              CoveringEntries = g.SelectMany(m => m.Entries).Distinct(StringComparer.Ordinal).Count(),
+              CoveringEntries = g.SelectMany(m => m.Entries)
+                .Distinct(StringComparer.Ordinal)
+                .Count(),
             };
           })
       );
@@ -63,13 +66,21 @@ public static class BuildMethodNameSummaryStep
   /// <summary>FUnit tests for <see cref="BuildMethodNameSummaryStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    private static LineFact Fact(string cls, string method, int line, string coveredBy = "", string signature = "()") =>
-      BuildMethodCoverageStep.Tests.Fact(cls, method, line, coveredBy, signature);
+    private static LineFact Fact(
+      string cls,
+      string method,
+      int line,
+      string coveredBy = "",
+      string signature = "()"
+    ) => BuildMethodCoverageStep.Tests.Fact(cls, method, line, coveredBy, signature);
 
     private List<MethodHitSummaryRow> Run(params LineFact[] facts) =>
       Invoke(
           BuildMethodNameSummaryStep.Create(),
-          (BuildMethodHitSummaryStep.Tests.Reports(facts), new[] { BuildMethodHitSummaryStep.Tests.Manifest("Pkg", "Core") })
+          (
+            BuildMethodHitSummaryStep.Tests.Reports(facts),
+            new[] { BuildMethodHitSummaryStep.Tests.Manifest("Pkg", "Core") }
+          )
         )
         .ToList();
 
@@ -89,7 +100,16 @@ public static class BuildMethodNameSummaryStep
         .Single();
 
       Assert.That(row.Id, Is.EqualTo("Ns.Foo.Bar"));
-      Assert.That((row.Overloads, row.UncoveredOverloads, row.LineCount, row.CoveredLines, row.CoveringEntries), Is.EqualTo((3, 1, 4, 3, 2)));
+      Assert.That(
+        (
+          row.Overloads,
+          row.UncoveredOverloads,
+          row.LineCount,
+          row.CoveredLines,
+          row.CoveringEntries
+        ),
+        Is.EqualTo((3, 1, 4, 3, 2))
+      );
       Assert.That(row.CoveredPercent, Is.EqualTo(75.0));
     }
 

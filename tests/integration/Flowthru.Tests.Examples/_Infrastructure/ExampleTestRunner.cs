@@ -42,8 +42,8 @@ public sealed class ExampleTestRunner
     {
       ["RemoteTime__Source"] = "SystemClock",
     },
-    // The committed fixture run instead of a staged real one, with outputs
-    // in a scratch directory (examples/advanced/FlowthruCoverage/Program.cs).
+    // The committed sample run instead of a staged real one, with outputs
+    // in a scratch directory (examples/advanced/FlowthruCoverage/src/FlowthruCoverage/Program.cs).
     ["FlowthruCoverage"] = new Dictionary<string, string>
     {
       ["FLOWTHRU_COVERAGE_INPUT"] = "fixture",

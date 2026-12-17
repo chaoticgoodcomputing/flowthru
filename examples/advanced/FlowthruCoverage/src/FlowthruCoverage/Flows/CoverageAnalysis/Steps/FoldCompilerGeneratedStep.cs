@@ -48,20 +48,21 @@ public static class FoldCompilerGeneratedStep
   {
     return input =>
     {
-      var rows = input.Select(r => (Row: r, Owner: CompilerGeneratedOwner.Of(r.ClassName, r.MethodName))).ToList();
+      var rows = input
+        .Select(r => (Row: r, Owner: CompilerGeneratedOwner.Of(r.ClassName, r.MethodName)))
+        .ToList();
 
-      var userSignatures = rows
-        .Where(x => !x.Owner.IsGenerated)
+      var userSignatures = rows.Where(x => !x.Owner.IsGenerated)
         .GroupBy(x => (x.Row.SrcPackage, x.Owner.Class, x.Owner.Method))
         .ToDictionary(g => g.Key, g => g.Select(x => x.Row.MethodSignature).Distinct().ToList());
-      var generatedOrdinals = rows
-        .Where(x => x.Owner.IsGenerated)
+      var generatedOrdinals = rows.Where(x => x.Owner.IsGenerated)
         .GroupBy(x => (x.Row.SrcPackage, x.Owner.Class, x.Owner.Method))
         .ToDictionary(g => g.Key, g => g.Select(x => x.Owner.Ordinal).Distinct().ToList());
       // Ordinals of methods known to have no lines: async and iterator methods,
       // named by their state machines.
-      var lineless = rows
-        .Where(x => x.Owner.IsGenerated && IsStateMachineOf(x.Row.ClassName, x.Owner.Method))
+      var lineless = rows.Where(x =>
+          x.Owner.IsGenerated && IsStateMachineOf(x.Row.ClassName, x.Owner.Method)
+        )
         .GroupBy(x => (x.Row.SrcPackage, x.Owner.Class, x.Owner.Method))
         .ToDictionary(g => g.Key, g => g.Select(x => x.Owner.Ordinal).ToHashSet());
 
@@ -84,8 +85,7 @@ public static class FoldCompilerGeneratedStep
         };
       }
 
-      return rows
-        .Select(x => (x.Row, x.Owner, Signature: Signature(x.Row, x.Owner)))
+      return rows.Select(x => (x.Row, x.Owner, Signature: Signature(x.Row, x.Owner)))
         .GroupBy(x =>
           (
             x.Row.TestProject,
@@ -172,8 +172,10 @@ public static class FoldCompilerGeneratedStep
         Row("Ns.Cli/<CleanAsync>d__7", "MoveNext", "()", 11, 0)
       );
 
-      Assert.That(result.Select(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature)).Distinct(),
-        Is.EqualTo(new[] { ("Ns.Cli", "CleanAsync", "") }));
+      Assert.That(
+        result.Select(r => (r.OwnerClass, r.OwnerMethod, r.OwnerSignature)).Distinct(),
+        Is.EqualTo(new[] { ("Ns.Cli", "CleanAsync", "") })
+      );
       Assert.That(result.All(r => r.IsCompilerGenerated));
       Assert.That(result.Count(r => r.Covered), Is.EqualTo(1));
     }
@@ -188,8 +190,10 @@ public static class FoldCompilerGeneratedStep
         Row("Ns.A/<>c", "<Run>b__3_0", "(System.String)", 7, 2)
       );
 
-      Assert.That(result.Select(r => (r.OwnerMethod, r.OwnerSignature)).Distinct(),
-        Is.EqualTo(new[] { ("Run", "(System.Int32)") }));
+      Assert.That(
+        result.Select(r => (r.OwnerMethod, r.OwnerSignature)).Distinct(),
+        Is.EqualTo(new[] { ("Run", "(System.Int32)") })
+      );
       Assert.That(result.Select(r => r.LineNumber), Is.EquivalentTo(new[] { 5, 6, 7 }));
       Assert.That(result.Single(r => r.LineNumber == 6).Covered, Is.True);
       Assert.That(result.Single(r => r.LineNumber == 6).IsCompilerGenerated, Is.False);
@@ -225,7 +229,9 @@ public static class FoldCompilerGeneratedStep
 
       Assert.That(
         result.OrderBy(r => r.LineNumber).Select(r => (r.LineNumber, r.OwnerSignature)),
-        Is.EqualTo(new[] { (3, "(System.Int32)"), (4, "(System.Int32)"), (8, "#1"), (9, "#1"), (10, "#1") })
+        Is.EqualTo(
+          new[] { (3, "(System.Int32)"), (4, "(System.Int32)"), (8, "#1"), (9, "#1"), (10, "#1") }
+        )
       );
     }
 
@@ -248,7 +254,14 @@ public static class FoldCompilerGeneratedStep
             {
               Name = method,
               Signature = signature,
-              Lines = lines.Select(l => new CoberturaLine { Number = l, Hits = 1, ConditionCoverage = "" }).ToList(),
+              Lines = lines
+                .Select(l => new CoberturaLine
+                {
+                  Number = l,
+                  Hits = 1,
+                  ConditionCoverage = "",
+                })
+                .ToList(),
             },
           ],
         };
@@ -272,9 +285,15 @@ public static class FoldCompilerGeneratedStep
       var (lines, _) = Invoke(
         FlattenCoberturaStep.Create(),
         (
-          new DirectoryOf<CoberturaReport>(new Dictionary<string, CoberturaReport> { [$"/staged/coverage/{entry.XmlFile}"] = report }),
+          new DirectoryOf<CoberturaReport>(
+            new Dictionary<string, CoberturaReport>
+            {
+              [$"/staged/coverage/{entry.XmlFile}"] = report,
+            }
+          ),
           (IEnumerable<CoverageEntryRow>)[entry],
-          (IEnumerable<CoveragePackageRow>)[FlattenCoberturaStep.Tests.Package("Pkg", target: true, zeroHit: false)],
+          (IEnumerable<CoveragePackageRow>)
+            [FlattenCoberturaStep.Tests.Package("Pkg", target: true, zeroHit: false)],
           (IEnumerable<SrcInventoryEntry>)FlattenCoberturaStep.Tests.Inventory,
           (IEnumerable<EntryFileRow>)[]
         )
@@ -285,7 +304,10 @@ public static class FoldCompilerGeneratedStep
         .Select(g => (g.Key.OwnerMethod, g.Key.OwnerSignature, Lines: g.Count()))
         .OrderBy(m => m.OwnerSignature, StringComparer.Ordinal);
 
-      Assert.That(methods, Is.EqualTo(new[] { ("Run", "#1", 3), ("Run", "(string[], System.Action)", 2) }));
+      Assert.That(
+        methods,
+        Is.EqualTo(new[] { ("Run", "#1", 3), ("Run", "(string[], System.Action)", 2) })
+      );
     }
 
     [FUnitStepTest(typeof(FoldCompilerGeneratedStep))]
@@ -293,8 +315,10 @@ public static class FoldCompilerGeneratedStep
     {
       var row = Fold(Row("Ns.A", "Get", "()", 3, 1)).Single();
 
-      Assert.That((row.OwnerClass, row.OwnerMethod, row.OwnerSignature, row.IsCompilerGenerated),
-        Is.EqualTo(("Ns.A", "Get", "()", false)));
+      Assert.That(
+        (row.OwnerClass, row.OwnerMethod, row.OwnerSignature, row.IsCompilerGenerated),
+        Is.EqualTo(("Ns.A", "Get", "()", false))
+      );
     }
   }
 #endif

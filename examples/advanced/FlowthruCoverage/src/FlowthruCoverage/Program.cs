@@ -75,7 +75,11 @@ public class Program
     // so they never overwrite real reports.
     var stagedPath = Path.Combine(dataPath, "01_Raw", "Staged");
     var samplePath = Path.Combine(dataPath, "01_Raw", "SampleRun");
-    var asked = string.Equals(configuration["Input"], "fixture", StringComparison.OrdinalIgnoreCase);
+    var asked = string.Equals(
+      configuration["Input"],
+      "fixture",
+      StringComparison.OrdinalIgnoreCase
+    );
     var nothingStaged =
       configuration["Flowthru:Roots:Staged"] is null
       && !File.Exists(Path.Combine(stagedPath, "staged.json"));

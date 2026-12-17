@@ -55,7 +55,9 @@ public static class BuildMethodCoverageStep
         });
   }
 
-  private static MethodCoverage Method(IGrouping<(string OwnerMethod, string OwnerSignature), LineFact> method)
+  private static MethodCoverage Method(
+    IGrouping<(string OwnerMethod, string OwnerSignature), LineFact> method
+  )
   {
     var lines = method.ToList();
     var c = CoverageDefinition.Count(lines);
@@ -130,7 +132,9 @@ public static class BuildMethodCoverageStep
         UnitEntry = library + ".Tests",
         UnitCovered = unit,
         IntegrationEntries = entries.Count(e => e.StartsWith("Ex", StringComparison.Ordinal)),
-        PeerEntries = entries.Count(e => e != library + ".Tests" && !e.StartsWith("Ex", StringComparison.Ordinal)),
+        PeerEntries = entries.Count(e =>
+          e != library + ".Tests" && !e.StartsWith("Ex", StringComparison.Ordinal)
+        ),
         BranchesValid = branchesValid,
         UnitBranchesCovered = unitBranches,
         IntegrationBranchesCovered = 0,
@@ -140,7 +144,11 @@ public static class BuildMethodCoverageStep
     }
 
     private MethodCoverage Single(params LineFact[] facts) =>
-      Invoke(BuildMethodCoverageStep.Create(), facts).Single().Namespaces.Single().Classes.Single().Methods.Single();
+      Invoke(BuildMethodCoverageStep.Create(), facts)
+        .Single()
+        .Namespaces.Single()
+        .Classes.Single()
+        .Methods.Single();
 
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
     public void EmptyInput_YieldsEmptyOutput() =>
@@ -159,7 +167,10 @@ public static class BuildMethodCoverageStep
         Fact("Pkg.Foo", "Bar", 12, "Pkg.Tests|Ex")
       );
 
-      Assert.That((m.LineCount, m.CoveredLines, m.UnitCoveredLines, m.IntegrationCoveredLines), Is.EqualTo((3, 2, 2, 1)));
+      Assert.That(
+        (m.LineCount, m.CoveredLines, m.UnitCoveredLines, m.IntegrationCoveredLines),
+        Is.EqualTo((3, 2, 2, 1))
+      );
     }
 
     /// <summary>Each entry's row counts the method's lines it ran.</summary>
@@ -169,7 +180,10 @@ public static class BuildMethodCoverageStep
       var m = Single(Fact("Pkg.Foo", "Bar", 1, "A|B"), Fact("Pkg.Foo", "Bar", 2, "B"));
       Assert.That((m.CoveredLines, m.PeerCoveredLines), Is.EqualTo((2, 2)));
 
-      Assert.That(m.TestProjects.Select(t => (t.TestProjectName, t.CoveredLines)), Is.EqualTo(new[] { ("A", 1), ("B", 2) }));
+      Assert.That(
+        m.TestProjects.Select(t => (t.TestProjectName, t.CoveredLines)),
+        Is.EqualTo(new[] { ("A", 1), ("B", 2) })
+      );
     }
 
     /// <summary>Branch counts are summed over the method's lines.</summary>
@@ -181,7 +195,10 @@ public static class BuildMethodCoverageStep
         Fact("Pkg.Foo", "Bar", 2, branchesValid: 4)
       );
 
-      Assert.That((m.BranchesValid, m.UnitBranchesCovered, m.CombinedBranchesCovered), Is.EqualTo((6, 1, 1)));
+      Assert.That(
+        (m.BranchesValid, m.UnitBranchesCovered, m.CombinedBranchesCovered),
+        Is.EqualTo((6, 1, 1))
+      );
     }
 
     /// <summary>Overloads, async bodies and ordinal bodies are separate methods, named by their signature.</summary>
@@ -210,10 +227,14 @@ public static class BuildMethodCoverageStep
     [FUnitStepTest(typeof(BuildMethodCoverageStep))]
     public void ClassName_SplitsIntoNamespaceAndShortClass()
     {
-      var report = Invoke(BuildMethodCoverageStep.Create(), new[] { Fact("Pkg.Sub.Foo", "Bar", 1) }).Single();
+      var report = Invoke(BuildMethodCoverageStep.Create(), new[] { Fact("Pkg.Sub.Foo", "Bar", 1) })
+        .Single();
       var ns = report.Namespaces.Single();
 
-      Assert.That((report.Package, ns.Namespace, ns.Classes.Single().ClassName), Is.EqualTo(("Pkg", "Pkg.Sub", "Foo")));
+      Assert.That(
+        (report.Package, ns.Namespace, ns.Classes.Single().ClassName),
+        Is.EqualTo(("Pkg", "Pkg.Sub", "Foo"))
+      );
       Assert.That(ns.Classes.Single().Methods.Single().SourceFile, Is.EqualTo("src/Pkg/Foo.cs"));
     }
   }

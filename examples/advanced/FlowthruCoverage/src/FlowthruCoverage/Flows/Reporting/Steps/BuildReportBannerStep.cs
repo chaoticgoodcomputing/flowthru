@@ -30,7 +30,10 @@ public static class BuildReportBannerStep
       var header = BuildUnitCoverageReportStep.Tests.Header(dirty: true);
       var banner = Invoke(BuildReportBannerStep.Create(), header);
 
-      Assert.That((banner.RunId, banner.Dirty, banner.Lines, banner.Warnings), Is.EqualTo((header.RunId, true, header.Banner, header.Warnings)));
+      Assert.That(
+        (banner.RunId, banner.Dirty, banner.Lines, banner.Warnings),
+        Is.EqualTo((header.RunId, true, header.Banner, header.Warnings))
+      );
     }
   }
 #endif

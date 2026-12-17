@@ -47,7 +47,16 @@ public static class BuildProvenanceIcicleStep
       {
         var name = library.Library;
         var measured = library.State == CoverageStates.Measured;
-        ProvenanceIcicleNode Node(string id, string parent, string label, string level, string state, int size, CoverageCounts c, string excludedBy = "") =>
+        ProvenanceIcicleNode Node(
+          string id,
+          string parent,
+          string label,
+          string level,
+          string state,
+          int size,
+          CoverageCounts c,
+          string excludedBy = ""
+        ) =>
           new()
           {
             RunId = library.RunId,
@@ -74,8 +83,8 @@ public static class BuildProvenanceIcicleStep
         var inventoryFiles = inventory
           .Where(i => i.AssemblyName == name)
           .ToDictionary(i => i.RelativePath.Replace('\\', '/'), StringComparer.Ordinal);
-        var paths = inventoryFiles.Keys
-          .Concat(facts.Where(f => f.Library == name).Select(f => f.RelativePath))
+        var paths = inventoryFiles
+          .Keys.Concat(facts.Where(f => f.Library == name).Select(f => f.RelativePath))
           .Distinct(StringComparer.Ordinal)
           .OrderBy(p => p, StringComparer.Ordinal);
 
@@ -84,25 +93,40 @@ public static class BuildProvenanceIcicleStep
         {
           var lines = byFile[(name, path)].ToList();
           var entry = inventoryFiles.GetValueOrDefault(path);
-          var state = CoverageStates.OfFile(lines.Count > 0, entry?.ExcludedByFile ?? "", entry?.ExcludeAttributes ?? "", measured);
+          var state = CoverageStates.OfFile(
+            lines.Count > 0,
+            entry?.ExcludedByFile ?? "",
+            entry?.ExcludeAttributes ?? "",
+            measured
+          );
           var c = CoverageDefinition.Count(lines);
-          var size = state == CoverageStates.Measured ? c.Lines
+          var size =
+            state == CoverageStates.Measured ? c.Lines
             : state == CoverageStates.Unmeasured ? entry?.TotalLines ?? 0
             : 0;
           // A measured file can still apply exclusion attributes to some members.
-          var excludedBy = state == CoverageStates.ExcludedByFile ? entry!.ExcludedByFile : entry?.ExcludeAttributes ?? "";
+          var excludedBy =
+            state == CoverageStates.ExcludedByFile
+              ? entry!.ExcludedByFile
+              : entry?.ExcludeAttributes ?? "";
           var (parent, label) = ResolveFileParent(name, path);
           var fileId = $"{name}::{path}";
           files.Add(Node(fileId, parent, label, "File", state, size, c, excludedBy));
 
-          foreach (var method in lines.GroupBy(f => (f.OwnerClass, f.OwnerMethod, f.OwnerSignature)))
+          foreach (
+            var method in lines.GroupBy(f => (f.OwnerClass, f.OwnerMethod, f.OwnerSignature))
+          )
           {
             var mc = CoverageDefinition.Count(method);
             nodes.Add(
               Node(
                 $"{fileId}::{method.Key.OwnerClass}.{method.Key.OwnerMethod}{method.Key.OwnerSignature}",
                 fileId,
-                MethodLabel(method.Key.OwnerClass, method.Key.OwnerMethod, method.Key.OwnerSignature),
+                MethodLabel(
+                  method.Key.OwnerClass,
+                  method.Key.OwnerMethod,
+                  method.Key.OwnerSignature
+                ),
                 "Method",
                 CoverageStates.Measured,
                 mc.Lines,
@@ -122,15 +146,38 @@ public static class BuildProvenanceIcicleStep
         var rolled = new Dictionary<string, ProvenanceIcicleNode>(StringComparer.Ordinal);
         foreach (var dir in parents.Keys.OrderByDescending(id => id.Count(ch => ch == '/')))
         {
-          var under = children.Where(c => c.ParentId == dir).Select(c => c.Node)
+          var under = children
+            .Where(c => c.ParentId == dir)
+            .Select(c => c.Node)
             .Concat(parents.Where(kv => kv.Value == dir).Select(kv => rolled[kv.Key]))
             .ToList();
-          rolled[dir] = Node(dir, parents[dir], labels[dir], "Directory", RollUpState(under), under.Sum(n => n.Size), Sum(under));
+          rolled[dir] = Node(
+            dir,
+            parents[dir],
+            labels[dir],
+            "Directory",
+            RollUpState(under),
+            under.Sum(n => n.Size),
+            Sum(under)
+          );
         }
         nodes.AddRange(rolled.Values);
 
-        var top = files.Where(f => f.ParentId == name).Concat(parents.Where(kv => kv.Value == name).Select(kv => rolled[kv.Key])).ToList();
-        nodes.Add(Node(name, "", name, "Project", library.State, top.Sum(n => n.Size), CoverageDefinition.Count(facts.Where(f => f.Library == name))));
+        var top = files
+          .Where(f => f.ParentId == name)
+          .Concat(parents.Where(kv => kv.Value == name).Select(kv => rolled[kv.Key]))
+          .ToList();
+        nodes.Add(
+          Node(
+            name,
+            "",
+            name,
+            "Project",
+            library.State,
+            top.Sum(n => n.Size),
+            CoverageDefinition.Count(facts.Where(f => f.Library == name))
+          )
+        );
       }
 
       return nodes
@@ -190,7 +237,10 @@ public static class BuildProvenanceIcicleStep
 
   // ── Path / id helpers ──────────────────────────────────────────────
 
-  private static (string ParentId, string Label) ResolveFileParent(string library, string relativePath)
+  private static (string ParentId, string Label) ResolveFileParent(
+    string library,
+    string relativePath
+  )
   {
     var lastSlash = relativePath.LastIndexOf('/');
     return lastSlash < 0
@@ -214,9 +264,10 @@ public static class BuildProvenanceIcicleStep
       var library = current[..idx];
       var dirPath = current[(idx + 2)..].TrimEnd('/');
       var lastSlash = dirPath.LastIndexOf('/');
-      var (parent, label) = lastSlash < 0
-        ? (library, dirPath)
-        : ($"{library}::{dirPath[..lastSlash]}/", dirPath[(lastSlash + 1)..]);
+      var (parent, label) =
+        lastSlash < 0
+          ? (library, dirPath)
+          : ($"{library}::{dirPath[..lastSlash]}/", dirPath[(lastSlash + 1)..]);
 
       directoryParents[current] = parent;
       directoryLabels[current] = label;
@@ -234,15 +285,34 @@ public static class BuildProvenanceIcicleStep
   /// <summary>FUnit tests for <see cref="BuildProvenanceIcicleStep"/>.</summary>
   public class Tests : FUnitContext
   {
-    internal static LineFact Fact(string relative, int line, string coveredBy, string method = "M", string library = "Pkg") =>
-      BuildMethodCoverageStep.Tests.Fact($"{library}.{Path.GetFileNameWithoutExtension(relative)}", method, line, coveredBy, library: library) with
+    internal static LineFact Fact(
+      string relative,
+      int line,
+      string coveredBy,
+      string method = "M",
+      string library = "Pkg"
+    ) =>
+      BuildMethodCoverageStep.Tests.Fact(
+        $"{library}.{Path.GetFileNameWithoutExtension(relative)}",
+        method,
+        line,
+        coveredBy,
+        library: library
+      ) with
       {
         RepoPath = $"src/core/{library}/{relative}",
         RelativePath = relative,
       };
 
-    internal static LibraryCoverageRow Library(LineFact[] facts, string name = "Pkg", bool unit = true, bool examples = true, string state = "measured") =>
-      BuildLibraryCoverageStep.Create()(
+    internal static LibraryCoverageRow Library(
+      LineFact[] facts,
+      string name = "Pkg",
+      bool unit = true,
+      bool examples = true,
+      string state = "measured"
+    ) =>
+      BuildLibraryCoverageStep
+        .Create()(
           (
             facts,
             unit ? [BuildLibraryCoverageStep.Tests.Unit(name, 0, 0)] : [],
@@ -259,11 +329,19 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void MethodNode_CountsItsLinesByProvenance()
     {
-      var method = Build([Fact("A.cs", 1, "Pkg.Tests|Ex"), Fact("A.cs", 2, "Peer.Tests"), Fact("A.cs", 3, "")])
+      var method = Build(
+          [Fact("A.cs", 1, "Pkg.Tests|Ex"), Fact("A.cs", 2, "Peer.Tests"), Fact("A.cs", 3, "")]
+        )
         .Single(n => n.Level == "Method");
 
       Assert.That(
-        (method.TotalLines, method.UnitCovered, method.IntegrationCovered, method.PeerCovered, method.CombinedCovered),
+        (
+          method.TotalLines,
+          method.UnitCovered,
+          method.IntegrationCovered,
+          method.PeerCovered,
+          method.CombinedCovered
+        ),
         Is.EqualTo((3, 1, 1, 1, 2))
       );
       Assert.That(method.Label, Is.EqualTo("A.M()"));
@@ -272,11 +350,19 @@ public static class BuildProvenanceIcicleStep
     [FUnitStepTest(typeof(BuildProvenanceIcicleStep))]
     public void DirectoriesAndProject_RollUpTheirFiles()
     {
-      var facts = new[] { Fact("Sub/Top.cs", 1, "Pkg.Tests"), Fact("Sub/Top.cs", 2, ""), Fact("Sub/Inner/Deep.cs", 1, "Ex") };
+      var facts = new[]
+      {
+        Fact("Sub/Top.cs", 1, "Pkg.Tests"),
+        Fact("Sub/Top.cs", 2, ""),
+        Fact("Sub/Inner/Deep.cs", 1, "Ex"),
+      };
       var nodes = Build(facts);
 
       var sub = nodes.Single(n => n.Level == "Directory" && n.Label == "Sub");
-      Assert.That((sub.TotalLines, sub.CombinedCovered, sub.UnitCovered, sub.IntegrationCovered, sub.Size), Is.EqualTo((3, 2, 1, 1, 3)));
+      Assert.That(
+        (sub.TotalLines, sub.CombinedCovered, sub.UnitCovered, sub.IntegrationCovered, sub.Size),
+        Is.EqualTo((3, 2, 1, 1, 3))
+      );
       var project = nodes.Single(n => n.Level == "Project");
       Assert.That((project.TotalLines, project.CombinedCovered), Is.EqualTo((3, 2)));
       var ids = nodes.Select(n => n.Id).ToHashSet();
@@ -295,8 +381,14 @@ public static class BuildProvenanceIcicleStep
       );
 
       var marker = nodes.Single(n => n.Label == "Marker.cs");
-      Assert.That((marker.State, marker.ExcludedBy, marker.Size, marker.TotalLines), Is.EqualTo(("excluded-by-attribute", "ExcludeFromCodeCoverage:1", 0, 0)));
-      Assert.That(nodes.Single(n => n.Label == "IThing.cs").State, Is.EqualTo("no-coverable-lines"));
+      Assert.That(
+        (marker.State, marker.ExcludedBy, marker.Size, marker.TotalLines),
+        Is.EqualTo(("excluded-by-attribute", "ExcludeFromCodeCoverage:1", 0, 0))
+      );
+      Assert.That(
+        nodes.Single(n => n.Label == "IThing.cs").State,
+        Is.EqualTo("no-coverable-lines")
+      );
       Assert.That(nodes.Single(n => n.Level == "Project").Size, Is.EqualTo(1));
     }
 
@@ -307,12 +399,23 @@ public static class BuildProvenanceIcicleStep
       var library = Library([]);
       var nodes = Invoke(
           BuildProvenanceIcicleStep.Create(),
-          (Array.Empty<LineFact>(), new[] { library }, new[] { BuildLineFactsStep.Tests.File("Pkg", "A.cs", 40), BuildLineFactsStep.Tests.File("Pkg", "Sub/B.cs", 30) })
+          (
+            Array.Empty<LineFact>(),
+            new[] { library },
+            new[]
+            {
+              BuildLineFactsStep.Tests.File("Pkg", "A.cs", 40),
+              BuildLineFactsStep.Tests.File("Pkg", "Sub/B.cs", 30),
+            }
+          )
         )
         .ToList();
 
       var project = nodes.Single(n => n.Level == "Project");
-      Assert.That((project.State, project.Size, project.TotalLines), Is.EqualTo(("unmeasured", 70, 0)));
+      Assert.That(
+        (project.State, project.Size, project.TotalLines),
+        Is.EqualTo(("unmeasured", 70, 0))
+      );
       Assert.That(nodes.Where(n => n.Level == "File").All(n => n.State == "unmeasured"));
       Assert.That(nodes.Any(n => n.Level == "Method"), Is.False);
     }
@@ -332,7 +435,10 @@ public static class BuildProvenanceIcicleStep
     public void NoCodeLibrary_HasNoNodes()
     {
       var umbrella = Library([], name: "Umbrella", unit: false, state: "no-code");
-      var nodes = Invoke(BuildProvenanceIcicleStep.Create(), (Array.Empty<LineFact>(), new[] { umbrella }, Array.Empty<SrcInventoryEntry>()));
+      var nodes = Invoke(
+        BuildProvenanceIcicleStep.Create(),
+        (Array.Empty<LineFact>(), new[] { umbrella }, Array.Empty<SrcInventoryEntry>())
+      );
 
       Assert.That(nodes, Is.Empty);
     }

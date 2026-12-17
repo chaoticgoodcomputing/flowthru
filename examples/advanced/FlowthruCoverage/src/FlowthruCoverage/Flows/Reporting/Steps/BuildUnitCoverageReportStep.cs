@@ -71,7 +71,13 @@ public static class BuildUnitCoverageReportStep
   ];
 
   public static Func<
-    (IEnumerable<LibraryCoverageRow>, IEnumerable<ProvenanceIcicleNode>, ReportHeader, string, Options),
+    (
+      IEnumerable<LibraryCoverageRow>,
+      IEnumerable<ProvenanceIcicleNode>,
+      ReportHeader,
+      string,
+      Options
+    ),
     byte[]
   > Create()
   {
@@ -102,7 +108,8 @@ public static class BuildUnitCoverageReportStep
             .OrderBy(m => Fraction(m.CombinedCovered, m.TotalLines))
             .ThenByDescending(m => m.TotalLines - m.CombinedCovered),
           options.MethodsPerLibrary,
-          m => $"{Lines(m.TotalLines)} lines, **{CoverageDefinition.Format(m.CombinedCovered, m.TotalLines)}** covered"
+          m =>
+            $"{Lines(m.TotalLines)} lines, **{CoverageDefinition.Format(m.CombinedCovered, m.TotalLines)}** covered"
             + $" (unit {UnitPct(m)}){Branches(m.CombinedBranchesCovered, m.BranchesValid)}, {Lines(m.TotalLines - m.CombinedCovered)} uncovered"
         ),
         ["quick_wins_sections"] = RenderMethods(
@@ -110,7 +117,8 @@ public static class BuildUnitCoverageReportStep
             .OrderBy(m => Fraction(m.UnitCovered, m.TotalLines))
             .ThenByDescending(m => m.CombinedCovered - m.UnitCovered),
           options.MethodsPerLibrary,
-          m => $"{Lines(m.TotalLines)} lines, unit **{UnitPct(m)}**, combined {CoverageDefinition.Format(m.CombinedCovered, m.TotalLines)}"
+          m =>
+            $"{Lines(m.TotalLines)} lines, unit **{UnitPct(m)}**, combined {CoverageDefinition.Format(m.CombinedCovered, m.TotalLines)}"
             + $" (integration {IntegrationPct(m)}, peer {CoverageDefinition.Format(m.PeerCovered, m.TotalLines)})"
         ),
         ["exclusions_appendix"] = RenderAppendix(libraries, nodes, header),
@@ -142,12 +150,14 @@ public static class BuildUnitCoverageReportStep
 
   /// <summary>Unit coverage measured and below the threshold, or not measured at all.</summary>
   internal static bool FailsUnit(LibraryCoverageRow l, double threshold) =>
-    l.UnitState != CoverageStates.Measured || CoverageDefinition.Below(l.UnitCovered, l.Lines, threshold);
+    l.UnitState != CoverageStates.Measured
+    || CoverageDefinition.Below(l.UnitCovered, l.Lines, threshold);
 
   private static int LinesToThreshold(int covered, int total, double threshold) =>
     total <= 0 ? 0 : (int)Math.Ceiling(Math.Max(0.0, threshold * total - covered));
 
-  private static double Fraction(int covered, int total) => total > 0 ? (double)covered / total : 1.0;
+  private static double Fraction(int covered, int total) =>
+    total > 0 ? (double)covered / total : 1.0;
 
   private static string Int(int n) => n.ToString(CultureInfo.InvariantCulture);
 
@@ -181,8 +191,11 @@ public static class BuildUnitCoverageReportStep
     }
 
     var tiersOn = h.GatedTiers.Where(t => t.Active).Select(t => t.Name).ToList();
-    var tiersOff = h.GatedTiers.Where(t => !t.Active)
-      .Select(t => $"{t.Name} ({BuildReportHeaderStep.TierNote(h.SkippedTests.Where(s => s.Tier == t.Name).Sum(s => s.Count))})")
+    var tiersOff = h
+      .GatedTiers.Where(t => !t.Active)
+      .Select(t =>
+        $"{t.Name} ({BuildReportHeaderStep.TierNote(h.SkippedTests.Where(s => s.Tier == t.Name).Sum(s => s.Count))})"
+      )
       .ToList();
     var notRun = h.SkippedTests.Sum(s => s.Count);
 
@@ -192,9 +205,11 @@ public static class BuildUnitCoverageReportStep
     sb.AppendLine($"| Run id | `{h.RunId}` |");
     sb.AppendLine(
       $"| Staged | {h.StagedAt}, "
-        + (overlay
-          ? $"the overlay of {h.Runs.Count} run(s): each entry from the newest run in which it passed that still measures the staged files"
-          : "one run")
+        + (
+          overlay
+            ? $"the overlay of {h.Runs.Count} run(s): each entry from the newest run in which it passed that still measures the staged files"
+            : "one run"
+        )
         + " |"
     );
     sb.AppendLine(
@@ -205,9 +220,13 @@ public static class BuildUnitCoverageReportStep
     sb.AppendLine($"| Collected | {h.CollectedFrom} → {h.CollectedTo} |");
     if (overlay)
       sb.AppendLine($"| Runs | {Cell(string.Join("; ", h.Runs))} |");
-    sb.AppendLine($"| Examples | {(h.IntegrationMeasured ? "measured" : "**not measured**: integration coverage not measured")} |");
+    sb.AppendLine(
+      $"| Examples | {(h.IntegrationMeasured ? "measured" : "**not measured**: integration coverage not measured")} |"
+    );
     sb.AppendLine($"| Coverage tool | {h.CoverageTool}; {h.Toolchain} |");
-    sb.AppendLine($"| Settings | `{h.RunSettings.Path}` sha256 `{h.RunSettings.Sha256}` (rules in the appendix) |");
+    sb.AppendLine(
+      $"| Settings | `{h.RunSettings.Path}` sha256 `{h.RunSettings.Sha256}` (rules in the appendix) |"
+    );
     sb.AppendLine(
       $"| Gated test tiers | ran: {(tiersOn.Count > 0 ? string.Join(", ", tiersOn) : "none")}; "
         + $"not configured: {(tiersOff.Count > 0 ? string.Join(", ", tiersOff) : "none")} |"
@@ -235,7 +254,9 @@ public static class BuildUnitCoverageReportStep
       sb.AppendLine("| Test project | Tests | Tier | Reason |");
       sb.AppendLine("|---|---:|---|---|");
       foreach (var s in h.SkippedTests)
-        sb.AppendLine($"| {s.Entry} | {s.Count} | {(s.Tier.Length > 0 ? s.Tier : "opt-in")} | {Cell(Truncate(s.Reason, 140))} |");
+        sb.AppendLine(
+          $"| {s.Entry} | {s.Count} | {(s.Tier.Length > 0 ? s.Tier : "opt-in")} | {Cell(Truncate(s.Reason, 140))} |"
+        );
     }
     return sb.ToString().TrimEnd();
   }
@@ -256,7 +277,9 @@ public static class BuildUnitCoverageReportStep
     var stale = h.Entries.Count(e => e.State == "stale");
     var noData = h.Entries.Count(e => e.State == "no data");
     sb.AppendLine();
-    sb.AppendLine($"<details><summary>Entries: {counted} counted ({partly} partly stale), {stale} stale, {noData} no data</summary>");
+    sb.AppendLine(
+      $"<details><summary>Entries: {counted} counted ({partly} partly stale), {stale} stale, {noData} no data</summary>"
+    );
     sb.AppendLine();
     sb.AppendLine(
       "Only counted entries reach any figure below. A file that changed since an entry's run is not counted from that entry (its other files are); "
@@ -268,8 +291,12 @@ public static class BuildUnitCoverageReportStep
     foreach (var e in h.Entries)
     {
       var name = e.State == "counted" ? e.Entry : $"_{e.Entry}_";
-      var notes = new[] { e.Filter, e.Note, e.LatestFailure.Length > 0 ? $"**latest attempt failed**: {e.LatestFailure}" : "" }
-        .Where(n => n.Length > 0);
+      var notes = new[]
+      {
+        e.Filter,
+        e.Note,
+        e.LatestFailure.Length > 0 ? $"**latest attempt failed**: {e.LatestFailure}" : "",
+      }.Where(n => n.Length > 0);
       sb.AppendLine(
         $"| {name} | {e.Kind} | {e.State} | {(e.RunId.Length > 0 ? $"`{e.RunId}`" : "")} | {e.Age} | {(e.DroppedFiles > 0 ? e.DroppedFiles : "")} | {Cell(string.Join("; ", notes))} |"
       );
@@ -291,14 +318,20 @@ public static class BuildUnitCoverageReportStep
       .ToList();
 
     var sb = new StringBuilder();
-    sb.AppendLine("| Library | Lines | Unit line | Unit branch | Integration | Peer | Combined line | Combined branch | Lines to threshold |");
+    sb.AppendLine(
+      "| Library | Lines | Unit line | Unit branch | Integration | Peer | Combined line | Combined branch | Lines to threshold |"
+    );
     sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
     foreach (var l in rows)
     {
       var fails = FailsUnit(l, threshold);
-      var name = l.Library + (l.TestsNotRun > 0 ? " †" : "") + (l.UnitState != CoverageStates.Measured ? " (no unit entry)" : "");
+      var name =
+        l.Library
+        + (l.TestsNotRun > 0 ? " †" : "")
+        + (l.UnitState != CoverageStates.Measured ? " (no unit entry)" : "");
       var label = fails ? $"**{name}**" : $"✓ {name}";
-      var gap = l.UnitState != CoverageStates.Measured ? "—"
+      var gap =
+        l.UnitState != CoverageStates.Measured ? "—"
         : fails ? Lines(LinesToThreshold(l.UnitCovered, l.Lines, threshold))
         : "";
       sb.AppendLine(
@@ -325,16 +358,24 @@ public static class BuildUnitCoverageReportStep
 
   // ── Not measured ───────────────────────────────────────────────────
 
-  private static string RenderNotMeasured(List<LibraryCoverageRow> libraries, List<ProvenanceIcicleNode> nodes, ReportHeader header)
+  private static string RenderNotMeasured(
+    List<LibraryCoverageRow> libraries,
+    List<ProvenanceIcicleNode> nodes,
+    ReportHeader header
+  )
   {
     var sb = new StringBuilder();
     var unmeasured = libraries.Where(l => l.State == CoverageStates.Unmeasured).ToList();
-    var noUnit = libraries.Where(l => l.State == CoverageStates.Measured && l.UnitState != CoverageStates.Measured).ToList();
+    var noUnit = libraries
+      .Where(l => l.State == CoverageStates.Measured && l.UnitState != CoverageStates.Measured)
+      .ToList();
     var noCode = libraries.Where(l => l.State == CoverageStates.NoCode).ToList();
 
     if (unmeasured.Count > 0)
     {
-      sb.AppendLine("Libraries no report instrumented (no test project targets them and no other entry ran them). Nothing is known about their coverage:");
+      sb.AppendLine(
+        "Libraries no report instrumented (no test project targets them and no other entry ran them). Nothing is known about their coverage:"
+      );
       sb.AppendLine();
       sb.AppendLine("| Library | Files | Source lines | Coverage |");
       sb.AppendLine("|---|---:|---:|---|");
@@ -356,17 +397,23 @@ public static class BuildUnitCoverageReportStep
     }
     if (!header.IntegrationMeasured)
     {
-      sb.AppendLine("No counted example, so integration coverage is not measured for any library (—).");
+      sb.AppendLine(
+        "No counted example, so integration coverage is not measured for any library (—)."
+      );
       sb.AppendLine();
     }
     if (noCode.Count > 0)
     {
-      sb.AppendLine($"Libraries with no C# source (nothing to cover): {string.Join(", ", noCode.Select(l => l.Library))}.");
+      sb.AppendLine(
+        $"Libraries with no C# source (nothing to cover): {string.Join(", ", noCode.Select(l => l.Library))}."
+      );
       sb.AppendLine();
     }
 
     var files = nodes.Where(n => n.Level == "File").ToList();
-    var byState = files.GroupBy(f => f.State).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+    var byState = files
+      .GroupBy(f => f.State)
+      .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
     sb.AppendLine(
       $"Files: {byState.GetValueOrDefault(CoverageStates.Measured)} measured, "
         + $"{byState.GetValueOrDefault(CoverageStates.Unmeasured)} not measured, "
@@ -379,7 +426,11 @@ public static class BuildUnitCoverageReportStep
 
   // ── Drill-down ─────────────────────────────────────────────────────
 
-  private static string RenderDrilldown(List<ProvenanceIcicleNode> all, List<LibraryCoverageRow> measured, double threshold)
+  private static string RenderDrilldown(
+    List<ProvenanceIcicleNode> all,
+    List<LibraryCoverageRow> measured,
+    double threshold
+  )
   {
     var failing = measured
       .Where(l => l.UnitState == CoverageStates.Measured && FailsUnit(l, threshold))
@@ -413,12 +464,16 @@ public static class BuildUnitCoverageReportStep
         .ToList();
       if (subtrees.Count == 0)
       {
-        sb.AppendLine("_No directory or file is itself below the threshold; the gap is spread thin._");
+        sb.AppendLine(
+          "_No directory or file is itself below the threshold; the gap is spread thin._"
+        );
         sb.AppendLine();
         continue;
       }
 
-      sb.AppendLine("| Path | Level | Lines | Unit line | Unit branch | Combined line | Lines to threshold |");
+      sb.AppendLine(
+        "| Path | Level | Lines | Unit line | Unit branch | Combined line | Lines to threshold |"
+      );
       sb.AppendLine("|---|---|---:|---:|---:|---:|---:|");
       foreach (var n in subtrees)
         sb.AppendLine(
@@ -433,9 +488,16 @@ public static class BuildUnitCoverageReportStep
 
   // ── Method checklist ───────────────────────────────────────────────
 
-  private static string RenderMethods(IEnumerable<ProvenanceIcicleNode> ranked, int perLibrary, Func<ProvenanceIcicleNode, string> describe)
+  private static string RenderMethods(
+    IEnumerable<ProvenanceIcicleNode> ranked,
+    int perLibrary,
+    Func<ProvenanceIcicleNode, string> describe
+  )
   {
-    var byLibrary = ranked.GroupBy(m => LibraryOf(m.Id), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+    var byLibrary = ranked
+      .GroupBy(m => LibraryOf(m.Id), StringComparer.Ordinal)
+      .OrderBy(g => g.Key, StringComparer.Ordinal)
+      .ToList();
     if (byLibrary.Count == 0)
       return "_None._";
 
@@ -448,7 +510,9 @@ public static class BuildUnitCoverageReportStep
       foreach (var m in list.Take(perLibrary))
         sb.AppendLine($"- `{FileOf(m.Id)}` → **{m.Label}**: {describe(m)}");
       if (list.Count > perLibrary)
-        sb.AppendLine($"- … and {list.Count - perLibrary} more (`03_Primary/method_hit_summary.csv`, library {library.Key}).");
+        sb.AppendLine(
+          $"- … and {list.Count - perLibrary} more (`03_Primary/method_hit_summary.csv`, library {library.Key})."
+        );
       sb.AppendLine();
     }
     return sb.ToString().TrimEnd();
@@ -470,13 +534,19 @@ public static class BuildUnitCoverageReportStep
 
   // ── Exclusions appendix ────────────────────────────────────────────
 
-  private static string RenderAppendix(List<LibraryCoverageRow> libraries, List<ProvenanceIcicleNode> nodes, ReportHeader h)
+  private static string RenderAppendix(
+    List<LibraryCoverageRow> libraries,
+    List<ProvenanceIcicleNode> nodes,
+    ReportHeader h
+  )
   {
     var sb = new StringBuilder();
     var rs = h.RunSettings;
     sb.AppendLine("### Coverage settings");
     sb.AppendLine();
-    sb.AppendLine($"Measured by {h.CoverageTool}. Every pattern is a regular expression; module and source patterns match absolute paths.");
+    sb.AppendLine(
+      $"Measured by {h.CoverageTool}. Every pattern is a regular expression; module and source patterns match absolute paths."
+    );
     sb.AppendLine();
     sb.AppendLine("| Setting | Value |");
     sb.AppendLine("|---|---|");
@@ -495,24 +565,41 @@ public static class BuildUnitCoverageReportStep
 
     sb.AppendLine("### What each rule removed");
     sb.AppendLine();
-    var uninstrumented = libraries.Where(l => l.State == CoverageStates.Unmeasured).Select(l => l.Library).ToList();
+    var uninstrumented = libraries
+      .Where(l => l.State == CoverageStates.Unmeasured)
+      .Select(l => l.Library)
+      .ToList();
     sb.AppendLine(
       "- **ModulePaths** (assemblies): test assemblies, the coverage example and third-party assemblies are not instrumented by design. "
-        + (uninstrumented.Count == 0
-          ? "Every library with code was instrumented by at least one report."
-          : $"Libraries no report instrumented: {string.Join(", ", uninstrumented)}.")
+        + (
+          uninstrumented.Count == 0
+            ? "Every library with code was instrumented by at least one report."
+            : $"Libraries no report instrumented: {string.Join(", ", uninstrumented)}."
+        )
     );
 
     var files = nodes.Where(n => n.Level == "File").ToList();
-    var byGlob = files.Where(f => f.State == CoverageStates.ExcludedByFile).GroupBy(f => f.ExcludedBy).ToList();
+    var byGlob = files
+      .Where(f => f.State == CoverageStates.ExcludedByFile)
+      .GroupBy(f => f.ExcludedBy)
+      .ToList();
     sb.AppendLine(
       "- **Sources exclude**: "
-        + (byGlob.Count == 0
-          ? "no `src/` file in the staged tree matches any pattern."
-          : string.Join("; ", byGlob.Select(g => $"`{g.Key}` removed {g.Count()} file(s): {string.Join(", ", g.Select(f => $"`{f.Id.Replace("::", "/")}`"))}")))
+        + (
+          byGlob.Count == 0
+            ? "no `src/` file in the staged tree matches any pattern."
+            : string.Join(
+              "; ",
+              byGlob.Select(g =>
+                $"`{g.Key}` removed {g.Count()} file(s): {string.Join(", ", g.Select(f => $"`{f.Id.Replace("::", "/")}`"))}"
+              )
+            )
+        )
     );
 
-    var attributed = files.Where(f => f.ExcludedBy.Length > 0 && f.State != CoverageStates.ExcludedByFile).ToList();
+    var attributed = files
+      .Where(f => f.ExcludedBy.Length > 0 && f.State != CoverageStates.ExcludedByFile)
+      .ToList();
     var whole = attributed.Where(f => f.State == CoverageStates.ExcludedByAttribute).ToList();
     var partial = attributed.Where(f => f.State == CoverageStates.Measured).ToList();
     sb.AppendLine(
@@ -521,7 +608,9 @@ public static class BuildUnitCoverageReportStep
         + $"{partial.Count} keep other measured members (only the marked members are gone)."
     );
     foreach (var f in attributed.OrderBy(f => f.Id, StringComparer.Ordinal))
-      sb.AppendLine($"  - `{f.Id.Replace("::", "/")}`: {f.ExcludedBy.Replace(";", ", ")} ({(f.State == CoverageStates.Measured ? $"partly; {Lines(f.TotalLines)} lines still measured" : "wholly excluded")})");
+      sb.AppendLine(
+        $"  - `{f.Id.Replace("::", "/")}`: {f.ExcludedBy.Replace(";", ", ")} ({(f.State == CoverageStates.Measured ? $"partly; {Lines(f.TotalLines)} lines still measured" : "wholly excluded")})"
+      );
     sb.AppendLine(
       $"- **SkipAutoProperties = {rs.SkipAutoProperties}**: auto-property accessors are not instrumented, so they are neither covered nor uncovered. "
         + "The report does not say which; files left with nothing else are counted as having no coverable lines."
@@ -550,13 +639,19 @@ public static class BuildUnitCoverageReportStep
     sb.AppendLine("### Compiler-generated code");
     sb.AppendLine();
     var generated = libraries.Sum(l => l.GeneratedLines);
-    var ordinals = nodes.Where(n => n.Level == "Method" && n.Label.Contains("[overload unresolved", StringComparison.Ordinal)).ToList();
+    var ordinals = nodes
+      .Where(n =>
+        n.Level == "Method" && n.Label.Contains("[overload unresolved", StringComparison.Ordinal)
+      )
+      .ToList();
     sb.AppendLine(
       $"{Lines(generated)} coverable lines were reported under compiler-generated code (async and iterator state machines, lambdas, local functions) "
         + "and are counted in the method they were written in. "
-        + (ordinals.Count == 0
-          ? "Every such body was matched to its method."
-          : $"{ordinals.Count} bodies could not be matched to one overload (several overloads share the name); each is its own method row named by the compiler's ordinal:")
+        + (
+          ordinals.Count == 0
+            ? "Every such body was matched to its method."
+            : $"{ordinals.Count} bodies could not be matched to one overload (several overloads share the name); each is its own method row named by the compiler's ordinal:"
+        )
     );
     foreach (var m in ordinals.OrderBy(m => m.Id, StringComparer.Ordinal))
       sb.AppendLine($"- `{FileOf(m.Id)}` → {m.Label} ({Lines(m.TotalLines)} lines)");
@@ -575,7 +670,9 @@ public static class BuildUnitCoverageReportStep
           + "the runner's count of its target less these:"
       );
       sb.AppendLine();
-      sb.AppendLine("| Library | Linked-in lines | Covered by its unit entry | Runner's target count | Report |");
+      sb.AppendLine(
+        "| Library | Linked-in lines | Covered by its unit entry | Runner's target count | Report |"
+      );
       sb.AppendLine("|---|---:|---:|---:|---:|");
       foreach (var l in linked)
         sb.AppendLine(
@@ -621,10 +718,17 @@ public static class BuildUnitCoverageReportStep
       + "COLD_SPOTS:\n{{cold_spots_sections}}\n"
       + "APPENDIX:\n{{exclusions_appendix}}\n";
 
-    internal static ReportHeader Header(bool dirty = false, bool examples = true, string mode = "single-run") =>
+    internal static ReportHeader Header(
+      bool dirty = false,
+      bool examples = true,
+      string mode = "single-run"
+    ) =>
       BuildReportHeaderStep.Create()(
         (
-          Data.Catalog.Fixtures.Record(examples: examples, mode: mode) with { Dirty = dirty },
+          Data.Catalog.Fixtures.Record(examples: examples, mode: mode) with
+          {
+            Dirty = dirty,
+          },
           [Data.Catalog.Fixtures.Run()],
           [BuildLineFactsStep.Tests.Entry("Pkg.Tests")],
           [],
@@ -632,8 +736,13 @@ public static class BuildUnitCoverageReportStep
         )
       );
 
-    private static LineFact Fact(string relative, int line, string coveredBy, string method = "M", string library = "Pkg") =>
-      BuildProvenanceIcicleStep.Tests.Fact(relative, line, coveredBy, method, library);
+    private static LineFact Fact(
+      string relative,
+      int line,
+      string coveredBy,
+      string method = "M",
+      string library = "Pkg"
+    ) => BuildProvenanceIcicleStep.Tests.Fact(relative, line, coveredBy, method, library);
 
     /// <summary>Runs the real library and icicle steps over the facts, then the report.</summary>
     internal static string Render(
@@ -645,31 +754,59 @@ public static class BuildUnitCoverageReportStep
       params SrcInventoryEntry[] files
     )
     {
-      var libraries = facts.Select(f => f.Library).Concat(files.Select(f => f.AssemblyName)).Append("Pkg").Distinct().ToArray();
+      var libraries = facts
+        .Select(f => f.Library)
+        .Concat(files.Select(f => f.AssemblyName))
+        .Append("Pkg")
+        .Distinct()
+        .ToArray();
       var units = unit
-        ? libraries.Select(l =>
+        ? libraries
+          .Select(l =>
           {
             var lib = facts.Where(f => f.Library == l).ToList();
-            return BuildLibraryCoverageStep.Tests.Unit(l, lib.Count, lib.Count(CoverageDefinition.IsUnit));
-          }).Where(u => u.ManifestLines > 0).ToArray()
+            return BuildLibraryCoverageStep.Tests.Unit(
+              l,
+              lib.Count,
+              lib.Count(CoverageDefinition.IsUnit)
+            );
+          })
+          .Where(u => u.ManifestLines > 0)
+          .ToArray()
         : [];
-      var rows = BuildLibraryCoverageStep.Create()(
-          (facts, units, libraries.Select(l => BuildLineFactsStep.Tests.Library(l)).ToArray(), Data.Catalog.Fixtures.Record(examples: examples), files)
+      var rows = BuildLibraryCoverageStep
+        .Create()(
+          (
+            facts,
+            units,
+            libraries.Select(l => BuildLineFactsStep.Tests.Library(l)).ToArray(),
+            Data.Catalog.Fixtures.Record(examples: examples),
+            files
+          )
         )
         .ToList();
       var nodes = BuildProvenanceIcicleStep.Create()((facts, rows, files)).ToList();
       return Encoding.UTF8.GetString(
-        BuildUnitCoverageReportStep.Create()((rows, nodes, Header(dirty, examples), template, new Options()))
+        BuildUnitCoverageReportStep.Create()(
+          (rows, nodes, Header(dirty, examples), template, new Options())
+        )
       );
     }
 
     private static string Section(string md, string from, string to) =>
-      md[(md.IndexOf(from, StringComparison.Ordinal) + from.Length)..md.IndexOf(to, StringComparison.Ordinal)];
+      md[
+        (md.IndexOf(from, StringComparison.Ordinal) + from.Length)..md.IndexOf(
+          to,
+          StringComparison.Ordinal
+        )
+      ];
 
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void PassingLibrary_HasACheckmark_AndNoDrilldown()
     {
-      var md = Render([.. Enumerable.Range(1, 9).Select(i => Fact("A.cs", i, "Pkg.Tests")), Fact("A.cs", 10, "")]);
+      var md = Render(
+        [.. Enumerable.Range(1, 9).Select(i => Fact("A.cs", i, "Pkg.Tests")), Fact("A.cs", 10, "")]
+      );
 
       Assert.That(md, Does.Contain("| ✓ Pkg | 10 | 90.0% |"));
       Assert.That(md, Does.Contain("failing=0"));
@@ -679,8 +816,15 @@ public static class BuildUnitCoverageReportStep
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void FailingLibrary_IsBold_WithItsGapAndBranches()
     {
-      var facts = Enumerable.Range(1, 10)
-        .Select(i => Fact("A.cs", i, i <= 5 ? "Pkg.Tests" : "") with { BranchesValid = 2, UnitBranchesCovered = i <= 1 ? 1 : 0 })
+      var facts = Enumerable
+        .Range(1, 10)
+        .Select(i =>
+          Fact("A.cs", i, i <= 5 ? "Pkg.Tests" : "") with
+          {
+            BranchesValid = 2,
+            UnitBranchesCovered = i <= 1 ? 1 : 0,
+          }
+        )
         .ToArray();
       var md = Render(facts);
 
@@ -706,7 +850,10 @@ public static class BuildUnitCoverageReportStep
 
       var cold = Section(md, "COLD_SPOTS:", "APPENDIX:");
       Assert.That(md, Does.Contain("cs_count=2"));
-      Assert.That(cold.IndexOf("A.Untouched()", StringComparison.Ordinal), Is.LessThan(cold.IndexOf("A.OneHitOfFour()", StringComparison.Ordinal)));
+      Assert.That(
+        cold.IndexOf("A.Untouched()", StringComparison.Ordinal),
+        Is.LessThan(cold.IndexOf("A.OneHitOfFour()", StringComparison.Ordinal))
+      );
       Assert.That(cold, Does.Contain("4 lines, **25.0%** covered"));
       Assert.That(cold, Does.Not.Contain("A.Covered()"));
     }
@@ -715,20 +862,37 @@ public static class BuildUnitCoverageReportStep
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void QuickWin_IsCoveredElsewhere_ButNotByUnitTests()
     {
-      var md = Render([Fact("A.cs", 1, "Ex", "Elsewhere"), Fact("A.cs", 2, "Peer.Tests", "Elsewhere"), Fact("B.cs", 1, "Pkg.Tests")]);
+      var md = Render(
+        [
+          Fact("A.cs", 1, "Ex", "Elsewhere"),
+          Fact("A.cs", 2, "Peer.Tests", "Elsewhere"),
+          Fact("B.cs", 1, "Pkg.Tests"),
+        ]
+      );
 
       Assert.That(md, Does.Contain("qw_count=1"));
       var quick = Section(md, "QUICK_WINS:", "COLD_SPOTS:");
-      Assert.That(quick, Does.Contain("A.Elsewhere()").And.Contain("unit **0.0%**, combined 100.0% (integration 50.0%, peer 50.0%)"));
+      Assert.That(
+        quick,
+        Does.Contain("A.Elsewhere()")
+          .And.Contain("unit **0.0%**, combined 100.0% (integration 50.0%, peer 50.0%)")
+      );
     }
 
     /// <summary>Without a unit entry or examples, those columns are dashes and the gap is unknown.</summary>
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void UnmeasuredKinds_RenderAsDashes_NeverZero()
     {
-      var md = Render([Fact("A.cs", 1, "Peer.Tests"), Fact("A.cs", 2, "")], unit: false, examples: false);
+      var md = Render(
+        [Fact("A.cs", 1, "Peer.Tests"), Fact("A.cs", 2, "")],
+        unit: false,
+        examples: false
+      );
 
-      Assert.That(md, Does.Contain("| **Pkg (no unit entry)** | 2 | — | — | — | 50.0% | 50.0% | — | — |"));
+      Assert.That(
+        md,
+        Does.Contain("| **Pkg (no unit entry)** | 2 | — | — | — | 50.0% | 50.0% | — | — |")
+      );
       Assert.That(md, Does.Contain("INTEGRATION NOT MEASURED"));
       Assert.That(md, Does.Contain("No counted example, so integration coverage is not measured"));
       Assert.That(md, Does.Contain("qw_count=0"));
@@ -740,11 +904,18 @@ public static class BuildUnitCoverageReportStep
     {
       var md = Render(
         [Fact("A.cs", 1, "Pkg.Tests")],
-        files: [BuildLineFactsStep.Tests.File("Pkg", "A.cs"), BuildLineFactsStep.Tests.File("Http", "Client.cs", 120)]
+        files:
+        [
+          BuildLineFactsStep.Tests.File("Pkg", "A.cs"),
+          BuildLineFactsStep.Tests.File("Http", "Client.cs", 120),
+        ]
       );
 
       Assert.That(Section(md, "SCOREBOARD:", "NOT_MEASURED:"), Does.Not.Contain("Http"));
-      Assert.That(Section(md, "NOT_MEASURED:", "DRILLDOWN:"), Does.Contain("| Http | 1 | 120 | not measured |"));
+      Assert.That(
+        Section(md, "NOT_MEASURED:", "DRILLDOWN:"),
+        Does.Contain("| Http | 1 | 120 | not measured |")
+      );
       Assert.That(md, Does.Contain("1 not measured"));
     }
 
@@ -757,14 +928,27 @@ public static class BuildUnitCoverageReportStep
         files:
         [
           BuildLineFactsStep.Tests.File("Pkg", "A.cs", attributes: "Obsolete:1"),
-          BuildLineFactsStep.Tests.File("Pkg", "Marker.cs", attributes: "ExcludeFromCodeCoverage:1"),
+          BuildLineFactsStep.Tests.File(
+            "Pkg",
+            "Marker.cs",
+            attributes: "ExcludeFromCodeCoverage:1"
+          ),
         ]
       );
 
       var appendix = md[md.IndexOf("APPENDIX:", StringComparison.Ordinal)..];
-      Assert.That(appendix, Does.Contain("| sha256 | `" + Data.Catalog.Fixtures.RunSettingsSha + "` |"));
-      Assert.That(appendix, Does.Contain("`Pkg/Marker.cs`: ExcludeFromCodeCoverage:1 (wholly excluded)"));
-      Assert.That(appendix, Does.Contain("`Pkg/A.cs`: Obsolete:1 (partly; 1 lines still measured)"));
+      Assert.That(
+        appendix,
+        Does.Contain("| sha256 | `" + Data.Catalog.Fixtures.RunSettingsSha + "` |")
+      );
+      Assert.That(
+        appendix,
+        Does.Contain("`Pkg/Marker.cs`: ExcludeFromCodeCoverage:1 (wholly excluded)")
+      );
+      Assert.That(
+        appendix,
+        Does.Contain("`Pkg/A.cs`: Obsolete:1 (partly; 1 lines still measured)")
+      );
       Assert.That(md, Does.Contain("1 excluded by the runsettings"));
     }
 
@@ -775,7 +959,11 @@ public static class BuildUnitCoverageReportStep
       var md = Render([Fact("A.cs", 1, "Pkg.Tests")], dirty: true);
 
       var header = Section(md, "HEADER:", "threshold=");
-      Assert.That(header, Does.StartWith("\n> **Read before trusting any number below:**").Or.StartWith("> **Read before"));
+      Assert.That(
+        header,
+        Does.StartWith("\n> **Read before trusting any number below:**")
+          .Or.StartWith("> **Read before")
+      );
       Assert.That(header, Does.Contain("**DIRTY TREE"));
       Assert.That(header, Does.Contain("| Run id | `lib` |"));
       Assert.That(header, Does.Contain("**dirty**"));
@@ -789,28 +977,85 @@ public static class BuildUnitCoverageReportStep
       {
         Entries =
         [
-          new() { Entry = "Pkg.Tests", Kind = "project", State = "counted", RunId = "hook", Age = "5m", Filter = "RequiresDocker tests excluded", LatestFailure = "", DroppedFiles = 0, Note = "" },
-          new() { Entry = "Ex", Kind = "example", State = "counted", RunId = "full", Age = "3d", Filter = "", LatestFailure = "", DroppedFiles = 1, Note = "1 changed file(s) not counted: src/core/Pkg/A.cs" },
-          new() { Entry = "Old.Tests", Kind = "project", State = "stale", RunId = "full", Age = "3d", Filter = "", LatestFailure = "hook (tests-failed)", DroppedFiles = 0, Note = "1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs" },
+          new()
+          {
+            Entry = "Pkg.Tests",
+            Kind = "project",
+            State = "counted",
+            RunId = "hook",
+            Age = "5m",
+            Filter = "RequiresDocker tests excluded",
+            LatestFailure = "",
+            DroppedFiles = 0,
+            Note = "",
+          },
+          new()
+          {
+            Entry = "Ex",
+            Kind = "example",
+            State = "counted",
+            RunId = "full",
+            Age = "3d",
+            Filter = "",
+            LatestFailure = "",
+            DroppedFiles = 1,
+            Note = "1 changed file(s) not counted: src/core/Pkg/A.cs",
+          },
+          new()
+          {
+            Entry = "Old.Tests",
+            Kind = "project",
+            State = "stale",
+            RunId = "full",
+            Age = "3d",
+            Filter = "",
+            LatestFailure = "hook (tests-failed)",
+            DroppedFiles = 0,
+            Note =
+              "1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs",
+          },
         ],
       };
 
       var md = RenderHeader(header);
 
-      Assert.That(md, Does.Contain("the overlay of 1 run(s): each entry from the newest run in which it passed that still measures the staged files"));
-      Assert.That(md, Does.Contain("<summary>Entries: 2 counted (1 partly stale), 1 stale, 0 no data</summary>"));
-      Assert.That(md, Does.Contain("| Pkg.Tests | project | counted | `hook` | 5m |  | RequiresDocker tests excluded |"));
-      Assert.That(md, Does.Contain("| Ex | example | counted | `full` | 3d | 1 | 1 changed file(s) not counted: src/core/Pkg/A.cs |"));
       Assert.That(
         md,
-        Does.Contain("| _Old.Tests_ | project | stale | `full` | 3d |  | 1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs; **latest attempt failed**: hook (tests-failed) |")
+        Does.Contain(
+          "the overlay of 1 run(s): each entry from the newest run in which it passed that still measures the staged files"
+        )
+      );
+      Assert.That(
+        md,
+        Does.Contain("<summary>Entries: 2 counted (1 partly stale), 1 stale, 0 no data</summary>")
+      );
+      Assert.That(
+        md,
+        Does.Contain(
+          "| Pkg.Tests | project | counted | `hook` | 5m |  | RequiresDocker tests excluded |"
+        )
+      );
+      Assert.That(
+        md,
+        Does.Contain(
+          "| Ex | example | counted | `full` | 3d | 1 | 1 changed file(s) not counted: src/core/Pkg/A.cs |"
+        )
+      );
+      Assert.That(
+        md,
+        Does.Contain(
+          "| _Old.Tests_ | project | stale | `full` | 3d |  | 1 file(s) of its tests, settings or build changed since: tests/core/Old.Tests/A.cs; **latest attempt failed**: hook (tests-failed) |"
+        )
       );
     }
 
     [FUnitStepTest(typeof(BuildUnitCoverageReportStep))]
     public void UnknownToken_IsLeftUntouched()
     {
-      var md = Render([Fact("A.cs", 1, "Pkg.Tests")], template: "Known: {{threshold_pct}} — Unknown: {{not_a_real_token}}");
+      var md = Render(
+        [Fact("A.cs", 1, "Pkg.Tests")],
+        template: "Known: {{threshold_pct}} — Unknown: {{not_a_real_token}}"
+      );
 
       Assert.That(md, Is.EqualTo("Known: 80 — Unknown: {{not_a_real_token}}"));
     }

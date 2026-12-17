@@ -59,7 +59,7 @@
   <Project Path="examples/starter/Spaceflights/src/Spaceflights/Spaceflights.csproj" />
   <Project Path="examples/starter/SpaceflightsFUnit/src/SpaceflightsFUnit/SpaceflightsFUnit.csproj" />
   <Project Path="examples/starter/SpaceflightsPython/src/SpaceflightsPython/SpaceflightsPython.csproj" />
-  <Project Path="examples/advanced/FlowthruCoverage/FlowthruCoverage.csproj" />
+  <Project Path="examples/advanced/FlowthruCoverage/src/FlowthruCoverage/FlowthruCoverage.csproj" />
   <Project Path="examples/advanced/RetailDataSplitFlow/RetailDataSplitFlow.csproj" />
   <Project Path="examples/advanced/StreamingBulkLoad/StreamingBulkLoad.csproj" />
   <Project Path="examples/advanced/WideTransformBenchmark/WideTransformBenchmark.csproj" />

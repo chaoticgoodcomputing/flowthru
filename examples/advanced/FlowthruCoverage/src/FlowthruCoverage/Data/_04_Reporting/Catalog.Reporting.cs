@@ -18,17 +18,13 @@ public partial class Catalog
   public IItem<IEnumerable<PivotCoverageRow>> PivotCoverage =>
     Declare(
       Item.Of<IEnumerable<PivotCoverageRow>>("PivotCoverage")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.csv"))
     );
 
   public IItem<byte[]> CoverageHeatmap =>
     Declare(
       Item.Of<byte[]>("CoverageHeatmap")
-        .Bind(b =>
-          b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.png")
-        )
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/coverage_heatmap.png"))
     );
 
   /// <summary>
@@ -40,9 +36,7 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<ProvenanceIcicleNode>>("ProvenanceIcicleCoverage")
         .Bind(b =>
-          b.Csv()
-            .OnLocal(LocalRoot.Data)
-            .At("04_Reporting/icicle_coverage_provenance.csv")
+          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/icicle_coverage_provenance.csv")
         )
     );
 
@@ -66,18 +60,14 @@ public partial class Catalog
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodHits =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodHits")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_hits.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_hits.csv"))
     );
 
   /// <summary>Method names (overloads collapsed) with at least one overload no entry ran.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> UncoveredMethodNames =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("UncoveredMethodNames")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_names.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/uncovered_method_names.csv"))
     );
 
   /// <summary>
@@ -89,9 +79,7 @@ public partial class Catalog
   public IItem<byte[]> UnitCoverageReport =>
     Declare(
       Item.Of<byte[]>("UnitCoverageReport")
-        .Bind(b =>
-          b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/unit_coverage_report.md")
-        )
+        .Bind(b => b.Binary().OnLocal(LocalRoot.Data).At("04_Reporting/unit_coverage_report.md"))
     );
 
   /// <summary>
@@ -142,8 +130,13 @@ public partial class Catalog
             string.Join(
               ", ",
               rows.Where(r => !BuildLibraryCoverageStep.Reconciles(r))
-                .Select(r => $"{r.Library}: {r.UnitCovered}+{r.LinkedInCovered}/{r.Lines}+{r.LinkedInLines} vs manifest {r.ManifestTargetCovered}/{r.ManifestTargetLines}")
-            ) is { Length: > 0 } m ? m : "none",
+                .Select(r =>
+                  $"{r.Library}: {r.UnitCovered}+{r.LinkedInCovered}/{r.Lines}+{r.LinkedInLines} vs manifest {r.ManifestTargetCovered}/{r.ManifestTargetLines}"
+                )
+            )
+              is { Length: > 0 } m
+              ? m
+              : "none",
           label: "manifest mismatches"
         )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("04_Reporting/library_coverage.csv"))
@@ -154,9 +147,13 @@ public partial class Catalog
   public class LibraryCoverageTests : FUnitCatalogContext
   {
     private static LibraryCoverageRow Row() =>
-      BuildLibraryCoverageStep.Create()(
+      BuildLibraryCoverageStep
+        .Create()(
           (
-            [BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "Pkg.Tests"), BuildProvenanceIcicleStep.Tests.Fact("A.cs", 2, "")],
+            [
+              BuildProvenanceIcicleStep.Tests.Fact("A.cs", 1, "Pkg.Tests"),
+              BuildProvenanceIcicleStep.Tests.Fact("A.cs", 2, ""),
+            ],
             [BuildLibraryCoverageStep.Tests.Unit("Pkg", 2, 1)],
             [BuildLineFactsStep.Tests.Library("Pkg")],
             Fixtures.Record(examples: true),
@@ -166,30 +163,35 @@ public partial class Catalog
         .Single();
 
     [FUnitItemTest]
-    public void BuiltRow_PassesEveryRule() =>
-      Assert.That(Evaluate([Row()]).Failures, Is.Empty);
+    public void BuiltRow_PassesEveryRule() => Assert.That(Evaluate([Row()]).Failures, Is.Empty);
 
     [FUnitItemTest]
     public void UnitCountsOffTheManifest_Fail() =>
       Assert.That(
-        Evaluate([Row() with { ManifestTargetCovered = 2 }]).FailedOnly(label: "unit coverage should reconcile with the run manifest")
+        Evaluate([Row() with { ManifestTargetCovered = 2 }])
+          .FailedOnly(label: "unit coverage should reconcile with the run manifest")
       );
 
     /// <summary>A unit entry that lost changed files of its target counts less than the runner did, and is not held to its count.</summary>
     [FUnitItemTest]
     public void UnitEntryWithDroppedTargetFiles_IsNotReconciled() =>
-      Assert.That(Evaluate([Row() with { ManifestTargetCovered = 2, UnitDroppedFiles = 1 }]).Failures, Is.Empty);
+      Assert.That(
+        Evaluate([Row() with { ManifestTargetCovered = 2, UnitDroppedFiles = 1 }]).Failures,
+        Is.Empty
+      );
 
     [FUnitItemTest]
     public void UnmeasuredUnitWithAPercent_Fails() =>
       Assert.That(
-        Evaluate([Row() with { UnitState = "unmeasured", ManifestTargetLines = 0 }]).FailedOnly(label: "only measured coverage should have a percent")
+        Evaluate([Row() with { UnitState = "unmeasured", ManifestTargetLines = 0 }])
+          .FailedOnly(label: "only measured coverage should have a percent")
       );
 
     [FUnitItemTest]
     public void UnmeasuredLibraryShownAsZero_Fails() =>
       Assert.That(
-        Evaluate([Row() with { State = "unmeasured", CombinedPercent = 0 }]).FailedOnly(label: "only measured coverage should have a percent")
+        Evaluate([Row() with { State = "unmeasured", CombinedPercent = 0 }])
+          .FailedOnly(label: "only measured coverage should have a percent")
       );
 
     [FUnitItemTest]

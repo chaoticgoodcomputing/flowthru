@@ -92,7 +92,10 @@ public static class AggregateCoverageStep
     {
       var rows = Run(Fact("P", 1, ""), Fact("Q", 1, "Q.Tests"));
 
-      Assert.That(rows.Select(r => (r.Library, r.TestProject)), Is.EqualTo(new[] { ("Q", "Q.Tests") }));
+      Assert.That(
+        rows.Select(r => (r.Library, r.TestProject)),
+        Is.EqualTo(new[] { ("Q", "Q.Tests") })
+      );
     }
 
     /// <summary>Rows are ordered by library, then entry.</summary>
@@ -101,7 +104,10 @@ public static class AggregateCoverageStep
     {
       var rows = Run(Fact("Z", 1, "B"), Fact("A", 1, "C|A"));
 
-      Assert.That(rows.Select(r => (r.Library, r.TestProject)), Is.EqualTo(new[] { ("A", "A"), ("A", "C"), ("Z", "B") }));
+      Assert.That(
+        rows.Select(r => (r.Library, r.TestProject)),
+        Is.EqualTo(new[] { ("A", "A"), ("A", "C"), ("Z", "B") })
+      );
     }
   }
 #endif

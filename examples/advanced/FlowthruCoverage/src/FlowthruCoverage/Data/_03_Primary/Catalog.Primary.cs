@@ -23,7 +23,12 @@ public partial class Catalog
           label: "unit coverage should come from a declared unit entry"
         )
         .CheckEach(
-          condition: f => f.BranchesValid >= Math.Max(f.UnitBranchesCovered, Math.Max(f.IntegrationBranchesCovered, f.PeerBranchesCovered)),
+          condition: f =>
+            f.BranchesValid
+            >= Math.Max(
+              f.UnitBranchesCovered,
+              Math.Max(f.IntegrationBranchesCovered, f.PeerBranchesCovered)
+            ),
           label: "covered branches should not exceed the line's branches"
         )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/line_facts.csv"))
@@ -62,17 +67,13 @@ public partial class Catalog
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodHitSummary =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodHitSummary")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_hit_summary.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_hit_summary.csv"))
     );
 
   /// <summary>One row per method name, overloads merged, with how many overloads no entry ran.</summary>
   public IItem<IEnumerable<MethodHitSummaryRow>> MethodNameSummary =>
     Declare(
       Item.Of<IEnumerable<MethodHitSummaryRow>>("MethodNameSummary")
-        .Bind(b =>
-          b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_name_summary.csv")
-        )
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("03_Primary/method_name_summary.csv"))
     );
 }
