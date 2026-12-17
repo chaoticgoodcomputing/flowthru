@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- FUNIT_ENABLED gates the [FUnitStepTest] inner classes so Release builds
+       carry zero test surface. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);FUNIT_ENABLED</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Flowthru.Core" />
+    <PackageReference Include="Flowthru.Extensions.Csv" />
+    <PackageReference Include="Flowthru.Extensions.Excel" />
+    <PackageReference Include="Flowthru.Extensions.Parquet" />
+    <PackageReference Include="Flowthru.FUnit" />
+  </ItemGroup>
+
+  <!-- NUnit + Test SDK in Debug only — each library is independently discoverable
+       by `dotnet test` because the FUnit source generator emits NUnit runners
+       per-assembly (no cross-project aggregation in the new architecture). -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MathNet.Numerics" />
+  </ItemGroup>
+
+  <Import Project="$(RepoRoot)build/FlowthruInRepoSwap.props"
+          Condition="'$(RepoRoot)' != '' AND Exists('$(RepoRoot)build/FlowthruInRepoSwap.props')" />
+
+</Project>

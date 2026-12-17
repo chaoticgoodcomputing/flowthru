@@ -1,0 +1,10 @@
+# Broadly exclude the `/data` directory to avoid committing outputs.
+/data/**
+
+# Keep empty directories to preserve intended data layer structure
+!/data/**/.gitkeep 
+
+# Keep raw data necessary for the pipeline to run
+!/data/01_Raw/**
+
+!/data/**/

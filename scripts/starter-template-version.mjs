@@ -14,9 +14,12 @@
  * its directory restores without the template engine. The symbol's `replaces`
  * is that same version, so `dotnet new` can still override it.
  *
+ * The advanced examples are sealed in the same way but aren't templates: each
+ * carries the version only in its `Directory.Packages.props`.
+ *
  * Usage:
- *   node scripts/starter-template-version.mjs           # write the version into every starter
- *   node scripts/starter-template-version.mjs --check   # exit 1, naming each starter that differs
+ *   node scripts/starter-template-version.mjs           # write the version into every example
+ *   node scripts/starter-template-version.mjs --check   # exit 1, naming each example that differs
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,16 +68,31 @@ function carriedVersions(templatePath) {
   return carried;
 }
 
-/** The starter files whose version differs from `version`, one entry per file, with what they carry. */
+/** Every advanced example's `Directory.Packages.props` under `root`, as `{ path, found }`. */
+function advancedVersions(root) {
+  const advanced = join(root, 'examples', 'advanced');
+  if (!existsSync(advanced)) return [];
+  return readdirSync(advanced)
+    .map((name) => join(advanced, name, 'Directory.Packages.props'))
+    .filter((p) => existsSync(p))
+    .sort()
+    .map((path) => {
+      const m = readFileSync(path, 'utf8').match(PACKAGES_VERSION_RE);
+      if (!m) throw new Error(`no <FlowthruVersion> in ${path}`);
+      return { path, found: m[1] };
+    });
+}
+
+/** The example files whose version differs from `version`, one entry per file, with what they carry. */
 export function driftedTemplates(root, version) {
   const drifted = new Map();
-  for (const { path, found } of starterTemplates(root).flatMap(carriedVersions)) {
+  for (const { path, found } of [...starterTemplates(root).flatMap(carriedVersions), ...advancedVersions(root)]) {
     if (found !== version && !drifted.has(path)) drifted.set(path, { path, found });
   }
   return [...drifted.values()];
 }
 
-/** Writes `version` into every starter file that differs; returns the paths written. */
+/** Writes `version` into every example file that differs; returns the paths written. */
 export function stampTemplateVersions(root, version) {
   return driftedTemplates(root, version).map(({ path }) => {
     if (!path.endsWith('.json')) {
@@ -95,14 +113,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.argv.includes('--check')) {
     const drifted = driftedTemplates(ROOT, version);
     if (drifted.length > 0) {
-      console.error(`Starter templates don't default to Flowthru ${version} (Directory.Build.props):`);
+      console.error(`Examples don't default to Flowthru ${version} (Directory.Build.props):`);
       for (const d of drifted) console.error(`  ${relative(ROOT, d.path)}: ${d.found}`);
-      console.error('Fix: node scripts/starter-template-version.mjs, and commit the templates with the version.');
+      console.error('Fix: node scripts/starter-template-version.mjs, and commit the examples with the version.');
       process.exit(1);
     }
-    console.log(`starter templates default to Flowthru ${version}`);
+    console.log(`examples default to Flowthru ${version}`);
   } else {
     const written = stampTemplateVersions(ROOT, version);
-    console.log(`starter templates default to Flowthru ${version} (${written.length} updated)`);
+    console.log(`examples default to Flowthru ${version} (${written.length} updated)`);
   }
 }

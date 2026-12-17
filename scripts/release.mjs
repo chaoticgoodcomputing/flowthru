@@ -4,7 +4,7 @@
  *
  * Replaces commit-and-tag-version. Responsibilities:
  *  1. Determine next version via NX Release conventional commits
- *  2. Sync new version to Directory.Build.props and every starter template's
+ *  2. Sync new version to Directory.Build.props and every example's
  *     default Flowthru version, so the release commit carries both and packing
  *     never rewrites a tracked file
  *  3. Generate CHANGELOG.md (commit, tag, and GitHub Release are made in CI)
@@ -127,7 +127,7 @@ if (!DRY_RUN) {
   for (const p of stamped) execSync(`git add "${p}"`);
   console.log(`✓ Starter templates default to ${workspaceVersion} (${stamped.length} updated)`);
 } else {
-  console.log(`[dry-run] Would set the starter templates' default Flowthru version to ${workspaceVersion}`);
+  console.log(`[dry-run] Would set the examples' Flowthru version to ${workspaceVersion}`);
 }
 
 // ── 3. Changelog only — no commit, tag, push, or GitHub Release ──────────────

@@ -71,3 +71,15 @@ test('a starter with a packages file carries the version there too', () => {
   assert.deepEqual([symbol.defaultValue, symbol.replaces], ['1.2.0', '1.2.0']);
   assert.deepEqual(driftedTemplates(root, '1.2.0'), []);
 });
+
+test('an advanced example carries the version in its packages file only', () => {
+  const root = repo({ A: '1.2.0' });
+  const example = join(root, 'examples', 'advanced', 'X');
+  mkdirSync(example, { recursive: true });
+  const props = join(example, 'Directory.Packages.props');
+  writeFileSync(props, '<Project><FlowthruVersion>1.1.0</FlowthruVersion></Project>\n');
+
+  assert.deepEqual(driftedTemplates(root, '1.2.0'), [{ path: props, found: '1.1.0' }]);
+  assert.deepEqual(stampTemplateVersions(root, '1.2.0'), [props]);
+  assert.equal(readFileSync(props, 'utf8'), '<Project><FlowthruVersion>1.2.0</FlowthruVersion></Project>\n');
+});

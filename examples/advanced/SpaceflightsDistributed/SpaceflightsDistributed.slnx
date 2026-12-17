@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/SpaceflightsDistributed/SpaceflightsDistributed.csproj" />
+  <Project Path="src/SpaceflightsDistributed.DataProcessing/SpaceflightsDistributed.DataProcessing.csproj" />
+  <Project Path="src/SpaceflightsDistributed.DataScience/SpaceflightsDistributed.DataScience.csproj" />
+  <Project Path="src/SpaceflightsDistributed.Reporting/SpaceflightsDistributed.Reporting.csproj" />
+</Solution>

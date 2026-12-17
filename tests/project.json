@@ -285,6 +285,7 @@
       "inputs": [
         "{workspaceRoot}/examples/starter/*/src/*/*.csproj",
         "{workspaceRoot}/examples/starter/*/Directory.Packages.props",
+        "{workspaceRoot}/examples/advanced/*/Directory.Packages.props",
         "{workspaceRoot}/examples/starter/*/src/*/Data/**/*",
         "{workspaceRoot}/examples/starter/*/data/**/.gitkeep",
         "{workspaceRoot}/examples/starter/*/.template.config/template.json",
