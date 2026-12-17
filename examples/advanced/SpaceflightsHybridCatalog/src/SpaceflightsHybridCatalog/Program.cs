@@ -18,7 +18,7 @@ namespace SpaceflightsHybridCatalog;
 /// <summary>
 /// Spaceflights pipeline that swaps its data backend based on the selected
 /// environment. In <c>Development</c> the pipeline reads and
-/// writes flat files (CSV / Parquet / JSON) under <c>Data/</c>; in
+/// writes flat files (CSV / Parquet / JSON) under <c>data/</c>; in
 /// <c>Staging</c> and <c>Production</c> it persists intermediate, primary, and
 /// model state to a SQLite database via EFCore. There is one
 /// <see cref="Catalog"/>; each item declares its binding per
@@ -62,14 +62,15 @@ public class Program
     string environment
   )
   {
-    var dataPath = Path.Combine(basePath, "Data");
+    // Everything the pipeline reads or writes is in data/, beside src/.
+    var dataPath = Path.Combine(basePath, "data");
 
     // Environment variables are added last, so they override every JSON file.
     // That's how a deployment supplies secrets and repoints items without a
     // rebuild: ConnectionStrings__Spaceflights for the database,
     // Flowthru__Catalog__<Label>__Path for a file-backed item.
     var configuration = new ConfigurationBuilder()
-      .SetBasePath(basePath)
+      .SetBasePath(Path.Combine(basePath, "src", "SpaceflightsHybridCatalog"))
       .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
       .AddJsonFile($"appsettings.{environment}.json", optional: true, reloadOnChange: false)
       .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
@@ -150,7 +151,7 @@ public class Program
 
       flowthru.ConfigureMetadata(meta =>
       {
-        var metadataPath = Path.Combine(basePath, "Metadata");
+        var metadataPath = Path.Combine(dataPath, ".flowthru", "Metadata");
         meta.AddJsonMetadata(opt => opt.WithOutputDirectory(metadataPath))
           .AddMermaidMetadata(opt => opt.WithOutputDirectory(metadataPath));
       });

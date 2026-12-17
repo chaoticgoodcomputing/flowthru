@@ -31,8 +31,8 @@ public sealed class StateCatalog : CatalogAbstract<Deployment>
             env switch
             {
               Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/cache.json"),
-              Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/cache.json"),
-              Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/cache.json"),
+              Staging => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/staging/cache.json"),
+              Production => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/production/cache.json"),
             }
         )
     );
@@ -47,8 +47,10 @@ public sealed class StateCatalog : CatalogAbstract<Deployment>
             env switch
             {
               Development => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/metadata.json"),
-              Staging => b.Json().OnLocal(LocalRoot.Data).At("state/staging/metadata.json"),
-              Production => b.Json().OnLocal(LocalRoot.Data).At("state/production/metadata.json"),
+              Staging => b.Json().OnLocal(LocalRoot.Data).At(".flowthru/staging/metadata.json"),
+              Production => b.Json()
+                .OnLocal(LocalRoot.Data)
+                .At(".flowthru/production/metadata.json"),
             }
         )
     );

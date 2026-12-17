@@ -20,7 +20,7 @@ public partial class Catalog
             {
               Development => b.Json()
                 .OnLocal(LocalRoot.Data)
-                .At("_07_ModelOutput/Datasets/model_metrics.json"),
+                .At("07_ModelOutput/model_metrics.json"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreEntity(),
             }
         )
@@ -36,7 +36,7 @@ public partial class Catalog
             {
               Development => b.Json()
                 .OnLocal(LocalRoot.Data)
-                .At("_07_ModelOutput/Datasets/model_predictions.json"),
+                .At("07_ModelOutput/model_predictions.json"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreTable(),
             }
         )

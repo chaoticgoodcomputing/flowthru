@@ -22,7 +22,7 @@ public partial class Catalog
           condition: r => r.DuplicateValues(c => c.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/companies.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
     );
 
   public IItem<IEnumerable<ReviewSchema>> Reviews =>
@@ -30,7 +30,7 @@ public partial class Catalog
       Item.Of<IEnumerable<ReviewSchema>>("Reviews")
         .CheckConformsToSchema()
         .ReadOnly()
-        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/reviews.csv"))
+        .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/reviews.csv"))
     );
 
   public IItem<IEnumerable<ShuttleSchema>> Shuttles =>
@@ -42,8 +42,6 @@ public partial class Catalog
           condition: r => r.DuplicateValues(s => s.Id).MustBe(0),
           label: "ids should be unique"
         )
-        .Bind(b =>
-          b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("_01_Raw/Datasets/shuttles.xlsx")
-        )
+        .Bind(b => b.Excel().WithSheet("Sheet1").OnLocal(LocalRoot.Data).At("01_Raw/shuttles.xlsx"))
     );
 }

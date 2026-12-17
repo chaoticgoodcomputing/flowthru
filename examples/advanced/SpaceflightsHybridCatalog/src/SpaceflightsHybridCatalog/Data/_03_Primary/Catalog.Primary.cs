@@ -24,7 +24,7 @@ public partial class Catalog
             {
               Development => b.Parquet()
                 .OnLocal(LocalRoot.Data)
-                .At("_03_Primary/Datasets/model_input_table.parquet"),
+                .At("03_Primary/model_input_table.parquet"),
               Staging or Production => b.Using<SpaceflightsDbContext>()
                 .EFCoreTable()
                 .WithQuery(q => q.OrderBy(r => r.ShuttleId)),

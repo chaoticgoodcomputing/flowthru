@@ -40,7 +40,7 @@ public partial class Catalog
             {
               Development => b.Parquet()
                 .OnLocal(LocalRoot.Data)
-                .At("_02_Intermediate/Datasets/preprocessed_companies.parquet"),
+                .At("02_Intermediate/preprocessed_companies.parquet"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
             }
         )
@@ -63,7 +63,7 @@ public partial class Catalog
             {
               Development => b.Parquet()
                 .OnLocal(LocalRoot.Data)
-                .At("_02_Intermediate/Datasets/preprocessed_shuttles.parquet"),
+                .At("02_Intermediate/preprocessed_shuttles.parquet"),
               Staging or Production => b.Using<SpaceflightsDbContext>().EFCoreQuery(),
             }
         )
