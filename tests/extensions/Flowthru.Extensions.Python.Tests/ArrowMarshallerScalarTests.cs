@@ -480,7 +480,7 @@ public class ArrowMarshallerScalarTests
   [Test]
   public void Roundtrip_DateTime_Local_Kind_Converts_To_UTC()
   {
-    // Marshaller calls ToUniversalTime() for non-UTC kinds. After
+    // Marshaller calls ToUniversalTime() for the Local kind. After
     // round-trip the value is the *UTC instant* of the original local
     // time; the recovered Kind is Utc.
     var local = new DateTime(2024, 3, 10, 15, 0, 0, DateTimeKind.Local);
@@ -494,20 +494,33 @@ public class ArrowMarshallerScalarTests
   }
 
   [Test]
-  public void Roundtrip_DateTime_Unspecified_Kind_Converts_To_UTC()
+  [NonParallelizable]
+  [Platform(Exclude = "Win", Reason = "Windows ignores TZ, so the test can't move the zone.")]
+  public void Roundtrip_DateTime_Unspecified_Kind_Keeps_Its_Clock_Reading()
   {
-    // Unspecified is treated as local by ToUniversalTime() — the marshaller
-    // documents this as "non-UTC kinds are converted via ToUniversalTime()".
-    var unspecified = new DateTime(2024, 3, 10, 15, 0, 0, DateTimeKind.Unspecified);
-    var expectedUtc = unspecified.ToUniversalTime();
+    // An Unspecified value names no zone, so the machine's own zone must not
+    // move it. The zone is forced because a UTC machine would hide the shift.
+    var originalZone = Environment.GetEnvironmentVariable("TZ");
+    try
+    {
+      Environment.SetEnvironmentVariable("TZ", "America/Chicago");
+      TimeZoneInfo.ClearCachedData();
+      var unspecified = new DateTime(2024, 3, 10, 15, 0, 0, DateTimeKind.Unspecified);
+      Assume.That(unspecified.ToUniversalTime(), Is.Not.EqualTo(unspecified));
 
-    var batch = ArrowMarshaller.ToRecordBatch(
-      new[] { new SingleDateTimeRow { When = unspecified } }
-    );
-    var recovered = ArrowMarshaller.FromRecordBatch<SingleDateTimeRow>(batch).Single();
+      var batch = ArrowMarshaller.ToRecordBatch(
+        new[] { new SingleDateTimeRow { When = unspecified } }
+      );
+      var recovered = ArrowMarshaller.FromRecordBatch<SingleDateTimeRow>(batch).Single();
 
-    Assert.That(recovered.When, Is.EqualTo(expectedUtc));
-    Assert.That(recovered.When.Kind, Is.EqualTo(DateTimeKind.Utc));
+      Assert.That(recovered.When, Is.EqualTo(unspecified));
+      Assert.That(recovered.When.Kind, Is.EqualTo(DateTimeKind.Utc));
+    }
+    finally
+    {
+      Environment.SetEnvironmentVariable("TZ", originalZone);
+      TimeZoneInfo.ClearCachedData();
+    }
   }
 
   [Test]

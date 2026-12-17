@@ -253,7 +253,9 @@ internal static class ArrowMarshallingRegistry
         else
         {
           var dt = (DateTime)value;
-          var utcDt = dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
+          // ToUniversalTime() reads Unspecified as local time, which would
+          // shift a value that names no zone by this machine's UTC offset.
+          var utcDt = dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime() : dt;
           builder.Append(new DateTimeOffset(utcDt, TimeSpan.Zero));
         }
       }
