@@ -1,0 +1,42 @@
+<!--
+  Directory.Packages.props — this example's Central Package Management.
+
+  The csproj uses <PackageReference Include="X" /> (no Version) and resolves
+  against the PackageVersion entries below, so a copy of this directory
+  restores anywhere.
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.4" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" /> <!-- GHSA-2m69-gcr7-jv3q fix; 2.1.11 ships transitively via Microsoft.EntityFrameworkCore.Sqlite 10.0.4 -->
+  </ItemGroup>
+
+  <!-- Flowthru* packages. The version is the release this example was written
+       against, so a copy of the directory restores as it stands. -->
+  <PropertyGroup>
+    <FlowthruVersion>0.31.0</FlowthruVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Flowthru.Cli" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Core" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Csv" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.EFCore" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Excel" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Json" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Metadata.Mermaid" Version="$(FlowthruVersion)" />
+    <PackageVersion Include="Flowthru.Extensions.Python" Version="$(FlowthruVersion)" />
+  </ItemGroup>
+
+</Project>

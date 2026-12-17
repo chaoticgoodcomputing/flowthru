@@ -1,5 +1,13 @@
-# Generated metadata
-Metadata/
+# Broadly exclude the `/data` directory to avoid committing outputs.
+/data/**
+
+# Keep empty directories to preserve intended data layer structure
+!/data/**/.gitkeep
+
+# Keep raw data necessary for the pipeline to run
+!/data/01_Raw/**
+
+!/data/**/
 
 # Python virtual environment and caches
 .venv/
@@ -8,25 +16,3 @@ __pycache__/
 *.pyo
 *.pyd
 _generated/
-
-# SQLite database files (EFCore pipelines)
-*.db
-*.db-shm
-*.db-wal
-
-# Ignore all generated data artifacts
-Data/**
-
-# Un-ignore layer directories and their Schemas subdirectories so git can traverse them
-!Data/*/
-!Data/*/Schemas/
-!Data/_01_Raw/Datasets/
-
-# Allow raw input dataset files
-!Data/_01_Raw/Datasets/*
-
-# Allow all schema and catalog .cs files
-!Data/**/*.cs
-
-# Un-ignore all .gitkeep files anywhere
-!**/.gitkeep
