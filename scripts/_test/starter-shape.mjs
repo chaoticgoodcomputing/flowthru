@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `_test:starter-shape` — every `examples/starter/<X>/<X>.csproj` that ships as a
+ * `_test:starter-shape` — every `examples/starter/<X>/src/<X>/<X>.csproj` that ships as a
  * `dotnet new` template (has a `.template.config/template.json`) follows the
  * dual-mode pattern so it builds correctly BOTH in-repo and as an instantiated
  * template against the published NuGet feed.
@@ -34,9 +34,9 @@
  *      it, so a missing entry only shows up out of repo, as NuGet's NU1010
  *      on the user's first restore.
  *
- * A starter split into `Program/` (source) and `Data/` must also restore from a plain copy
- * of its directory, so its packages file carries a real version, never the
- * `Version="FlowthruVersion"` placeholder only `dotnet new` fills in.
+ * A starter must also restore from a plain copy of its directory, so its
+ * packages file carries a real version, never the `Version="FlowthruVersion"`
+ * placeholder only `dotnet new` fills in.
  *
  * Why this matters: a starter that compiles in-repo but breaks the moment a
  * user runs `dotnet new <ShortName>` is a silent regression — the in-repo
@@ -73,24 +73,23 @@ const violations = [];
 
 for (const starterDir of starters) {
   const name = basename(starterDir);
-  const split = existsSync(join(starterDir, 'Program'));
-  const versionValue = split ? '$(FlowthruVersion)' : 'FlowthruVersion';
-  const csprojPath = join(starterDir, `${name}.csproj`);
+  const projectDir = join(starterDir, 'src', name);
+  const csprojPath = join(projectDir, `${name}.csproj`);
   const packagesPropsPath = join(starterDir, 'Directory.Packages.props');
 
-  // A split starter commits a Data/NN_<Name>/ for each data category
-  // its Catalog has (Program/Data/_NN_<Name>/), so every project has the same
-  // directories before its first run.
-  const catalogDir = join(starterDir, 'Program', 'Data');
-  if (split && existsSync(catalogDir)) {
+  // A starter commits a data/NN_<Name>/ for each data category its Catalog has
+  // (src/<X>/Data/_NN_<Name>/), so every project has the same directories
+  // before its first run.
+  const catalogDir = join(projectDir, 'Data');
+  if (existsSync(catalogDir)) {
     const missing = readdirSync(catalogDir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && /^_\d+_/.test(e.name))
-      .map((e) => join(starterDir, 'Data', e.name.slice(1), '.gitkeep'))
+      .map((e) => join(starterDir, 'data', e.name.slice(1), '.gitkeep'))
       .filter((p) => !existsSync(p));
     if (missing.length > 0) {
       violations.push({
         starter: name,
-        issue: `${missing.length} data categor${missing.length === 1 ? 'y has' : 'ies have'} no committed directory in Data/`,
+        issue: `${missing.length} data categor${missing.length === 1 ? 'y has' : 'ies have'} no committed directory in data/`,
         fix: `Add:\n${missing.map((p) => `      ${rel(p)}`).join('\n')}`,
       });
     }
@@ -100,7 +99,7 @@ for (const starterDir of starters) {
     violations.push({
       starter: name,
       issue: `Expected ${rel(csprojPath)} not found`,
-      fix: 'A starter directory shipping a .template.config must contain a matching <Name>.csproj',
+      fix: 'A starter directory shipping a .template.config must contain a matching src/<Name>/<Name>.csproj',
     });
     continue;
   }
@@ -176,10 +175,10 @@ for (const starterDir of starters) {
         starter: name,
         issue: `${missing.length} Flowthru.* PackageReference(s) lack matching PackageVersion in Directory.Packages.props`,
         fix: `Add beside the other Flowthru.* entries:\n` +
-          missing.map((p) => `      <PackageVersion Include="${p}" Version="${versionValue}" />`).join('\n'),
+          missing.map((p) => `      <PackageVersion Include="${p}" Version="$(FlowthruVersion)" />`).join('\n'),
       });
     }
-    if (split && props.includes('Version="FlowthruVersion"')) {
+    if (props.includes('Version="FlowthruVersion"')) {
       violations.push({
         starter: name,
         issue: 'Directory.Packages.props has the Version="FlowthruVersion" placeholder, so a copy of the directory fails to restore',
@@ -213,7 +212,7 @@ for (const starterDir of starters) {
     violations.push({
       starter: name,
       issue: `Missing per-template Directory.Packages.props at ${rel(packagesPropsPath)}`,
-      fix: 'Ship per-template CPM file declaring Flowthru.* PackageVersion entries with Version="FlowthruVersion".',
+      fix: 'Ship per-template CPM file declaring Flowthru.* PackageVersion entries with Version="$(FlowthruVersion)".',
     });
   }
 }

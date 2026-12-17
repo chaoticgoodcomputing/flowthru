@@ -27,7 +27,7 @@ meta.AddMermaidMetadata(opt =>
   opt.WithOutputDirectory(metadataPath).WithShowFullDag(false)
 );
 ```
-_(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Program.cs))_
+_(source: [`Spaceflights/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Program.cs))_
 <!-- flowthru:snippet:docs:register-metadata-mermaid:end -->
 
 ## When to use

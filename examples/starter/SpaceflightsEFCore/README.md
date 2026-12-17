@@ -18,20 +18,20 @@ Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcompu
 ## Getting Started
 
 ```bash
-dotnet run
+dotnet run --project src/SpaceflightsEFCore
 ```
 
-First run creates an empty SQLite database at [`Data/spaceflights.db`](./Data/spaceflights.db) and stages the schema; subsequent runs reuse the same file. To start from a clean database, delete `Data/spaceflights.db` before running. The capacity report lands at [`Data/08_Reporting/shuttle_capacity_report.json`](./Data/08_Reporting/shuttle_capacity_report.json).
+First run creates an empty SQLite database at [`data/spaceflights.db`](./data/spaceflights.db) and stages the schema; subsequent runs reuse the same file. To start from a clean database, delete `data/spaceflights.db` before running. The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](./data/08_Reporting/shuttle_capacity_report.json).
 
 ## Concepts
 
-- **[`DbContext` registration](./Program/Program.cs):** the EF context is registered through `AddDbContextFactory<SpaceflightsDbContext>()` in DI. Step runs receive fresh contexts per operation via the factory pattern, with no shared change-tracker state across Steps.
-- **[`SpaceflightsDbContext`](./Program/Data/SpaceflightsDbContext.cs):** declares `DbSet<T>` properties for each persisted Schema and configures entity mapping in `OnModelCreating` — shadow keys for owned types, JSON column conversions, and the SQLite connection string. `EnsureCreated()` (called once at startup) creates the schema if absent but does **not** migrate it on subsequent runs — schema changes require deleting the `.db` file.
-- **[`b.Using<TContext>().EFCoreQuery()`](./Program/Data/_02_Intermediate/Catalog.Intermediate.cs):** Binding for collections that compose lazily over a `DbSet`. Use when downstream Steps may filter, sort, or join via `.WithQuery()` — the query composes against EF before iterating.
-- **[`b.Using<TContext>().EFCoreTable()`](./Program/Data/_05_ModelInput/Catalog.ModelInput.cs):** Binding for fully-materialized tables. Use when a Step wants the entire table in memory as `IEnumerable<T>`.
-- **[`b.Using<TContext>().EFCoreEntity()`](./Program/Data/_06_Models/Catalog.Models.cs):** Binding for singleton-row entities. Use for Items that are conceptually a single object — here, the trained model, persisted as one row in the `Models` table.
-- **[`.WithQuery(q => ...)`](./Program/Data/_03_Primary/Catalog.Primary.cs):** composes an `IQueryable` modifier (filter, sort, project) onto an EFCore-backed Item before materialization. Lets Catalog Items push their query shape down to the database.
-- **[Schemas without EF attributes](./Program/Data/_02_Intermediate/Schemas/PreprocessedCompanySchema.cs):** the Schema records carry only `[FlowthruSchema]` and serialization attributes — no `[Key]`, `[Required]`, or other EF data annotations. Entity configuration lives entirely in the `DbContext`.
+- **[`DbContext` registration](./src/SpaceflightsEFCore/Program.cs):** the EF context is registered through `AddDbContextFactory<SpaceflightsDbContext>()` in DI. Step runs receive fresh contexts per operation via the factory pattern, with no shared change-tracker state across Steps.
+- **[`SpaceflightsDbContext`](./src/SpaceflightsEFCore/Data/SpaceflightsDbContext.cs):** declares `DbSet<T>` properties for each persisted Schema and configures entity mapping in `OnModelCreating` — shadow keys for owned types, JSON column conversions, and the SQLite connection string. `EnsureCreated()` (called once at startup) creates the schema if absent but does **not** migrate it on subsequent runs — schema changes require deleting the `.db` file.
+- **[`b.Using<TContext>().EFCoreQuery()`](./src/SpaceflightsEFCore/Data/_02_Intermediate/Catalog.Intermediate.cs):** Binding for collections that compose lazily over a `DbSet`. Use when downstream Steps may filter, sort, or join via `.WithQuery()` — the query composes against EF before iterating.
+- **[`b.Using<TContext>().EFCoreTable()`](./src/SpaceflightsEFCore/Data/_05_ModelInput/Catalog.ModelInput.cs):** Binding for fully-materialized tables. Use when a Step wants the entire table in memory as `IEnumerable<T>`.
+- **[`b.Using<TContext>().EFCoreEntity()`](./src/SpaceflightsEFCore/Data/_06_Models/Catalog.Models.cs):** Binding for singleton-row entities. Use for Items that are conceptually a single object — here, the trained model, persisted as one row in the `Models` table.
+- **[`.WithQuery(q => ...)`](./src/SpaceflightsEFCore/Data/_03_Primary/Catalog.Primary.cs):** composes an `IQueryable` modifier (filter, sort, project) onto an EFCore-backed Item before materialization. Lets Catalog Items push their query shape down to the database.
+- **[Schemas without EF attributes](./src/SpaceflightsEFCore/Data/_02_Intermediate/Schemas/PreprocessedCompanySchema.cs):** the Schema records carry only `[FlowthruSchema]` and serialization attributes — no `[Key]`, `[Required]`, or other EF data annotations. Entity configuration lives entirely in the `DbContext`.
 
 ## Structure
 
@@ -50,22 +50,22 @@ flowchart TB
 
     subgraph DataProcessing["DataProcessing"]
         PreprocessCompanies["PreprocessCompanies"]
-        PreprocessedCompanies[("PreprocessedCompanies<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        PreprocessedCompanies[("PreprocessedCompanies<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
         PreprocessShuttles["PreprocessShuttles"]
-        PreprocessedShuttles[("PreprocessedShuttles<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        PreprocessedShuttles[("PreprocessedShuttles<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
         CreateModelInputTable["CreateModelInputTable"]
-        ModelInputTable[("ModelInputTable<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        ModelInputTable[("ModelInputTable<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
     end
 
     subgraph DataScience["DataScience"]
         SplitData["SplitData"]
-        XTrain[("XTrain<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
-        XTest[("XTest<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        XTrain[("XTrain<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
+        XTest[("XTest<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
         TrainModel["TrainModel"]
-        Regressor[("Regressor<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        Regressor[("Regressor<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
         EvaluateModel["EvaluateModel"]
-        ModelMetrics[("ModelMetrics<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
-        ModelPredictions[("ModelPredictions<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main")]
+        ModelMetrics[("ModelMetrics<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
+        ModelPredictions[("ModelPredictions<br>──<br>db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main")]
     end
 
     subgraph Reporting["Reporting"]
@@ -79,11 +79,11 @@ flowchart TB
 
     %% Service legend
     subgraph service_legend["services"]
-        svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_starter_SpaceflightsEFCore_Data_spaceflights_db_main["db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/Data/spaceflights.db/main<br>• cap: ∞"]
+        svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_starter_SpaceflightsEFCore_data_spaceflights_db_main["db:/home/spelkington/Repos/cgc/flowthru/examples/starter/SpaceflightsEFCore/data/spaceflights.db/main<br>• cap: ∞"]
     end
     style service_legend fill:#EEF4FF,stroke:#3B6FB0
     classDef serviceNode fill:#EEF4FF,stroke:#3B6FB0
-    class svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_starter_SpaceflightsEFCore_Data_spaceflights_db_main serviceNode
+    class svc_efcore_Microsoft_EntityFrameworkCore_Sqlite__home_spelkington_Repos_cgc_flowthru_examples_starter_SpaceflightsEFCore_data_spaceflights_db_main serviceNode
 
     %% Edges
     Companies --> PreprocessCompanies
@@ -120,7 +120,7 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsEFCore/
-├── Data/
+├── data/
 │   ├── spaceflights.db
 │   ├── 01_Raw/
 │   │   ├── companies.csv
@@ -130,34 +130,35 @@ SpaceflightsEFCore/
 │   ├── ...
 │   └── 08_Reporting/
 │       └── shuttle_capacity_report.json
-└── Program/
-    ├── Program.cs  # entry point
-    ├── Data/
-    │   ├── SpaceflightsDbContext.cs
-    │   ├── _01_Raw/
-    │   │   └── Schemas/
-    │   │       ├── CompanySchema.cs
-    │   │       ├── ReviewSchema.cs
-    │   │       └── ShuttleSchema.cs
-    │   ├── ...
-    │   └── _08_Reporting/
-    │       └── Schemas/
-    │           └── ShuttleCapacityReport.cs
-    └── Flows/
-        ├── DataProcessing/
-        │   └── Steps/
-        │       ├── CreateModelInputTableStep.cs
-        │       ├── PreprocessCompaniesStep.cs
-        │       └── PreprocessShuttlesStep.cs
-        ├── DataScience/
-        │   └── Steps/
-        │       ├── EvaluateModelStep.cs
-        │       ├── SplitDataStep.cs
-        │       └── TrainModelStep.cs
-        └── Reporting/
-            └── Steps/
-                ├── ComparePassengerCapacityStep.cs
-                ├── CreateConfusionMatrixStep.cs
-                └── GeneratePassengerCapacityChartStep.cs
+└── src/
+    └── SpaceflightsEFCore/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── SpaceflightsDbContext.cs
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        │       └── Schemas/
+        │           └── ShuttleCapacityReport.cs
+        └── Flows/
+            ├── DataProcessing/
+            │   └── Steps/
+            │       ├── CreateModelInputTableStep.cs
+            │       ├── PreprocessCompaniesStep.cs
+            │       └── PreprocessShuttlesStep.cs
+            ├── DataScience/
+            │   └── Steps/
+            │       ├── EvaluateModelStep.cs
+            │       ├── SplitDataStep.cs
+            │       └── TrainModelStep.cs
+            └── Reporting/
+                └── Steps/
+                    ├── ComparePassengerCapacityStep.cs
+                    ├── CreateConfusionMatrixStep.cs
+                    └── GeneratePassengerCapacityChartStep.cs
 ```
 <!-- flowthru:filetree:end -->

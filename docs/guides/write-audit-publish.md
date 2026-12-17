@@ -124,9 +124,9 @@ A run creates what the items it writes need and is missing, before pre-flight: t
 Each table a run created, and each PostgreSQL schema, is recorded, with its object ID, in the recorded metadata (`.flowthru/metadata.json` by default). No run drops them. To remove what runs created when you're done with it:
 
 ```bash
-dotnet run -- clean                  # show each recorded table and schema that would be dropped
-dotnet run -- clean --apply          # drop the tables, then each schema left empty
-dotnet run -- clean adopt Orders     # record the existing schema Orders lives in, so clean may drop it once empty
+dotnet run --project src/Spaceflights -- clean                # show each recorded table and schema that would be dropped
+dotnet run --project src/Spaceflights -- clean --apply        # drop the tables, then each schema left empty
+dotnet run --project src/Spaceflights -- clean adopt Orders   # record the existing schema Orders lives in, so clean may drop it once empty
 ```
 
 `clean` drops a table only if a run created it and its object ID still matches, so one someone recreated under the same name is kept. It drops a schema only if a run created it (or you adopted it), its object ID still matches, and nothing is left in it once those tables are gone: nothing goes with `CASCADE`, so a table no run created survives and keeps its schema. `public` and the system schemas are never recorded. On SQLite the tables runs created are dropped from the file; other providers' tables are created the same way, without an identity `clean` can check, so it never drops them.

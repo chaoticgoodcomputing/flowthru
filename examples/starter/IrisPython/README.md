@@ -19,20 +19,20 @@ Assumes you've worked through [Iris](https://github.com/chaoticgoodcomputing/flo
 Requires Python 3.10+ and the [`uv`](https://docs.astral.sh/uv/) CLI (install via [`uv`'s installer](https://docs.astral.sh/uv/getting-started/installation/) if you don't already have it). Bootstrap the Python environment, then run:
 
 ```bash
-uv sync
-dotnet run
+uv sync --project src/IrisPython
+dotnet run --project src/IrisPython
 ```
 
-The accuracy report lands at [`Data/08_Reporting/accuracy_report.json`](./Data/08_Reporting/accuracy_report.json).
+The accuracy report lands at [`data/08_Reporting/accuracy_report.json`](./data/08_Reporting/accuracy_report.json).
 
 ## Concepts
 
-- **[`@step` decorator](./Program/Flows/DataEngineering/Steps/split_data.py):** declares a Python function as a Flowthru Step. The decorator's `inputs=[...]` and `outputs=[...]` arguments bind the function to Schema names declared in C#.
-- **[DataFrame I/O](./Program/Flows/DataScience/Steps/train_model.py):** Python Steps consume and produce `pandas.DataFrame`s; the framework marshals them to and from C# Catalog Items via Apache Arrow IPC.
-- **[Schema-name binding](./Program/Flows/DataScience/Steps/predict.py):** the C#-Python contract is by Schema *name*, validated at Step invocation. A name typo or shape mismatch surfaces as a runtime error — Flowthru's design-time safety doesn't reach across the language boundary.
-- **[`UsePython` configuration](./Program/Program.cs):** points the Flowthru harness at the Python virtual environment and module search paths. Flowthru spawns the interpreter on demand via `IPythonExecutor`.
-- **[`pyproject.toml`](./pyproject.toml):** declares the Python dependency set (`pandas`, `pyarrow`, `numpy`) and the minimum Python version. `uv sync` materializes the venv from `uv.lock`.
-- **[Options binding](./Program/Flows/DataEngineering/Schemas/SplitDataOptions.cs):** a C# `SplitDataOptions` Schema declares the Python Step's hyperparameters. The Catalog Item flows in as a typed input alongside the DataFrame.
+- **[`@step` decorator](./src/IrisPython/Flows/DataEngineering/Steps/split_data.py):** declares a Python function as a Flowthru Step. The decorator's `inputs=[...]` and `outputs=[...]` arguments bind the function to Schema names declared in C#.
+- **[DataFrame I/O](./src/IrisPython/Flows/DataScience/Steps/train_model.py):** Python Steps consume and produce `pandas.DataFrame`s; the framework marshals them to and from C# Catalog Items via Apache Arrow IPC.
+- **[Schema-name binding](./src/IrisPython/Flows/DataScience/Steps/predict.py):** the C#-Python contract is by Schema *name*, validated at Step invocation. A name typo or shape mismatch surfaces as a runtime error — Flowthru's design-time safety doesn't reach across the language boundary.
+- **[`UsePython` configuration](./src/IrisPython/Program.cs):** points the Flowthru harness at the Python virtual environment and module search paths. Flowthru spawns the interpreter on demand via `IPythonExecutor`.
+- **[`pyproject.toml`](./src/IrisPython/pyproject.toml):** declares the Python dependency set (`pandas`, `pyarrow`, `numpy`) and the minimum Python version. `uv sync` materializes the venv from `uv.lock`.
+- **[Options binding](./src/IrisPython/Flows/DataEngineering/Schemas/SplitDataOptions.cs):** a C# `SplitDataOptions` Schema declares the Python Step's hyperparameters. The Catalog Item flows in as a typed input alongside the DataFrame.
 
 ## Structure
 
@@ -96,34 +96,35 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 IrisPython/
-├── Data/
+├── data/
 │   ├── 01_Raw/
 │   │   └── iris.csv
 │   ├── ...
 │   └── 08_Reporting/
 │       └── accuracy_report.json
-└── Program/
-    ├── Program.cs  # entry point
-    ├── Data/
-    │   ├── _01_Raw/
-    │   │   └── Schemas/
-    │   │       └── IrisRawSchema.cs
-    │   ├── ...
-    │   └── _08_Reporting/
-    │       └── Schemas/
-    │           └── AccuracyReportSchema.cs
-    └── Flows/
-        ├── DataEngineering/
-        │   ├── Schemas/
-        │   │   └── SplitDataOptions.cs
-        │   └── Steps/
-        │       ├── __init__.py
-        │       └── split_data.py
-        └── DataScience/
-            └── Steps/
-                ├── __init__.py
-                ├── predict.py
-                ├── report_accuracy.py
-                └── train_model.py
+└── src/
+    └── IrisPython/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       └── IrisRawSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        │       └── Schemas/
+        │           └── AccuracyReportSchema.cs
+        └── Flows/
+            ├── DataEngineering/
+            │   ├── Schemas/
+            │   │   └── SplitDataOptions.cs
+            │   └── Steps/
+            │       ├── __init__.py
+            │       └── split_data.py
+            └── DataScience/
+                └── Steps/
+                    ├── __init__.py
+                    ├── predict.py
+                    ├── report_accuracy.py
+                    └── train_model.py
 ```
 <!-- flowthru:filetree:end -->

@@ -33,7 +33,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "Iris.csproj"
+      "path": "src/Iris/Iris.csproj"
     }
   ],
   "postActions": [

@@ -249,7 +249,7 @@ The third question — and the one most worth getting right — is **why none of
 
 ### 3.1 What a Flow Developer actually writes
 
-This is a real, complete step from the Iris starter ([SplitAndEncodeStep.cs](/examples/starter/IrisFUnit/Program/Flows/DataEngineering/Steps/SplitAndEncodeStep.cs)):
+This is a real, complete step from the Iris starter ([SplitAndEncodeStep.cs](/examples/starter/IrisFUnit/src/IrisFUnit/Flows/DataEngineering/Steps/SplitAndEncodeStep.cs)):
 
 ```csharp
 [FlowthruStep]

@@ -35,7 +35,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "SpaceflightsDuckDB.csproj"
+      "path": "src/SpaceflightsDuckDB/SpaceflightsDuckDB.csproj"
     }
   ],
   "postActions": [

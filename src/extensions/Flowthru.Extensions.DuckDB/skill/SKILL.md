@@ -58,7 +58,7 @@ pipeline.AddDuckDbTransform(
   engine: engine
 );
 ```
-_(source: [`SpaceflightsDuckDB/ReportingFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsDuckDB/Program/Flows/Reporting/ReportingFlow.cs))_
+_(source: [`SpaceflightsDuckDB/ReportingFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/SpaceflightsDuckDB/src/SpaceflightsDuckDB/Flows/Reporting/ReportingFlow.cs))_
 <!-- flowthru:snippet:docs:transform-duckdb:end -->
 
 For a **join**, pass `inputs:` a list of `DuckDbInputRelation.From(item.InPlace(), "name")` bindings and reference each `name` in the SQL. Column names in the SQL are the Schemas' serialized labels (the names in the Parquet files), not the C# property names. Full worked example: [SpaceflightsDuckDB](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/SpaceflightsDuckDB).

@@ -33,7 +33,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "SimpleEffectsExample.csproj"
+      "path": "src/SimpleEffectsExample/SimpleEffectsExample.csproj"
     }
   ],
   "postActions": [

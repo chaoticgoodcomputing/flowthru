@@ -45,8 +45,8 @@
  *
  * Discovery: examples are directories under `examples/starter/` or
  * `examples/advanced/` containing a `Program.cs` within three levels.
- * The "project directory" is wherever
- * `Program.cs` lives (may be the example dir itself or a nested one).
+ * The project directory is wherever `Program.cs` lives: `src/<Name>/`, or in
+ * an example not yet moved to `src/` and `data/`, the example dir or below.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -103,12 +103,6 @@ function findProgramCs(dir, maxDepth = 3) {
   return null;
 }
 
-// A split example keeps Program.cs in Program/, one level below its .csproj.
-function projectDirOf(programCs) {
-  const dir = dirname(programCs);
-  return basename(dir) === 'Program' ? dirname(dir) : dir;
-}
-
 function discoverExamples() {
   const examples = [];
   for (const group of EXAMPLE_GROUPS) {
@@ -123,7 +117,7 @@ function discoverExamples() {
         name,
         group,
         exampleDir,
-        projectDir: projectDirOf(programCs),
+        projectDir: dirname(programCs),
       });
     }
   }
@@ -169,9 +163,9 @@ const PROGRAM_CS_ANNOTATION = '# entry point';
 // "Project boundary" dirs are pruned to keep only `Program.cs`. The example
 // root is always a boundary; nested dirs that contain a `.csproj` are too
 // (so each sub-project of a multi-project example like SpaceflightsDistributed
-// has its own boundary). So is a split example's `Program/`.
+// has its own boundary). So is `src/`.
 function isProjectBoundary(dir, exampleDir) {
-  if (dir === exampleDir || dir === join(exampleDir, 'Program')) return true;
+  if (dir === exampleDir || dir === join(exampleDir, 'src')) return true;
   try {
     return readdirSync(dir, { withFileTypes: true }).some(
       (e) => e.isFile() && e.name.endsWith('.csproj'),
@@ -214,7 +208,7 @@ function listChildren(dir, ctx) {
     });
 }
 
-// Inside a `Data/` directory, collapse the run of `_NN_<name>` (or `NN_<name>`) category
+// Inside a `data/` or C# `Data/` directory, collapse the run of `_NN_<name>` (or `NN_<name>`) category
 // dirs down to the first and last, with a `...` placeholder between.
 // Non-category children (e.g. `Data/Catalog.cs`) pass through unchanged.
 function applyDataCategoryElision(entries) {
@@ -260,7 +254,7 @@ function renderTree(exampleDir, displayName) {
       flowName: parentCtx.flowName,
     };
     const children = listChildren(dir, ctx);
-    const items = ctx.insideData && parentCtx.parentName === 'Data'
+    const items = ctx.insideData && /^data$/i.test(parentCtx.parentName ?? '')
       ? applyDataCategoryElision(children)
       : children.map((entry) => ({ kind: 'entry', entry }));
 
@@ -277,7 +271,7 @@ function renderTree(exampleDir, displayName) {
       if (entry.isDirectory()) {
         lines.push(`${prefix}${branch}${entry.name}/`);
         const childCtx = {
-          insideData: ctx.insideData || entry.name === 'Data',
+          insideData: ctx.insideData || /^data$/i.test(entry.name),
           // Track the flow name when we descend into a Flows/<FlowName>/ dir.
           // Reset on any other directory so Steps/ doesn't inherit.
           flowName:
@@ -438,8 +432,8 @@ function main() {
       );
       bump('skipped:dry-run-failed');
     } else {
-      // Examples split into Program/ and Data/ write their metadata to Data/.flowthru/.
-      const metadataParent = existsSync(join(ex.projectDir, 'Program')) ? join(ex.exampleDir, 'Data', '.flowthru') : ex.projectDir;
+      // Examples with src/ and data/ write their metadata to data/.flowthru/.
+      const metadataParent = existsSync(join(ex.exampleDir, 'src')) ? join(ex.exampleDir, 'data', '.flowthru') : ex.projectDir;
       const dagPath = join(metadataParent, 'Metadata', 'dag-merged.md');
       if (existsSync(dagPath)) {
         mermaidPayload = readFileSync(dagPath, 'utf8');

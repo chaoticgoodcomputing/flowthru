@@ -1,5 +1,5 @@
-# Broadly exclude the `/Data` directory to avoid committing outputs.
-/Data/**
-!/Data/**/
-!/Data/**/.gitkeep
-!/Data/names.csv
+# Broadly exclude the `/data` directory to avoid committing outputs.
+/data/**
+!/data/**/
+!/data/**/.gitkeep
+!/data/names.csv

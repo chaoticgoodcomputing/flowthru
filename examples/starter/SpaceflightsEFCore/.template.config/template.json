@@ -34,7 +34,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "SpaceflightsEFCore.csproj"
+      "path": "src/SpaceflightsEFCore/SpaceflightsEFCore.csproj"
     }
   ],
   "postActions": [

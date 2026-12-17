@@ -6,7 +6,7 @@ exemplars:
   - /src/core/Flowthru.Core/Data/Quality/DatasetMetrics.cs
   - /src/core/Flowthru.Core/Data/Quality/BuiltinChecks.cs
   - /src/core/Flowthru.Core/Data/Quality/ResourceCheck.cs
-  - /examples/starter/SpaceflightsFUnit/Program/Data/_01_Raw/Catalog.Raw.cs
+  - /examples/starter/SpaceflightsFUnit/src/SpaceflightsFUnit/Data/_01_Raw/Catalog.Raw.cs
 ---
 
 # Catalog items declare checks, and built-in checks replace adapter inspection

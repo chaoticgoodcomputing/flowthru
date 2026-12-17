@@ -30,17 +30,19 @@ This creates a new directory `Spaceflights/` with the following structure:
 
 ```
 Spaceflights/
-├── Spaceflights.csproj        # Project file
+├── Spaceflights.slnx          # Solution file
 ├── Directory.Packages.props   # Package versions
-├── Program/                   # Your code
-│   ├── Program.cs             # Application entry point
-│   ├── appsettings.json       # Configuration
-│   ├── Data/                  # Data catalog and schemas
-│   │   ├── Catalog.cs
-│   │   └── Schemas/
-│   └── Flows/                 # Flow definitions
-│       └── Greetings/
-└── Data/                      # Data files: your inputs, and everything a run writes
+├── src/                       # Your code
+│   └── Spaceflights/
+│       ├── Spaceflights.csproj    # Project file
+│       ├── Program.cs             # Application entry point
+│       ├── appsettings.json       # Configuration
+│       ├── Data/                  # Data catalog and schemas
+│       │   ├── Catalog.cs
+│       │   └── Schemas/
+│       └── Flows/                 # Flow definitions
+│           └── Greetings/
+└── data/                      # Data files: your inputs, and everything a run writes
     └── names.csv
 ```
 
@@ -69,8 +71,10 @@ Build succeeded.
 You can also run the template's example pipeline to verify that it runs:
 
 ```bash
-dotnet run
+dotnet run --project src/Spaceflights
 ```
+
+That's the command for every Flowthru project in this layout: `--project` says which project in `src/` to run.
 
 If everything ran successfully, the run should end with something like:
 

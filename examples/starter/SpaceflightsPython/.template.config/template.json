@@ -34,7 +34,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "SpaceflightsPython.csproj"
+      "path": "src/SpaceflightsPython/SpaceflightsPython.csproj"
     }
   ],
   "postActions": [

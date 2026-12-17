@@ -22,7 +22,7 @@ Flowthru supports four slicing flags (`--from`, `--to`, `--only`, `--exclude`), 
 
 **Run a specific flow from a multi-flow project:**
 ```bash
-dotnet run --flow DataScience
+dotnet run --project src/Spaceflights --flow DataScience
 ```
 
 Flowthru always merges all registered flows into a unified DAG before execution. `--flow` runs what the named flow's declared outputs need, across flow boundaries. Without it, all flows execute. `--flow` can't be combined with the slicing flags; to filter by flow alongside them, exclude the flows you don't want with `--exclude flows:<Label>` (below).
@@ -31,23 +31,23 @@ Flowthru always merges all registered flows into a unified DAG before execution.
 
 **Run from a label and everything downstream:**
 ```bash
-dotnet run --from PreprocessCompanies
-dotnet run --from raw_companies
+dotnet run --project src/Spaceflights --from PreprocessCompanies
+dotnet run --project src/Spaceflights --from raw_companies
 ```
 
 If the label matches a step, that step and all its downstream dependents are included. If it matches a catalog item, all steps that consume that item (and their downstream dependents) are included.
 
 **Multiple labels:**
 ```bash
-dotnet run --from PreprocessCompanies,PreprocessShuttles
+dotnet run --project src/Spaceflights --from PreprocessCompanies,PreprocessShuttles
 ```
 
 ### To
 
 **Run everything required to produce a label:**
 ```bash
-dotnet run --to CreateModelInput
-dotnet run --to model_input
+dotnet run --project src/Spaceflights --to CreateModelInput
+dotnet run --project src/Spaceflights --to model_input
 ```
 
 If the label matches a step, that step and all its upstream dependencies are included. If it matches a catalog item, the step that produces it (and all its upstream dependencies) are included.
@@ -56,8 +56,8 @@ If the label matches a step, that step and all its upstream dependencies are inc
 
 **Run explicitly named labels plus their minimal upstream dependencies:**
 ```bash
-dotnet run --only FeatureEngineering
-dotnet run --only model_input
+dotnet run --project src/Spaceflights --only FeatureEngineering
+dotnet run --project src/Spaceflights --only model_input
 ```
 
 `--only` is an explicit allowlist. Upstream dependencies are automatically included to keep the sub-DAG executable, but nothing downstream is added.
@@ -66,8 +66,8 @@ dotnet run --only model_input
 
 **Drop matching steps from the rest of the slice:**
 ```bash
-dotnet run --exclude ExportReport
-dotnet run --to model_input --exclude flows:Ingest
+dotnet run --project src/Spaceflights --exclude ExportReport
+dotnet run --project src/Spaceflights --to model_input --exclude flows:Ingest
 ```
 
 A bare label drops the steps it names (a step, or the steps that read or write an item). The `flows:` prefix drops every step a flow declared. Without another slicing flag, `--exclude` drops from the whole merged DAG. Excluding a step whose output a kept step reads leaves that output as an external input: the kept step reads what is already stored, and pre-flight checks it is there.
@@ -77,7 +77,7 @@ A bare label drops the steps it names (a step, or the steps that read or write a
 Multiple flags narrow the result set via intersection:
 
 ```bash
-dotnet run --from raw_companies --to model_input
+dotnet run --project src/Spaceflights --from raw_companies --to model_input
 ```
 
 This runs the steps downstream of `raw_companies` that are required to produce `model_input`.
@@ -86,19 +86,19 @@ This runs the steps downstream of `raw_companies` that are required to produce `
 
 ```bash
 # Run a single flow
-dotnet run --flow DataScience
+dotnet run --project src/Spaceflights --flow DataScience
 
 # Run a segment between two points
-dotnet run --from ValidateRawData --to CreateModelInput
+dotnet run --project src/Spaceflights --from ValidateRawData --to CreateModelInput
 
 # Explicit allowlist with automatic dependency resolution
-dotnet run --only TrainModel,EvaluateModel
+dotnet run --project src/Spaceflights --only TrainModel,EvaluateModel
 
 # Find the producer of a catalog item across all flows
-dotnet run --to final_report
+dotnet run --project src/Spaceflights --to final_report
 
 # Run up to a catalog item output, leaving one flow out
-dotnet run --to ShuttleCapacityChart --exclude flows:DataScience
+dotnet run --project src/Spaceflights --to ShuttleCapacityChart --exclude flows:DataScience
 ```
 
 ### Comma-Separated Values
@@ -106,8 +106,8 @@ dotnet run --to ShuttleCapacityChart --exclude flows:DataScience
 The slicing flags accept comma-separated lists, and may be repeated (a repeated flag is a union). Labels may use glob wildcards (`*`, `?`):
 
 ```bash
-dotnet run --only TrainModel,EvaluateModel --exclude flows:Ingest,flows:Reporting
-dotnet run --only 'Preprocess*'
+dotnet run --project src/Spaceflights --only TrainModel,EvaluateModel --exclude flows:Ingest,flows:Reporting
+dotnet run --project src/Spaceflights --only 'Preprocess*'
 ```
 
 ## Programmatic Usage
@@ -147,10 +147,10 @@ The unified execution model enables cross-flow data lineage queries:
 
 ```bash
 # Find which flow produces a catalog item
-dotnet run --to intermediate_report
+dotnet run --project src/Spaceflights --to intermediate_report
 
 # Find all consumers of a shared data asset
-dotnet run --from validated_companies
+dotnet run --project src/Spaceflights --from validated_companies
 ```
 
 These queries search the merged DAG of all flows, making cross-flow dependencies transparent.

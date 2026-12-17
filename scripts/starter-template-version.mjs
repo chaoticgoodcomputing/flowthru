@@ -10,8 +10,7 @@
  * file: a checkout stays clean through build, test and pack, which a coverage
  * run needs before Codecov will take it.
  *
- * A starter split into `Program/` and `Data/` also carries the version in
- * its `Directory.Packages.props` (`<FlowthruVersion>`), so a plain copy of
+ * A starter also carries the version in its `Directory.Packages.props` (`<FlowthruVersion>`), so a plain copy of
  * its directory restores without the template engine. The symbol's `replaces`
  * is that same version, so `dotnet new` can still override it.
  *
@@ -46,10 +45,10 @@ export function starterTemplates(root) {
 
 const PACKAGES_VERSION_RE = /<FlowthruVersion>([^<]*)<\/FlowthruVersion>/;
 
-/** The starter's `Directory.Packages.props`, or null for a starter not yet split into `Program/` and `Data/`. */
+/** The starter's `Directory.Packages.props`, or null if it has none. */
 function packagesPropsOf(templatePath) {
-  const starter = dirname(dirname(templatePath));
-  return existsSync(join(starter, 'Program')) ? join(starter, 'Directory.Packages.props') : null;
+  const props = join(dirname(dirname(templatePath)), 'Directory.Packages.props');
+  return existsSync(props) ? props : null;
 }
 
 /** Every place the starter carries the version, as `{ path, found }`. */

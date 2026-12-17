@@ -60,7 +60,7 @@ usage error (exit `2`): it would change nothing.
 and each item as the environment binds it. It builds no Flow, takes no lock and reads no data:
 
 ```bash
-dotnet run -- catalog list --env Production
+dotnet run --project src/Spaceflights -- catalog list --env Production
 ```
 
 ```text
@@ -102,7 +102,7 @@ without its value.
 can run, or can't, with observations and resource checks:
 
 ```bash
-dotnet run -- catalog checks --env Production
+dotnet run --project src/Spaceflights -- catalog checks --env Production
 ```
 
 ## Checking stored data on demand
@@ -112,8 +112,8 @@ Checks and observations whose `at:` includes `CheckAt.OnDemand` (for example
 selected environment's stores hold. Schedule the command with cron or CI; it runs no Step:
 
 ```bash
-dotnet run -- check --env Production                  # every item's on-demand checks
-dotnet run -- check --env Production --item Companies --force
+dotnet run --project src/Spaceflights -- check --env Production   # every item's on-demand checks
+dotnet run --project src/Spaceflights -- check --env Production --item Companies --force
 ```
 
 It exits with the number of checked items marked invalid when it finishes, so `0` means no
@@ -129,7 +129,7 @@ marks or refuses that input. The same goes for an Error resource check whose res
 such inputs. In cron, branch on the code:
 
 ```bash
-dotnet run -- check --env Production
+dotnet run --project src/Spaceflights -- check --env Production
 code=$?
 case $code in
   0) ;;                                   # nothing refused
@@ -160,8 +160,8 @@ An operation that finds the lock held is refused at once with FT3030, which name
 Pass `--wait <timeout>` to wait for it instead:
 
 ```bash
-dotnet run -- check --env Production --wait 5m      # 30s, 5m, 1h, 500ms or 00:05:00
-dotnet run -- --wait 30s                            # a run waits for a check to finish
+dotnet run --project src/Spaceflights -- check --env Production --wait 5m   # 30s, 5m, 1h, 500ms or 00:05:00
+dotnet run --project src/Spaceflights -- --wait 30s                         # a run waits for a check to finish
 ```
 
 `--dry-run`, `migrate` and `clean` without `--apply`, `catalog list` and `catalog checks` take no
@@ -175,16 +175,16 @@ agree on the time to within two thirds of the lease. Set a longer lease for the 
 `ConfigureExecution(o => o.StateLockLease = …)`, or for one command with `--lease`:
 
 ```bash
-dotnet run -- check --lease 2m             # 3s or more; tolerates clocks 80s apart
+dotnet run --project src/Spaceflights -- check --lease 2m   # 3s or more; tolerates clocks 80s apart
 ```
 
 `unlock` shows who holds each lock and removes a holder by its id:
 
 ```bash
-dotnet run -- unlock                               # show the holders; changes nothing
-dotnet run -- unlock 3f9c1a2b7d4e --apply          # remove that holder, if its lease lapsed
-dotnet run -- unlock --all --apply                 # remove every lapsed holder; reset an unreadable record
-dotnet run -- unlock 3f9c1a2b7d4e --apply --force  # remove it even while its lease is live
+dotnet run --project src/Spaceflights -- unlock                                # show the holders; changes nothing
+dotnet run --project src/Spaceflights -- unlock 3f9c1a2b7d4e --apply           # remove that holder, if its lease lapsed
+dotnet run --project src/Spaceflights -- unlock --all --apply                  # remove every lapsed holder; reset an unreadable record
+dotnet run --project src/Spaceflights -- unlock 3f9c1a2b7d4e --apply --force   # remove it even while its lease is live
 ```
 
 `--apply` removes only holders whose lease lapsed. A holder whose lease is live is kept and
@@ -218,10 +218,10 @@ recorded metadata. When an upgrade changes its version, runs fail pre-flight wit
 it's migrated:
 
 ```bash
-dotnet run -- migrate                  # show the plan: each document, from → to, and its steps
-dotnet run -- migrate --apply          # make it; safe to repeat
-dotnet run -- migrate --catalog Spaceflights --apply
-dotnet run -- migrate --all --apply    # every catalog (the default when there is only one)
+dotnet run --project src/Spaceflights -- migrate                 # show the plan: each document, from → to, and its steps
+dotnet run --project src/Spaceflights -- migrate --apply         # make it; safe to repeat
+dotnet run --project src/Spaceflights -- migrate --catalog Spaceflights --apply
+dotnet run --project src/Spaceflights -- migrate --all --apply   # every catalog (the default when there is only one)
 ```
 
 It exits `0` when the plan is shown or applied, `1` when a document is blocked (newer,
@@ -235,10 +235,10 @@ missing. Runs never drop anything, and a `--dry-run` creates nothing. Each table
 created is recorded, with its object ID, in the recorded metadata; `clean` drops exactly those:
 
 ```bash
-dotnet run -- clean                       # list each recorded table and schema it would drop; drops nothing
-dotnet run -- clean --apply               # drop the tables, then each schema left empty
-dotnet run -- clean --catalog Warehouse   # only what this catalog's items use
-dotnet run -- clean adopt Orders.Staging  # record the existing schema this item lives in
+dotnet run --project src/Spaceflights -- clean                        # list each recorded table and schema it would drop; drops nothing
+dotnet run --project src/Spaceflights -- clean --apply                # drop the tables, then each schema left empty
+dotnet run --project src/Spaceflights -- clean --catalog Warehouse    # only what this catalog's items use
+dotnet run --project src/Spaceflights -- clean adopt Orders.Staging   # record the existing schema this item lives in
 ```
 
 `clean --apply` drops the tables runs created first, wherever they live: a schema a run created,

@@ -17,21 +17,21 @@ Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcompu
 ## Getting Started
 
 ```bash
-dotnet run     # run the Flows
-dotnet test    # run the Step tests and the item tests
+dotnet run --project src/SpaceflightsFUnit   # run the Flows
+dotnet test                                  # run the Step tests and the item tests
 ```
 
-The capacity report lands at [`Data/08_Reporting/shuttle_capacity_report.json`](./Data/08_Reporting/shuttle_capacity_report.json). Step tests and item tests are discovered from the compiled Debug assembly — no separate test project.
+The capacity report lands at [`data/08_Reporting/shuttle_capacity_report.json`](./data/08_Reporting/shuttle_capacity_report.json). Step tests and item tests are discovered from the compiled Debug assembly — no separate test project.
 
 ## Concepts
 
-- **[Multi-input Step testing](./Program/Flows/DataProcessing/Steps/CreateModelInputTableStep.cs):** Steps that take N inputs are tested with `Invoke(Create(), (input1, input2, input3))`. `CreateModelInputTableStep` exercises a 3-way join across `Companies`, `Shuttles`, and `Reviews` — the tuple input shape extends IrisFUnit's single-input pattern.
-- **[Options-bound Step testing](./Program/Flows/DataScience/Steps/SplitDataStep.cs):** when a Step consumes a Catalog Item backed by `appsettings.json` configuration, the test constructs the options inline and passes them as part of the input tuple — the same shape FlowBuilder uses at runtime.
-- **[Pragmatic coverage for opaque outputs](./Program/Flows/Reporting/Steps/GeneratePassengerCapacityChartStep.cs):** Reporting Steps that produce chart objects get thinner coverage (1–2 tests each), since their outputs aren't amenable to value assertions.
-- **[Item tests](./Program/Data/_01_Raw/Catalog.Raw.cs):** an `[FUnitItemTests(nameof(Companies))]` class nested in the Catalog binds the item to one fixture file per test (`[CsvFixture]`, `[JsonFixture]`) and declares each check's outcome by its label: `[Fails]`, `[Passes]`, `[Skips]`. A fixture that doesn't load fails its test, unless the test declares `[FailsToLoad]`.
-- **Fixtures in another format:** [`PreprocessedCompanies`](./Program/Data/_02_Intermediate/Catalog.Intermediate.cs) is stored as Parquet and tested with JSON fixtures, and [`Shuttles`](./Program/Data/_01_Raw/Catalog.Raw.cs) is stored as Excel and tested with a CSV fixture. Stacked fixture attributes run one test case per file.
-- **[Observations](./Program/Data/_02_Intermediate/Catalog.Intermediate.cs):** values an item records rather than passes or fails, asserted in a test body with `report.Observed<T>(label:)`.
-- **[In-memory item tests](./Program/Data/_07_ModelOutput/Catalog.ModelOutput.cs):** `[FUnitItemTest]` evaluates the checks against rows or a single value built in the test (`Evaluate`, `EvaluateValue`), for edge cases that aren't worth a fixture file.
+- **[Multi-input Step testing](./src/SpaceflightsFUnit/Flows/DataProcessing/Steps/CreateModelInputTableStep.cs):** Steps that take N inputs are tested with `Invoke(Create(), (input1, input2, input3))`. `CreateModelInputTableStep` exercises a 3-way join across `Companies`, `Shuttles`, and `Reviews` — the tuple input shape extends IrisFUnit's single-input pattern.
+- **[Options-bound Step testing](./src/SpaceflightsFUnit/Flows/DataScience/Steps/SplitDataStep.cs):** when a Step consumes a Catalog Item backed by `appsettings.json` configuration, the test constructs the options inline and passes them as part of the input tuple — the same shape FlowBuilder uses at runtime.
+- **[Pragmatic coverage for opaque outputs](./src/SpaceflightsFUnit/Flows/Reporting/Steps/GeneratePassengerCapacityChartStep.cs):** Reporting Steps that produce chart objects get thinner coverage (1–2 tests each), since their outputs aren't amenable to value assertions.
+- **[Item tests](./src/SpaceflightsFUnit/Data/_01_Raw/Catalog.Raw.cs):** an `[FUnitItemTests(nameof(Companies))]` class nested in the Catalog binds the item to one fixture file per test (`[CsvFixture]`, `[JsonFixture]`) and declares each check's outcome by its label: `[Fails]`, `[Passes]`, `[Skips]`. A fixture that doesn't load fails its test, unless the test declares `[FailsToLoad]`.
+- **Fixtures in another format:** [`PreprocessedCompanies`](./src/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs) is stored as Parquet and tested with JSON fixtures, and [`Shuttles`](./src/SpaceflightsFUnit/Data/_01_Raw/Catalog.Raw.cs) is stored as Excel and tested with a CSV fixture. Stacked fixture attributes run one test case per file.
+- **[Observations](./src/SpaceflightsFUnit/Data/_02_Intermediate/Catalog.Intermediate.cs):** values an item records rather than passes or fails, asserted in a test body with `report.Observed<T>(label:)`.
+- **[In-memory item tests](./src/SpaceflightsFUnit/Data/_07_ModelOutput/Catalog.ModelOutput.cs):** `[FUnitItemTest]` evaluates the checks against rows or a single value built in the test (`Evaluate`, `EvaluateValue`), for edge cases that aren't worth a fixture file.
 
 ## Structure
 
@@ -112,7 +112,7 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsFUnit/
-├── Data/
+├── data/
 │   ├── 01_Raw/
 │   │   ├── companies.csv
 │   │   ├── NOTICE
@@ -121,40 +121,41 @@ SpaceflightsFUnit/
 │   ├── ...
 │   └── 08_Reporting/
 │       └── shuttle_capacity_report.json
-└── Program/
-    ├── Program.cs  # entry point
-    ├── Data/
-    │   ├── _01_Raw/
-    │   │   ├── Fixtures/
-    │   │   │   ├── companies_blank_iata.csv
-    │   │   │   ├── companies_duplicate_id.csv
-    │   │   │   ├── companies_malformed_rating.csv
-    │   │   │   ├── companies_missing_iata_column.csv
-    │   │   │   ├── companies_typical.csv
-    │   │   │   └── shuttles_duplicate_id.csv
-    │   │   └── Schemas/
-    │   │       ├── CompanySchema.cs
-    │   │       ├── ReviewSchema.cs
-    │   │       └── ShuttleSchema.cs
-    │   ├── ...
-    │   └── _08_Reporting/
-    │       └── Schemas/
-    │           └── ShuttleCapacityReport.cs
-    └── Flows/
-        ├── DataProcessing/
-        │   └── Steps/
-        │       ├── CreateModelInputTableStep.cs
-        │       ├── PreprocessCompaniesStep.cs
-        │       └── PreprocessShuttlesStep.cs
-        ├── DataScience/
-        │   └── Steps/
-        │       ├── EvaluateModelStep.cs
-        │       ├── SplitDataStep.cs
-        │       └── TrainModelStep.cs
-        └── Reporting/
-            └── Steps/
-                ├── ComparePassengerCapacityStep.cs
-                ├── CreateConfusionMatrixStep.cs
-                └── GeneratePassengerCapacityChartStep.cs
+└── src/
+    └── SpaceflightsFUnit/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _01_Raw/
+        │   │   ├── Fixtures/
+        │   │   │   ├── companies_blank_iata.csv
+        │   │   │   ├── companies_duplicate_id.csv
+        │   │   │   ├── companies_malformed_rating.csv
+        │   │   │   ├── companies_missing_iata_column.csv
+        │   │   │   ├── companies_typical.csv
+        │   │   │   └── shuttles_duplicate_id.csv
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        │       └── Schemas/
+        │           └── ShuttleCapacityReport.cs
+        └── Flows/
+            ├── DataProcessing/
+            │   └── Steps/
+            │       ├── CreateModelInputTableStep.cs
+            │       ├── PreprocessCompaniesStep.cs
+            │       └── PreprocessShuttlesStep.cs
+            ├── DataScience/
+            │   └── Steps/
+            │       ├── EvaluateModelStep.cs
+            │       ├── SplitDataStep.cs
+            │       └── TrainModelStep.cs
+            └── Reporting/
+                └── Steps/
+                    ├── ComparePassengerCapacityStep.cs
+                    ├── CreateConfusionMatrixStep.cs
+                    └── GeneratePassengerCapacityChartStep.cs
 ```
 <!-- flowthru:filetree:end -->

@@ -43,7 +43,7 @@ Tasks are ordinarily: *"I have X input data, and I want Y output data."* Given t
 5. **Write the steps** — see [flow-developers.md](flow-developers.md).
 6. **Wire the flow** — steps to items, typed end to end — see [flow-developers.md](flow-developers.md).
 7. **Register the flow** in the host's `AddFlowthru(...)` block.
-8. **Run and confirm** with `dotnet run` (no args) — the CLI runner discovers and executes registered flows. A dry run can be used to run only pre-flight checks, without executing any actual transformations.
+8. **Run and confirm** with `dotnet run --project src/<Name>` (no args) — the CLI runner discovers and executes registered flows. A dry run can be used to run only pre-flight checks, without executing any actual transformations.
 
 ## Extensions — the stack-specific menu
 

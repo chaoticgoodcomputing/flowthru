@@ -34,7 +34,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "IrisFUnit.csproj"
+      "path": "src/IrisFUnit/IrisFUnit.csproj"
     }
   ],
   "postActions": [

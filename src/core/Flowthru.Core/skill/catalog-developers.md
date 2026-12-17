@@ -18,7 +18,7 @@ public partial record NameSchema
   public required string Name { get; init; }
 }
 ```
-_(source: [`Minimal/NameSchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program/Data/Schemas/NameSchema.cs))_
+_(source: [`Minimal/NameSchema.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/src/Minimal/Data/Schemas/NameSchema.cs))_
 <!-- flowthru:snippet:docs:schema-minimal:end -->
 
 - **`partial` is required** — a source generator adds members, and omitting `partial` is a design-time error (FT1001).
@@ -56,7 +56,7 @@ public IItem<IEnumerable<CompanySchema>> Companies =>
       .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/companies.csv"))
   );
 ```
-_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/Program/Data/_01_Raw/Catalog.Raw.cs))_
+_(source: [`Spaceflights/Catalog.Raw.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Spaceflights/src/Spaceflights/Data/_01_Raw/Catalog.Raw.cs))_
 <!-- flowthru:snippet:docs:catalog-raw-companies:end -->
 
 The `"label"` is the item's identity in the DAG and diagnostics; keep it stable. Many projects split the catalog across `partial class` files (one per data layer) — that's starter convention, not a requirement; a single catalog class works identically.
@@ -110,7 +110,7 @@ public IItem<SplitAndEncodeStep.Options> SplitOptions =>
       .Bind(b => b.FromConfiguration().AtSection("Flowthru:Flows:DataEngineering:SplitOptions"))
   );
 ```
-_(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Program/Data/Catalog.cs))_
+_(source: [`IrisFUnit/Catalog.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/src/IrisFUnit/Data/Catalog.cs))_
 <!-- flowthru:snippet:docs:item-config:end -->
 
 For this to resolve, the host registers the configuration with `b.UseConfiguration(configuration)`. The catalog takes no constructor arguments: the binding reads the host's configuration when the item binds, and `Flowthru:Catalog:<Label>:Section` can repoint the section.

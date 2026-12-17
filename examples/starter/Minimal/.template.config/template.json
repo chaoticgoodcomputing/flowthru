@@ -33,7 +33,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "Minimal.csproj"
+      "path": "src/Minimal/Minimal.csproj"
     }
   ],
   "postActions": [

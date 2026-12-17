@@ -16,9 +16,13 @@
  * differs, so the inferred command, args and outputs are dropped rather than
  * merged. Projects outside Flowthru.slnx also get the no-op: the solution build
  * doesn't build them, as `flowthru:restore` doesn't restore them.
+ *
+ * An example's project is in `src/<Name>/`, and the files it reads are beside
+ * `src/`, in `data/`. Those count as inputs of its `build`, so that editing one
+ * marks the example as affected.
  */
 
-const { dirname } = require('node:path');
+const { basename, dirname } = require('node:path');
 
 const solutionBuild = (rootTarget, configuration) => ({
   executor: 'nx:noop',
@@ -37,11 +41,18 @@ const targets = {
   'build:release': solutionBuild('build-solution:release', 'Release'),
 };
 
+function targetsFor(projectDir) {
+  const src = dirname(projectDir);
+  if (!/^examples\//.test(projectDir) || basename(src) !== 'src') return targets;
+  const inputs = [`{workspaceRoot}/${dirname(src)}/data/**/*`];
+  return { ...targets, build: { ...targets.build, inputs } };
+}
+
 module.exports = {
   name: 'flowthru/dotnet-solution-build',
   createNodesV2: [
     '**/*.{csproj,fsproj,vbproj}',
     (projectFiles) =>
-      projectFiles.map((file) => [file, { projects: { [dirname(file)]: { targets } } }]),
+      projectFiles.map((file) => [file, { projects: { [dirname(file)]: { targets: targetsFor(dirname(file)) } } }]),
   ],
 };

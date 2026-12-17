@@ -280,13 +280,13 @@
       }
     },
     "_test:starter-shape": {
-      "//": "Every examples/starter/<X>/<X>.csproj that ships as a `dotnet new` template (has .template.config/template.json) follows the dual-mode pattern: <PackageReference> for runtime Flowthru.* refs (no direct <ProjectReference> to in-repo csprojs), analyzer <ProjectReference> wrapped in a Condition=\"'$(RepoRoot)' != ''\" ItemGroup, and the FlowthruInRepoSwap.props Import at the end. The per-template Directory.Packages.props must also declare a FlowthruVersion entry for every Flowthru.* PackageReference, and each template.json must default FlowthruVersion to Directory.Build.props' <Version> (scripts/starter-template-version.mjs). Catches starters that compile in-repo but break the moment a user runs `dotnet new <ShortName>`. Private subtarget.",
+      "//": "Every examples/starter/<X>/src/<X>/<X>.csproj that ships as a `dotnet new` template (has .template.config/template.json) follows the dual-mode pattern: <PackageReference> for runtime Flowthru.* refs (no direct <ProjectReference> to in-repo csprojs), analyzer <ProjectReference> wrapped in a Condition=\"'$(RepoRoot)' != ''\" ItemGroup, and the FlowthruInRepoSwap.props Import at the end. The per-template Directory.Packages.props must also declare a FlowthruVersion entry for every Flowthru.* PackageReference, and each template.json must default FlowthruVersion to Directory.Build.props' <Version> (scripts/starter-template-version.mjs). Catches starters that compile in-repo but break the moment a user runs `dotnet new <ShortName>`. Private subtarget.",
       "executor": "nx:run-commands",
       "inputs": [
-        "{workspaceRoot}/examples/starter/*/[A-Z]*.csproj",
+        "{workspaceRoot}/examples/starter/*/src/*/*.csproj",
         "{workspaceRoot}/examples/starter/*/Directory.Packages.props",
-        "{workspaceRoot}/examples/starter/*/Program/Data/**/*",
-        "{workspaceRoot}/examples/starter/*/Data/**/.gitkeep",
+        "{workspaceRoot}/examples/starter/*/src/*/Data/**/*",
+        "{workspaceRoot}/examples/starter/*/data/**/.gitkeep",
         "{workspaceRoot}/examples/starter/*/.template.config/template.json",
         "{workspaceRoot}/scripts/_test/_lib.mjs",
         "{workspaceRoot}/scripts/_test/starter-shape.mjs",

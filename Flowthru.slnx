@@ -54,11 +54,11 @@
   <Project Path="tests/extensions/Flowthru.Extensions.Xml.Tests/Flowthru.Extensions.Xml.Tests.csproj" />
   <Project Path="tests/misc/Flowthru.Misc.DataFrames.Tests/Flowthru.Misc.DataFrames.Tests.csproj" />
   <Project Path="tests/misc/Flowthru.Misc.DataFrames.SourceGenerators.Tests/Flowthru.Misc.DataFrames.SourceGenerators.Tests.csproj" />
-  <Project Path="examples/starter/SpaceflightsDuckDB/SpaceflightsDuckDB.csproj" />
-  <Project Path="examples/starter/SpaceflightsEFCore/SpaceflightsEFCore.csproj" />
-  <Project Path="examples/starter/Spaceflights/Spaceflights.csproj" />
-  <Project Path="examples/starter/SpaceflightsFUnit/SpaceflightsFUnit.csproj" />
-  <Project Path="examples/starter/SpaceflightsPython/SpaceflightsPython.csproj" />
+  <Project Path="examples/starter/SpaceflightsDuckDB/src/SpaceflightsDuckDB/SpaceflightsDuckDB.csproj" />
+  <Project Path="examples/starter/SpaceflightsEFCore/src/SpaceflightsEFCore/SpaceflightsEFCore.csproj" />
+  <Project Path="examples/starter/Spaceflights/src/Spaceflights/Spaceflights.csproj" />
+  <Project Path="examples/starter/SpaceflightsFUnit/src/SpaceflightsFUnit/SpaceflightsFUnit.csproj" />
+  <Project Path="examples/starter/SpaceflightsPython/src/SpaceflightsPython/SpaceflightsPython.csproj" />
   <Project Path="examples/advanced/FlowthruCoverage/FlowthruCoverage.csproj" />
   <Project Path="examples/advanced/RetailDataSplitFlow/RetailDataSplitFlow.csproj" />
   <Project Path="examples/advanced/StreamingBulkLoad/StreamingBulkLoad.csproj" />
@@ -72,9 +72,9 @@
   <Project Path="examples/advanced/SpaceflightsHybridCatalog/SpaceflightsHybridCatalog.csproj" />
   <Project Path="examples/advanced/SpaceflightsPythonEFCore/SpaceflightsPythonEFCore.csproj" />
   <Project Path="examples/advanced/SpaceflightsStagingSchema/SpaceflightsStagingSchema.csproj" />
-  <Project Path="examples/starter/Iris/Iris.csproj" />
-  <Project Path="examples/starter/IrisFUnit/IrisFUnit.csproj" />
-  <Project Path="examples/starter/IrisPython/IrisPython.csproj" />
-  <Project Path="examples/starter/Minimal/Minimal.csproj" />
-  <Project Path="examples/starter/SimpleEffectsExample/SimpleEffectsExample.csproj" />
+  <Project Path="examples/starter/Iris/src/Iris/Iris.csproj" />
+  <Project Path="examples/starter/IrisFUnit/src/IrisFUnit/IrisFUnit.csproj" />
+  <Project Path="examples/starter/IrisPython/src/IrisPython/IrisPython.csproj" />
+  <Project Path="examples/starter/Minimal/src/Minimal/Minimal.csproj" />
+  <Project Path="examples/starter/SimpleEffectsExample/src/SimpleEffectsExample/SimpleEffectsExample.csproj" />
 </Solution>

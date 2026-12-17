@@ -1,13 +1,13 @@
-# Broadly exclude the `/Data` directory to avoid committing outputs.
-/Data/**
+# Broadly exclude the `/data` directory to avoid committing outputs.
+/data/**
 
 # Keep empty directories to preserve intended data layer structure
-!/Data/**/.gitkeep
+!/data/**/.gitkeep
 
 # Keep raw data necessary for the pipeline to run
-!/Data/01_Raw/**
+!/data/01_Raw/**
 
-!/Data/**/
+!/data/**/
 
 # Python virtual environment and caches
 .venv/

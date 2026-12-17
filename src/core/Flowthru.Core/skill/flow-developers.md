@@ -55,7 +55,7 @@ public static class TransformGreetingsStep
   }
 }
 ```
-_(source: [`Minimal/TransformGreetingsStep.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program/Flows/Greetings/Steps/TransformGreetingsStep.cs))_
+_(source: [`Minimal/TransformGreetingsStep.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/src/Minimal/Flows/Greetings/Steps/TransformGreetingsStep.cs))_
 <!-- flowthru:snippet:docs:step-shape:end -->
 
 - **`Create(deps) => input => …`** is the canonical authoring shape. Inject services as `Create` parameters (`Create(ILogger logger)`); keep the transform body a pure function of `input`.
@@ -96,7 +96,7 @@ public static BuiltFlow Create(Catalog catalog)
   );
 }
 ```
-_(source: [`Minimal/GreetingsFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program/Flows/Greetings/GreetingsFlow.cs))_
+_(source: [`Minimal/GreetingsFlow.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/src/Minimal/Flows/Greetings/GreetingsFlow.cs))_
 <!-- flowthru:snippet:docs:flow-wiring:end -->
 
 - **`AddStep<…>` is fully typed.** The generic parameters are the Step's input types followed by its output types; `inputs`/`outputs` are catalog items (tuples for arity > 1). The compiler checks that each item's schema type matches the Step's signature — wrong type, wrong arity, or swapped input/output all fail to compile.
@@ -109,8 +109,8 @@ Flows register in the host's `AddFlowthru(...)` block; the entrypoint hands off 
 
 <!-- flowthru:snippet:docs:register-flows:start -->
 ```csharp
-// Everything the pipeline reads or writes is in Data/, beside Program/.
-var dataPath = Path.Combine(basePath, "Data");
+// Everything the pipeline reads or writes is in data/, beside src/.
+var dataPath = Path.Combine(basePath, "data");
 
 services.AddFlowthru(flowthru =>
 {
@@ -137,12 +137,12 @@ services.AddFlowthru(flowthru =>
     );
 });
 ```
-_(source: [`Minimal/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/Program/Program.cs))_
+_(source: [`Minimal/Program.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/Minimal/src/Minimal/Program.cs))_
 <!-- flowthru:snippet:docs:register-flows:end -->
 
 - A flow factory that needs a DI service takes it as its second parameter, declared as the second generic: `b.RegisterFlow<Catalog, ILogger>("DataEngineering", DataEngineeringFlow.Create)`. The runner resolves and injects it.
 - Chain `.WithDescription(...)` for the CLI listing. Each consumed extension is enabled with its own `b.UseXxx()` — see [extensions.md](extensions.md).
-- Run with **`dotnet run`** (no args) and confirm the output.
+- Run with **`dotnet run --project src/<Name>`** (no args) and confirm the output.
 
 ## Testing steps
 

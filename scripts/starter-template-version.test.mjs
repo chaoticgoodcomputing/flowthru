@@ -57,10 +57,9 @@ test('stamping an up-to-date repo writes nothing', () => {
   assert.deepEqual(stampTemplateVersions(repo({ A: '1.2.0' }), '1.2.0'), []);
 });
 
-test('a starter with a Program/ carries the version in its packages file too', () => {
+test('a starter with a packages file carries the version there too', () => {
   const root = repo({ A: '1.1.0' });
   const starter = join(root, 'examples', 'starter', 'A');
-  mkdirSync(join(starter, 'Program'));
   const props = join(starter, 'Directory.Packages.props');
   writeFileSync(props, '<Project><FlowthruVersion>1.1.0</FlowthruVersion></Project>\n');
   const template = starterTemplates(root)[0];

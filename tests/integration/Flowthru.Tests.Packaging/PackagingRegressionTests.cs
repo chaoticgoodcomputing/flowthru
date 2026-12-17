@@ -97,7 +97,7 @@ public class PackagingRegressionTests
   /// <summary>
   /// An example is sealed: its directory, copied out of the repo as it stands
   /// (no <c>dotnet new</c>), restores and runs. Only examples split into
-  /// <c>Program/</c> and <c>Data/</c> are held to it.
+  /// <c>src/</c> and <c>data/</c> are held to it.
   /// </summary>
   [TestCase("examples/starter/Iris")]
   [TestCase("examples/starter/IrisFUnit")]
@@ -121,12 +121,12 @@ public class PackagingRegressionTests
       File.Copy(Path.Combine(_workspaceRoot, file), target);
     }
 
-    var result = await sandbox.RunDotnetAsync("run", copy);
+    var result = await sandbox.RunDotnetAsync($"run --project src/{copy}", copy);
 
     Assert.That(
       result.ExitCode,
       Is.EqualTo(0),
-      $"`dotnet run` on a copy of {example} failed.\n"
+      $"`dotnet run --project src/{copy}` in a copy of {example} failed.\n"
         + $"Sandbox preserved at: {sandbox.Dir}\n\n"
         + $"stdout:\n{result.StdOut}\n\nstderr:\n{result.StdErr}"
     );

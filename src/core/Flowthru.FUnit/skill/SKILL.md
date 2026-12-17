@@ -51,7 +51,7 @@ public void ReturnsOnePredictionPerInputRow()
   Assert.That(predictions, Has.Count.EqualTo(5));
 }
 ```
-_(source: [`IrisFUnit/PredictStep.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/Program/Flows/DataScience/Steps/PredictStep.cs))_
+_(source: [`IrisFUnit/PredictStep.cs`](https://github.com/chaoticgoodcomputing/flowthru/blob/main/examples/starter/IrisFUnit/src/IrisFUnit/Flows/DataScience/Steps/PredictStep.cs))_
 <!-- flowthru:snippet:docs:step-funit-test:end -->
 
 - **`Invoke(Create(deps), input)`** runs the transform exactly as the pipeline would, with typed input and output.

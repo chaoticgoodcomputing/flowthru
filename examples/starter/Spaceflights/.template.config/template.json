@@ -33,7 +33,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "Spaceflights.csproj"
+      "path": "src/Spaceflights/Spaceflights.csproj"
     }
   ],
   "postActions": [

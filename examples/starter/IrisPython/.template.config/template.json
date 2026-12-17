@@ -34,7 +34,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "IrisPython.csproj"
+      "path": "src/IrisPython/IrisPython.csproj"
     }
   ],
   "postActions": [

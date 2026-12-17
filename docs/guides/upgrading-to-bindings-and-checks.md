@@ -539,10 +539,10 @@ An item declaration that calls `.Bind(…)` twice (plain or per environment, in 
 `flowthru migrate` upgrades the durable state Flowthru recorded to the versions this Flowthru reads. It runs inside your program, like every other command, so it sees the bindings your host and catalogs declare:
 
 ```bash
-dotnet run -- migrate                      # show the plan: each document, from → to, and its steps
-dotnet run -- migrate --apply              # make it
-dotnet run -- migrate --catalog Spaceflights --apply   # one catalog's recorded metadata
-dotnet run -- migrate --all --apply        # every catalog in the project
+dotnet run --project src/Spaceflights -- migrate                                  # show the plan: each document, from → to, and its steps
+dotnet run --project src/Spaceflights -- migrate --apply                          # make it
+dotnet run --project src/Spaceflights -- migrate --catalog Spaceflights --apply   # one catalog's recorded metadata
+dotnet run --project src/Spaceflights -- migrate --all --apply                    # every catalog in the project
 ```
 
 - **The plan comes first.** Without `--apply` nothing is written. The plan lists each document, its stored version, the version it's written at, and each step.

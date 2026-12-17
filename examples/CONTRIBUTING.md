@@ -21,23 +21,26 @@ The split mirrors the Diátaxis quadrants documented in [/docs/CONTRIBUTING.md](
 
 ## Directory Layout
 
-An example directory holds its project file and two directories, so no data file sits among the source:
+An example has two directories, `src/` and `data/`, so no data file sits among the source. Each .NET project is a directory in `src/`, named after the project:
 
 ```
 Spaceflights/
 ├── README.md
-├── Spaceflights.csproj
+├── Spaceflights.slnx
 ├── Directory.Packages.props
-├── Program/     # source: Program.cs, appsettings.json, Flows/, and the C# Catalog and Schemas (in Data/)
-└── Data/        # files only: committed raw inputs, and everything a run writes
+├── src/
+│   └── Spaceflights/     # Spaceflights.csproj, Program.cs, appsettings.json, Flows/, and the C# Catalog and Schemas (in Data/)
+└── data/                 # files only: committed raw inputs, and everything a run writes
 ```
 
-- **Everything a run writes goes in `Data/`**: step outputs, and under `.flowthru/` Flowthru's state and the run metadata (`.flowthru/Metadata/`). `Program.cs` binds `LocalRoot.Data` to it and puts the cache manifest and recorded metadata on that root. `.gitignore` ignores all of it but the raw inputs and the `.gitkeep` files, and the `.csproj` leaves `Data/` out of the build.
-- **Data category directories are named `NN_<Name>` in `Data/`** (`Data/01_Raw/`), with files directly inside, and `_NN_<Name>` in `Program/Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
-- **The `Data/` directories are committed**, with a `.gitkeep` in each `Data/NN_<Name>/`: one for every category in `Program/Data/`, whether or not a run writes to it.
-- **`starter/Minimal` has no layers.** It has the same `Program/` and `Data/` split, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `Data/`, so it stays the smallest project that works.
-- **FUnit fixtures stay beside the C#**, in `Program/Data/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
-- **An example is sealed.** Its directory, copied into an empty repository, runs with `dotnet run`. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
+- **The run command is `dotnet run --project src/<Name>`**, from the example's root directory. `dotnet run` can't find a project through the solution file. The `.csproj` sets `RunWorkingDirectory` to the example's root, so `dotnet run` inside `src/<Name>/` does the same thing. `dotnet build` and `dotnet test` work from the root through the `.slnx`.
+- **An example with several projects** has a directory in `src/` for each (`src/SpaceflightsDistributed/`, `src/SpaceflightsDistributed.Reporting/`), all sharing the one `data/`. List the runnable project first in the `.slnx`.
+- **Everything a run writes goes in `data/`**: step outputs, and under `.flowthru/` Flowthru's state and the run metadata (`.flowthru/Metadata/`). `Program.cs` binds `LocalRoot.Data` to it and puts the cache manifest and recorded metadata on that root. `.gitignore` ignores all of it but the raw inputs and the `.gitkeep` files.
+- **Data category directories are named `NN_<Name>` in `data/`** (`data/01_Raw/`), with files directly inside, and `_NN_<Name>` in the project's C# `Data/`, where they are also namespaces and can't start with a digit. A Catalog Item's path uses the first: `.At("01_Raw/companies.csv")`.
+- **The `data/` directories are committed**, with a `.gitkeep` in each `data/NN_<Name>/`: one for every category in the C# `Data/`, whether or not a run writes to it.
+- **`starter/Minimal` has no layers.** It has the same `src/` and `data/`, but one `Catalog.cs`, one `Schemas/` directory, and its files directly in `data/`, so it stays the smallest project that works.
+- **FUnit fixtures stay beside the C#**, in `src/<Name>/Data/_NN_<Name>/Fixtures/`. They are test inputs, and the attributes that load them find them relative to the source file.
+- **An example is sealed.** Its directory, copied into an empty repository, runs with the command above. Nothing in it refers to a path outside it, and `Directory.Packages.props` names a real Flowthru version rather than a placeholder. `Example_CopiedOutOfTheRepo_Runs` (Flowthru.Tests.Packaging) checks this; add each example to it when it moves to this layout.
 - **The example directory's name never changes**, because people link to it.
 
 Every starter is in this layout. The advanced examples still keep data files and C# together in `Data/` until they move.
@@ -47,7 +50,7 @@ Every starter is in this layout. The advanced examples still keep data files and
 Every example project in `starter/` and `advanced/` must include:
 
 1. **A README** that conforms to [§ README Standards](#readme-standards).
-2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `Metadata/dag-merged.md` (`Data/.flowthru/Metadata/` in a split example), then splices the contents between paired markers in the README:
+2. **A Mermaid diagram of the example's Flow(s)**, output via the [`Flowthru.Extensions.Metadata.Mermaid`](/src/extensions/Flowthru.Extensions.Metadata.Mermaid/) extension, registered in `Program.cs`'s metadata configuration. The diagram is auto-managed by `nx run examples:sync-readmes` ([scripts/update-example-readmes.mjs](/scripts/update-example-readmes.mjs)): the target invokes `dotnet run -- --dry-run` per example to refresh `Metadata/dag-merged.md` (`data/.flowthru/Metadata/` in an example with `src/` and `data/`), then splices the contents between paired markers in the README:
 
    ```markdown
    <!-- flowthru:mermaid:start -->
@@ -204,7 +207,7 @@ The lead-in has four subsections:
 
 A minimal, copy-pasteable invocation block.
 
-- **Starters:** assume the reader is outside this monorepo (they may have just `dotnet new`'d the template). The run command is `dotnet run`.
+- **Starters:** assume the reader is outside this monorepo (they may have just `dotnet new`'d the template). The run command is `dotnet run --project src/<Name>`.
 - **Advanced:** assume the reader is inside this monorepo. The run command is `nx run <ProjectName>` (project name from the CSProj — `nx run FlowthruCoverage`, `nx run RetailDataSplitFlow`, etc.).
 - **Prerequisites** (Python 3.10+, `uv sync`, Docker for Testcontainers, etc.) go inline above the run block as one sentence per prereq. Do not introduce a separate `### Prerequisites` subsection.
 - **What success looks like.** One sentence after the run block linking to the canonical output file(s).

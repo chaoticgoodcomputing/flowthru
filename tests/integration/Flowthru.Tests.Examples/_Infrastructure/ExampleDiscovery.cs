@@ -63,8 +63,8 @@ public static class ExampleDiscovery
         continue;
       }
 
-      var (sourcePath, category) = FindSourceProject(name);
-      if (sourcePath == null)
+      var projectDirectory = FindSourceProject(name);
+      if (projectDirectory == null)
       {
         continue;
       }
@@ -72,8 +72,8 @@ public static class ExampleDiscovery
       yield return new ExampleProject
       {
         Name = name,
-        ProjectPath = sourcePath,
-        OutputPath = ResolveExampleOutputPath(category, name),
+        ProjectPath = ExampleRoot(projectDirectory),
+        OutputPath = ResolveExampleOutputPath(projectDirectory),
         EntryPointType = entryPointType,
       };
     }
@@ -82,22 +82,24 @@ public static class ExampleDiscovery
   /// <summary>
   /// Searches the <c>examples/</c> directory tree for a <c>.csproj</c> matching
   /// <paramref name="assemblyName"/>.
-  /// Returns the directory containing the <c>.csproj</c> and the top-level category folder
-  /// (e.g. <c>"starter"</c> or <c>"advanced"</c>).
+  /// Returns the directory containing the <c>.csproj</c>.
   /// </summary>
-  private static (string? SourcePath, string Category) FindSourceProject(string assemblyName)
+  private static string? FindSourceProject(string assemblyName)
   {
     var csproj = Directory
       .GetFiles(ExamplesDirectory, $"{assemblyName}.csproj", SearchOption.AllDirectories)
       .FirstOrDefault();
-    if (csproj == null)
-    {
-      return (null, string.Empty);
-    }
+    return Path.GetDirectoryName(csproj);
+  }
 
-    var category = Path.GetRelativePath(ExamplesDirectory, csproj)
-      .Split(Path.DirectorySeparatorChar)[0];
-    return (Path.GetDirectoryName(csproj)!, category);
+  /// <summary>
+  /// The directory an example runs in: the one holding <c>src/</c> and <c>data/</c>
+  /// for a project in <c>src/&lt;Name&gt;/</c>, else the project's own directory.
+  /// </summary>
+  private static string ExampleRoot(string projectDirectory)
+  {
+    var parent = Path.GetDirectoryName(projectDirectory)!;
+    return Path.GetFileName(parent) == "src" ? Path.GetDirectoryName(parent)! : projectDirectory;
   }
 
   /// <summary>
@@ -215,30 +217,28 @@ public static class ExampleDiscovery
   /// silently fall back to <c>AppContext.BaseDirectory</c>, which is
   /// the shard — exactly what we want to avoid.
   /// </remarks>
-  private static string ResolveExampleOutputPath(string category, string name)
+  private static string ResolveExampleOutputPath(string projectDirectory)
   {
+    var output = Path.Combine(
+      WorkspaceRoot,
+      "dist",
+      Path.GetRelativePath(WorkspaceRoot, projectDirectory)
+    );
+
     foreach (var config in new[] { "Debug", "Release" })
     {
-      var candidate = Path.Combine(
-        WorkspaceRoot,
-        "dist",
-        "examples",
-        category,
-        name,
-        config,
-        "net10.0"
-      );
+      var candidate = Path.Combine(output, config, "net10.0");
       if (Directory.Exists(candidate))
         return candidate;
     }
 
-    var flat = Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "net10.0");
+    var flat = Path.Combine(output, "net10.0");
     if (Directory.Exists(flat))
       return flat;
 
     // No output dir found — return the Debug candidate so the failure
     // path is explicit (FileNotFoundException at first use) instead
     // of silently resolving to a wrong venv.
-    return Path.Combine(WorkspaceRoot, "dist", "examples", category, name, "Debug", "net10.0");
+    return Path.Combine(output, "Debug", "net10.0");
   }
 }

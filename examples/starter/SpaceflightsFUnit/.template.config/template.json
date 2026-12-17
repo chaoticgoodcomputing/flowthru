@@ -34,7 +34,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "SpaceflightsFUnit.csproj"
+      "path": "src/SpaceflightsFUnit/SpaceflightsFUnit.csproj"
     }
   ],
   "postActions": [

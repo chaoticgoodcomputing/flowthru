@@ -10,7 +10,7 @@ This project:
 - Mirrors vanilla Spaceflights's Flow structure — same three Flows, Steps, Schemas, and Catalog.
 - Implements every Step in Python instead of C# — same `@step` decorator and `uv`-managed environment as IrisPython.
 - Adds a 3-way pandas merge in `create_model_input_table.py`, configuration-bound options in `split_data.py`, a confusion-matrix PNG export in `create_confusion_matrix.py`, and dual Plotly serializations in `compare_passenger_capacity.py`.
-- Lands reports as PNG bytes and Plotly JSON in `Data/08_Reporting/`.
+- Lands reports as PNG bytes and Plotly JSON in `data/08_Reporting/`.
 
 Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/Spaceflights) and [IrisPython](https://github.com/chaoticgoodcomputing/flowthru/tree/main/examples/starter/IrisPython). Modeled after [`kedro-org/kedro-starters`](https://github.com/kedro-org/kedro-starters)' Spaceflights tutorial.
 
@@ -19,18 +19,18 @@ Assumes you've worked through [Spaceflights](https://github.com/chaoticgoodcompu
 Requires Python 3.10+ and the [`uv`](https://docs.astral.sh/uv/) CLI (install via [`uv`'s installer](https://docs.astral.sh/uv/getting-started/installation/) if you don't already have it). Bootstrap the Python environment, then run:
 
 ```bash
-uv sync
-dotnet run
+uv sync --project src/SpaceflightsPython
+dotnet run --project src/SpaceflightsPython
 ```
 
-The confusion matrix PNG lands at [`Data/08_Reporting/confusion_matrix.png`](./Data/08_Reporting/confusion_matrix.png); the Plotly figure JSONs land in [`Data/08_Reporting/`](./Data/08_Reporting/).
+The confusion matrix PNG lands at [`data/08_Reporting/confusion_matrix.png`](./data/08_Reporting/confusion_matrix.png); the Plotly figure JSONs land in [`data/08_Reporting/`](./data/08_Reporting/).
 
 ## Concepts
 
-- **[Multi-input Python Step](./Program/Flows/DataProcessing/Steps/create_model_input_table.py):** the `@step(inputs=[...])` decorator accepts a list of Schema names. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) via a pandas `.merge()` chain — the multi-input shape extends IrisPython's single-input pattern.
-- **[Options bound from configuration](./Program/Flows/DataScience/Steps/split_data.py):** a Python Step can receive an Options Schema whose values come from `appsettings.json` rather than from an upstream Step. `split_data` consumes [`SplitDataOptions`](./Program/Flows/DataScience/Schemas/SplitDataOptions.cs); Python reads `TestSize`, `RandomState`, and `Features` as PascalCase dict keys, mirroring the C# property names.
-- **[PNG visualization output](./Program/Flows/Reporting/Steps/create_confusion_matrix.py):** Python Steps can return raw `bytes` for image outputs. `create_confusion_matrix` renders a matplotlib heatmap to PNG bytes; Flowthru persists the result through a file-backed Catalog Item.
-- **[Plotly JSON serialization](./Program/Flows/Reporting/Steps/compare_passenger_capacity.py):** the same file declares two sibling `@step` functions to demonstrate both Plotly authoring styles — `plotly.express` and `plotly.graph_objects` — each serializing to JSON via `pio.to_json()` for downstream rendering in JS dashboards or notebooks.
+- **[Multi-input Python Step](./src/SpaceflightsPython/Flows/DataProcessing/Steps/create_model_input_table.py):** the `@step(inputs=[...])` decorator accepts a list of Schema names. `create_model_input_table` joins three Catalog Items (`PreprocessedShuttles`, `PreprocessedCompanies`, `Reviews`) via a pandas `.merge()` chain — the multi-input shape extends IrisPython's single-input pattern.
+- **[Options bound from configuration](./src/SpaceflightsPython/Flows/DataScience/Steps/split_data.py):** a Python Step can receive an Options Schema whose values come from `appsettings.json` rather than from an upstream Step. `split_data` consumes [`SplitDataOptions`](./src/SpaceflightsPython/Flows/DataScience/Schemas/SplitDataOptions.cs); Python reads `TestSize`, `RandomState`, and `Features` as PascalCase dict keys, mirroring the C# property names.
+- **[PNG visualization output](./src/SpaceflightsPython/Flows/Reporting/Steps/create_confusion_matrix.py):** Python Steps can return raw `bytes` for image outputs. `create_confusion_matrix` renders a matplotlib heatmap to PNG bytes; Flowthru persists the result through a file-backed Catalog Item.
+- **[Plotly JSON serialization](./src/SpaceflightsPython/Flows/Reporting/Steps/compare_passenger_capacity.py):** the same file declares two sibling `@step` functions to demonstrate both Plotly authoring styles — `plotly.express` and `plotly.graph_objects` — each serializing to JSON via `pio.to_json()` for downstream rendering in JS dashboards or notebooks.
 
 ## Structure
 
@@ -127,7 +127,7 @@ flowchart TB
 <!-- flowthru:filetree:start -->
 ```
 SpaceflightsPython/
-├── Data/
+├── data/
 │   ├── 01_Raw/
 │   │   ├── companies.csv
 │   │   ├── NOTICE
@@ -138,36 +138,37 @@ SpaceflightsPython/
 │       ├── confusion_matrix.png
 │       ├── shuttle_passenger_capacity_plot_exp.json
 │       └── shuttle_passenger_capacity_plot_go.json
-└── Program/
-    ├── Program.cs  # entry point
-    ├── Data/
-    │   ├── _01_Raw/
-    │   │   └── Schemas/
-    │   │       ├── CompanySchema.cs
-    │   │       ├── ReviewSchema.cs
-    │   │       └── ShuttleSchema.cs
-    │   ├── ...
-    │   └── _08_Reporting/
-    └── Flows/
-        ├── DataProcessing/
-        │   └── Steps/
-        │       ├── __init__.py
-        │       ├── create_model_input_table.py
-        │       ├── preprocess_companies.py
-        │       └── preprocess_shuttles.py
-        ├── DataScience/
-        │   ├── Schemas/
-        │   │   └── SplitDataOptions.cs
-        │   └── Steps/
-        │       ├── __init__.py
-        │       ├── evaluate_model.py
-        │       ├── generate_predictions.py
-        │       ├── split_data.py
-        │       └── train_model.py
-        └── Reporting/
-            └── Steps/
-                ├── __init__.py
-                ├── compare_passenger_capacity.py
-                └── create_confusion_matrix.py
+└── src/
+    └── SpaceflightsPython/
+        ├── Program.cs  # entry point
+        ├── Data/
+        │   ├── _01_Raw/
+        │   │   └── Schemas/
+        │   │       ├── CompanySchema.cs
+        │   │       ├── ReviewSchema.cs
+        │   │       └── ShuttleSchema.cs
+        │   ├── ...
+        │   └── _08_Reporting/
+        └── Flows/
+            ├── DataProcessing/
+            │   └── Steps/
+            │       ├── __init__.py
+            │       ├── create_model_input_table.py
+            │       ├── preprocess_companies.py
+            │       └── preprocess_shuttles.py
+            ├── DataScience/
+            │   ├── Schemas/
+            │   │   └── SplitDataOptions.cs
+            │   └── Steps/
+            │       ├── __init__.py
+            │       ├── evaluate_model.py
+            │       ├── generate_predictions.py
+            │       ├── split_data.py
+            │       └── train_model.py
+            └── Reporting/
+                └── Steps/
+                    ├── __init__.py
+                    ├── compare_passenger_capacity.py
+                    └── create_confusion_matrix.py
 ```
 <!-- flowthru:filetree:end -->
