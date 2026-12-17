@@ -11,7 +11,7 @@
   "identity": "Flowthru.Starter.IrisFUnit",
   "name": "Flowthru Starter: Iris (FUnit)",
   "shortName": "Flowthru.IrisFUnit",
-  "description": "Simple multi-class classification (Iris dataset) with FUnit step tests",
+  "description": "Simple multi-class classification (Iris dataset) with FUnit step and item tests",
   "tags": {
     "language": "C#",
     "type": "project"

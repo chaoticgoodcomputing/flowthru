@@ -12,6 +12,17 @@ public partial class Catalog
     Declare(
       Item.Of<IEnumerable<IrisRawSchema>>("IrisRaw")
         .CheckConformsToSchema()
+        .Check(condition: r => r.RowCount().MustBeGreaterThan(0), label: "should not be empty")
+        .CheckEach(
+          condition: r =>
+            r.SepalLength > 0 && r.SepalWidth > 0 && r.PetalLength > 0 && r.PetalWidth > 0,
+          label: "measurements should be positive"
+        )
+        // Each species becomes a one-hot column, so an unknown one would have nowhere to go.
+        .CheckEach(
+          condition: r => r.Species is "setosa" or "versicolor" or "virginica",
+          label: "species should be setosa, versicolor or virginica"
+        )
         .Bind(b => b.Csv().OnLocal(LocalRoot.Data).At("01_Raw/iris.csv"))
     );
 }
